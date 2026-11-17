@@ -25,6 +25,8 @@ export interface NessusFinding {
   affected: string[];
   /** <plugin_output> per host:port the plugin fired on (empty/missing outputs are not recorded). From <plugin_output> in .nessus, or the Plugin Output column in .csv. */
   pluginOutputs: { at: string; text: string }[];
+  /** Service name Nessus detected per host:port/proto (`svc_name`, .nessus only; "unknown" is not recorded). */
+  services?: Record<string, string>;
 }
 
 const SEVERITY_BY_LEVEL: NessusSeverity[] = ['Info', 'Low', 'Medium', 'High', 'Critical'];
@@ -159,7 +161,7 @@ export abstract class ScanStream {
   }
 
   /** One hit of a plugin on one endpoint. `create` builds the finding the first time the plugin is seen. */
-  protected hit(key: string, at: string, output: string, create: () => Omit<NessusFinding, 'affected' | 'pluginOutputs'>) {
+  protected hit(key: string, at: string, output: string, create: () => Omit<NessusFinding, 'affected' | 'pluginOutputs' | 'services'>, service = '') {
     // A plugin's outputs only matter up to the stored cap. Once past it, and with at least two held (which decides
     // how they are laid out), later ones are dropped, so a plugin firing on thousands of hosts stays small.
     const kept = this.outputs.get(key) ?? { count: 0, chars: 0 };
@@ -172,9 +174,10 @@ export abstract class ScanStream {
 
     const existing = this.found.get(key);
     if (!existing) {
-      this.found.set(key, { ...create(), affected: [at], pluginOutputs: keepOutput ? [{ at, text: output }] : [] });
+      this.found.set(key, { ...create(), affected: [at], pluginOutputs: keepOutput ? [{ at, text: output }] : [], ...(service ? { services: { [at]: service } } : {}) });
       return;
     }
+    if (service) (existing.services ??= {})[at.trim()] = service;
     let seen = this.seen.get(key);
     if (!seen) {
       existing.affected = dedupe(existing.affected);
@@ -263,6 +266,7 @@ export class NessusXmlStream extends ScanStream {
     // Raw text as exported; only surrounding blank space is trimmed. Missing/empty stays empty, nothing is invented.
     const output = text('plugin_output').slice(0, NESSUS_POC_MAX + 1);
 
+    const svc = (attrs.svc_name || '').trim();
     this.hit(key, at, output, () => {
       const level = parseInt(attrs.severity ?? '', 10);
       const v3 = toScore(text('cvss3_base_score'));
@@ -285,7 +289,7 @@ export class NessusXmlStream extends ScanStream {
         cveId: dedupe(all('cve')).join(', ') || null,
         cweId: cwe.join(', ') || null,
       };
-    });
+    }, /^(unknown|general)$/i.test(svc) ? '' : svc);
   }
 }
 

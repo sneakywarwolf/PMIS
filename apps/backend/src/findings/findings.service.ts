@@ -6,6 +6,7 @@ import { User, UserRole, FindingStatus, ProjectStatus, Prisma } from '@prisma/cl
 import { resolveCvssVector } from '../common/cvss-vector.util';
 import { findingPocReadiness } from '../common/poc-validation.util';
 import { NESSUS_POC_MAX, parseNessusFile } from '../common/nessus-parser.util';
+import { nmapPortsFromNessus, NmapPortRecord } from '../common/nmap-parser.util';
 import type { ScanUpload } from '../common/nessus-upload.storage';
 import { assertPocKey, assertPocKeys } from '../common/upload-security.util';
 import { splitPocImagePaths } from '../common/poc-images.util';
@@ -107,7 +108,7 @@ export class FindingsService {
   async previewNessus(projectId: string, file: Express.Multer.File | undefined, user: User) {
     const { items, exposure } = await this.nessusPlan(projectId, file, user);
     // Plugin outputs can be large and are not shown in the preview.
-    return { items: items.map(({ pluginOutputs, ...rest }) => rest), exposure };
+    return { items: items.map(({ pluginOutputs, services, ...rest }) => rest), exposure };
   }
 
   static readonly NESSUS_POC_STEP = 'Observe the output.';
@@ -266,7 +267,12 @@ export class FindingsService {
         result.failed.push({ key, name: item.name, error: e.message || 'Import failed' });
       }
     }
-    return result;
+    // The scan's ports feed the same table as an Nmap import (used by the report's port sheet); repeats are skipped.
+    const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { nmapPorts: true } });
+    const known = (project?.nmapPorts as NmapPortRecord[] | null) || [];
+    const added = nmapPortsFromNessus(items, known);
+    if (added.length) await this.prisma.project.update({ where: { id: projectId }, data: { nmapPorts: [...known, ...added] as any } });
+    return { ...result, portsAdded: added.length };
   }
 
   /**

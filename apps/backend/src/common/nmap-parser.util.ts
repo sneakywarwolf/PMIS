@@ -83,3 +83,30 @@ export function parseNmapText(text: string): NmapPortRecord[] {
 export function parseNmapScan(content: string): NmapPortRecord[] {
   return content.includes('<nmaprun') ? parseNmapXml(content) : parseNmapText(content);
 }
+
+/**
+ * Ports a Nessus scan reported on ("host:port/proto" entries of its findings, any severity), as Nmap-style rows
+ * not already in `existing` (same ip+port+protocol). Nessus only reports a port it reached, so status is 'open'.
+ * The service is the scan's `svc_name` for that port (.nessus only; a .csv has none, so it stays empty, shown as NA).
+ */
+export function nmapPortsFromNessus(findings: { affected: string[]; services?: Record<string, string> }[], existing: NmapPortRecord[] = []): NmapPortRecord[] {
+  const seen = new Map(existing.map((r, i) => [`${r.ip}|${r.port}|${r.protocol}`.toLowerCase(), r]));
+  const out: NmapPortRecord[] = [];
+  for (const f of findings) {
+    for (const at of f.affected) {
+      const m = at.trim().match(/^(.+):(\d+)\/(\w+)$/);
+      if (!m) continue;
+      const service = f.services?.[at.trim()] || '';
+      const k = `${m[1]}|${m[2]}|${m[3]}`.toLowerCase();
+      const known = seen.get(k);
+      if (known) {
+        if (!known.service && service && out.includes(known)) known.service = service; // a later finding names the service
+        continue;
+      }
+      const rec = { ip: m[1], port: m[2], protocol: m[3].toLowerCase(), service, status: 'open' };
+      seen.set(k, rec);
+      out.push(rec);
+    }
+  }
+  return out;
+}

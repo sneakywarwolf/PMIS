@@ -1,4 +1,4 @@
-import { NESSUS_POC_MAX, parseNessusFile } from './nessus-parser.util';
+import { NESSUS_POC_MAX, parseNessusFile, parseNessusXml } from './nessus-parser.util';
 
 const file = (originalname: string, body: string | Buffer) => ({
   originalname,
@@ -148,3 +148,13 @@ describe('Nessus .csv export with the real 30-column header', () => {
   });
 });
 
+
+describe('svc_name', () => {
+  it('is kept per host:port, "unknown" is not', () => {
+    const xml = `<NessusClientData_v2><Report><ReportHost name="10.0.0.1">
+<ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="1" pluginName="A"/>
+<ReportItem port="9" svc_name="unknown" protocol="tcp" severity="0" pluginID="1" pluginName="A"/>
+</ReportHost></Report></NessusClientData_v2>`;
+    expect(parseNessusXml(xml)[0].services).toEqual({ '10.0.0.1:443/tcp': 'www' });
+  });
+});
