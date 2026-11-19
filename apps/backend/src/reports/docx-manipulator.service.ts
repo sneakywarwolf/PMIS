@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { replaceTags } from '../common/linear-regex.util';
 import { stripCvssPrefix } from '../common/cvss-vector.util';
 import { LINE_SEP } from '../common/nessus-text.util';
@@ -22,6 +22,8 @@ export interface FieldRule {
   value: string;
   /** If true, ALL substrings must be present (e.g. a merged "Start Date ... End Date ..." run). Default: any match wins */
   requireAll?: boolean;
+  /** If true, the placeholder name must EQUAL a match entry (a short name like "loc" must not catch "location"). */
+  exact?: boolean;
   /** Occurrence-ordered values: the Nth matching placeholder in the document gets values[N] (used when one placeholder name repeats with different values). */
   values?: string[];
 }
@@ -102,6 +104,8 @@ export interface FindingData {
   findingType?: 'VA' | 'PT';
   /** The Admin's display name for `severity` (Settings > Workflow); printed instead of it when set. */
   severityLabel?: string;
+  /** Set only for a Compliant project: the tester's remark, or the default sentence. Prints a final "Closure Remarks" row. */
+  closureRemarks?: string;
   pocSteps: PocStepData[];
 }
 
@@ -369,6 +373,9 @@ export class DocxManipulatorService {
 
     this.expandLineSeparators(doc);
 
+    // Step 4.8: TOC entries match the final document (after every insertion and removal above)
+    this.refreshTableOfContents(doc);
+
     // Step 5: serialize back
     const serializer = new XMLSerializer();
     const updatedXml = serializer.serializeToString(doc);
@@ -378,6 +385,127 @@ export class DocxManipulatorService {
     await this.markFieldsForUpdate(zip);
 
     return zip.generateAsync({ type: 'nodebuffer' });
+  }
+
+  /**
+   * Table of Contents entries, brought in line with the FINAL document (after conditional blocks, inserted and removed
+   * content). The TOC is a Word field: its entries are cached text the template was saved with.
+   *   - an entry whose target heading is gone (e.g. inside an excluded {#network} block) is removed;
+   *   - a Heading 1-3 paragraph with no entry gets one, cloned from an entry of the same level (so style, tabs,
+   *     hyperlink and fonts are the template's own), placed in document order;
+   *   - every TOC / PAGEREF field is marked dirty so Word recalculates them.
+   * What this CANNOT do is compute page numbers: that needs a layout engine (Word or LibreOffice), and none ships in the
+   * server image. Existing entries keep their cached number until Word refreshes the fields on open (w:updateFields is
+   * set, see markFieldsForUpdate); a newly added entry has an empty number until then.
+   */
+  private refreshTableOfContents(doc: Document): void {
+    const W = this.W_NS;
+    const kids = (el: Element, name: string) => (Array.from(el.childNodes as any as Node[]) as Node[]).filter((n) => n.nodeType === 1 && (n as Element).localName === name) as Element[];
+    const style = (p: Element) => {
+      const pPr = kids(p, 'pPr')[0];
+      return (pPr && kids(pPr, 'pStyle')[0]?.getAttributeNS(W, 'val')) || '';
+    };
+    const instrOf = (p: Element) => (Array.from(p.getElementsByTagNameNS(W, 'instrText')) as Element[]).map((i) => i.textContent || '').join(' ');
+    const paras = Array.from(doc.getElementsByTagNameNS(W, 'p')) as Element[];
+
+    // The TOC field's own paragraphs: from the one holding its begin to the one holding its matching end.
+    const beginIdx = paras.findIndex((p) => /^\s*TOC\b/.test(instrOf(p)));
+    if (beginIdx < 0) return;
+    const range: Element[] = [];
+    let depth = 0;
+    let done = false;
+    for (let i = beginIdx; i < paras.length && !done; i++) {
+      range.push(paras[i]);
+      for (const f of Array.from(paras[i].getElementsByTagNameNS(W, 'fldChar')) as Element[]) {
+        const t = f.getAttributeNS(W, 'fldCharType');
+        if (t === 'begin') depth++;
+        else if (t === 'end' && --depth === 0) { done = true; break; }
+      }
+    }
+    const entryLevel = (p: Element) => Number(/^TOC([1-9])$/i.exec(style(p))?.[1] ?? 0);
+    const entries = range.filter((p) => entryLevel(p) > 0);
+    if (!entries.length) return;
+    const levels = (/\\o\s*"(\d)-(\d)"/.exec(instrOf(paras[beginIdx])) ?? [, '1', '3']).slice(1).map(Number);
+    const inRange = new Set(range);
+
+    const marks = Array.from(doc.getElementsByTagNameNS(W, 'bookmarkStart')) as Element[];
+    const live = new Set(marks.map((b) => b.getAttributeNS(W, 'name') || b.getAttribute('w:name') || ''));
+    const targetOf = (p: Element) => {
+      const link = p.getElementsByTagNameNS(W, 'hyperlink').item(0);
+      return link?.getAttributeNS(W, 'anchor') || link?.getAttribute('w:anchor') || /PAGEREF\s+(\S+)/.exec(instrOf(p))?.[1] || '';
+    };
+    // A paragraph that also carries the field's own begin/separate/end runs must stay; only its entry is emptied.
+    const carriesField = (p: Element) => kids(p, 'r').some((r) => r.getElementsByTagNameNS(W, 'fldChar').length > 0);
+
+    for (const e of entries) {
+      const target = targetOf(e);
+      if (target && live.has(target)) continue;
+      if (carriesField(e)) kids(e, 'hyperlink').forEach((h) => e.removeChild(h));
+      else e.parentNode!.removeChild(e);
+    }
+    const kept = entries.filter((e) => e.parentNode && kids(e, 'hyperlink').length > 0);
+
+    // Headings with no entry yet.
+    const headings = paras.filter((p) => {
+      const m = /^heading([1-9])$/i.exec(style(p));
+      return !!m && !inRange.has(p) && p.parentNode && Number(m[1]) >= levels[0] && Number(m[1]) <= levels[1] && this.getElementText(p).trim() !== '';
+    });
+    let nextId = Math.max(0, ...marks.map((b) => Number(b.getAttributeNS(W, 'id') || b.getAttribute('w:id')) || 0)) + 1;
+    let previous: Element | null = null;
+    for (const h of headings) {
+      const level = Number(/^heading([1-9])$/i.exec(style(h))![1]);
+      // A heading often carries several _Toc bookmarks (Word adds one per TOC rebuild); it is covered when ANY of them is an entry's target.
+      const names = kids(h, 'bookmarkStart').map((b) => b.getAttributeNS(W, 'name') || b.getAttribute('w:name') || '').filter((n) => /^_Toc/.test(n));
+      // (or an entry already carries this heading's title, e.g. the template's TOC points at an older bookmark)
+      const title = this.getElementText(h).trim().toLowerCase();
+      const existing = kept.find((e) => names.includes(targetOf(e)) || this.getElementText(e).trim().toLowerCase().replace(/\s*\d*$/, '').replace(/^[\d.\s]+/, '') === title.replace(/^[\d.\s]+/, ''));
+      if (existing) { previous = existing; continue; }
+      let name = names[0];
+      if (!name) {
+        name = `_Toc9${String(nextId).padStart(8, '0')}`;
+        const start = doc.createElementNS(W, 'w:bookmarkStart');
+        start.setAttributeNS(W, 'w:id', String(nextId));
+        start.setAttributeNS(W, 'w:name', name);
+        const end = doc.createElementNS(W, 'w:bookmarkEnd');
+        end.setAttributeNS(W, 'w:id', String(nextId++));
+        const pPr = kids(h, 'pPr')[0];
+        h.insertBefore(start, pPr ? pPr.nextSibling : h.firstChild);
+        h.appendChild(end);
+      }
+      const model = kept.find((e) => entryLevel(e) === level) ?? kept.find((e) => entryLevel(e) > 0);
+      if (!model) continue;
+      const clone = model.cloneNode(true) as Element;
+      // The first entry also carries the TOC field's own begin/instruction/separate runs: the copy must not.
+      kids(clone, 'r').filter((r) => r.getElementsByTagNameNS(W, 'fldChar').length || r.getElementsByTagNameNS(W, 'instrText').length).forEach((r) => clone.removeChild(r));
+      const link = kids(clone, 'hyperlink')[0];
+      link.setAttributeNS(W, 'w:anchor', name);
+      for (const i of Array.from(clone.getElementsByTagNameNS(W, 'instrText')) as Element[]) i.textContent = ` PAGEREF ${name} \\h `;
+      // Title = the text before the tab; page number = the text after the field separator (empty until Word recalculates).
+      let beforeTab = true;
+      let afterSeparator = false;
+      let titled = false;
+      for (const r of kids(link, 'r')) {
+        if (r.getElementsByTagNameNS(W, 'tab').length) beforeTab = false;
+        const f = r.getElementsByTagNameNS(W, 'fldChar').item(0)?.getAttributeNS(W, 'fldCharType');
+        if (f === 'separate') afterSeparator = true;
+        for (const t of Array.from(r.getElementsByTagNameNS(W, 't')) as Element[]) {
+          if (beforeTab) { t.textContent = titled ? '' : this.getElementText(h).trim(); titled = true; }
+          else if (afterSeparator) t.textContent = '';
+        }
+      }
+      (previous ?? kept[0]).parentNode!.insertBefore(clone, previous ? previous.nextSibling : kept[0]);
+      previous = clone;
+      kept.push(clone);
+    }
+
+    // Word recalculates the TOC and every PAGEREF page number from these.
+    for (const i of Array.from(doc.getElementsByTagNameNS(W, 'instrText')) as Element[]) {
+      if (!/^\s*(TOC|PAGEREF)\b/.test(i.textContent || '')) continue;
+      // the run holding this instruction follows the run that holds the field's begin
+      let n: Node | null = i.parentNode?.previousSibling ?? null;
+      while (n && !(n as Element).getElementsByTagNameNS?.(W, 'fldChar').length) n = n.previousSibling;
+      (n as Element | null)?.getElementsByTagNameNS(W, 'fldChar').item(0)?.setAttributeNS(W, 'w:dirty', 'true');
+    }
   }
 
   /** {Project Status} / {Compliance Status} and conditional blocks in page headers and footers, which document.xml does not hold. */
@@ -596,6 +724,99 @@ export class DocxManipulatorService {
       for (let n = nextEl(edge); isBlank(n); n = nextEl(n)) run.push(n!);
       run.slice(2).forEach((n) => n.parentNode!.removeChild(n));
     }
+    this.applyLooseBlocks(doc, keep);
+  }
+
+  /**
+   * Conditional markers the paragraph-level pass above could not take: a marker sharing its paragraph with other
+   * text, or an opener and closer in different containers (two cells of a row, body and table, marker table rows).
+   * Every marker is found in the paragraph text (so runs split by formatting are fine), paired per kind in document
+   * order, and the block is cut by characters and paragraphs: a kept block loses only its markers, an excluded one
+   * everything from its opener to its closer. Rows, cells and tables emptied by that are removed or kept valid.
+   * Unpaired markers make the template invalid (BadRequestException) instead of silently leaving literal markers.
+   */
+  private applyLooseBlocks(doc: Document, keep: (kind: string) => boolean): void {
+    const W = this.W_NS;
+    const RE = /\{\s*([#/\\])\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR)\s*\}/gi;
+    type Tok = { para: Element; start: number; end: number; kind: string; near: string };
+    const paras = Array.from(doc.getElementsByTagNameNS(W, 'p')) as Element[];
+    const stacks = new Map<string, Tok[]>();
+    const pairs: [Tok, Tok][] = [];
+    const bad: string[] = [];
+    for (const para of paras) {
+      const text = this.getElementText(para);
+      for (const m of text.matchAll(RE)) {
+        const kind = m[2].toUpperCase();
+        const near = `"${text.slice(Math.max(0, m.index! - 20), m.index! + m[0].length + 30).trim()}"`;
+        if (m[1] === '\\') {
+          bad.push(`${m[0]} near ${near} is not a valid marker (a closing marker is {/${kind}})`);
+          continue;
+        }
+        const tok = { para, start: m.index!, end: m.index! + m[0].length, kind, near };
+        const stack = stacks.get(kind) ?? [];
+        stacks.set(kind, stack);
+        if (m[1] === '#') stack.push(tok);
+        else {
+          const open = stack.pop();
+          if (open) pairs.push([open, tok]);
+          else bad.push(`{/${kind}} near ${near} has no opening {#${kind}}`);
+        }
+      }
+    }
+    for (const [kind, stack] of stacks) for (const t of stack) bad.push(`{#${kind}} near ${t.near} has no closing {/${kind}}`);
+    if (bad.length) throw new BadRequestException(`Malformed conditional block(s) in the template: ${bad.join('; ')}.`);
+    if (!pairs.length) return;
+
+    const cuts = new Map<Element, [number, number][]>();
+    const cut = (para: Element, a: number, b: number) => cuts.set(para, [...(cuts.get(para) ?? []), [a, b]]);
+    const removed = new Set<Element>();
+    const index = new Map(paras.map((x, i) => [x, i]));
+    for (const [o, c] of pairs) {
+      if (keep(o.kind)) {
+        cut(o.para, o.start, o.end);
+        cut(c.para, c.start, c.end);
+      } else if (o.para === c.para) {
+        cut(o.para, o.start, c.end);
+      } else {
+        cut(o.para, o.start, Infinity);
+        cut(c.para, 0, c.end);
+        for (let i = index.get(o.para)! + 1; i < index.get(c.para)!; i++) removed.add(paras[i]);
+      }
+    }
+
+    const up = (el: Element, name: string) => { let n = el.parentNode as Element | null; while (n && n.localName !== name) n = n.parentNode as Element | null; return n; };
+    const touched = new Set<Element>([...cuts.keys(), ...removed]);
+    const rows = new Set<Element>();
+    const cells = new Set<Element>();
+    const tables = new Set<Element>();
+    for (const t of touched) {
+      const tc = up(t, 'tc'), tr = up(t, 'tr'), tbl = up(t, 'tbl');
+      if (tc) cells.add(tc);
+      if (tr) rows.add(tr);
+      if (tbl) tables.add(tbl);
+    }
+
+    for (const [para, ranges] of cuts) {
+      let off = 0;
+      for (const t of Array.from(para.getElementsByTagNameNS(W, 't')) as Element[]) {
+        const s = t.textContent ?? '';
+        t.textContent = [...s].filter((_, i) => !ranges.some(([a, b]) => off + i >= a && off + i < b)).join('');
+        off += s.length;
+      }
+    }
+    const CONTENT = ['drawing', 'pict', 'object', 'fldChar', 'fldSimple', 'instrText', 'sym', 'sectPr', 'pageBreakBefore', 'br', 'tab', 'bookmarkStart'];
+    const blank = (para: Element) => !this.getElementText(para).trim() && !CONTENT.some((n) => para.getElementsByTagNameNS(W, n).length > 0);
+    for (const para of touched) {
+      const carries = !blank(para) || CONTENT.some((n) => para.getElementsByTagNameNS(W, n).length > 0);
+      if (removed.has(para)) Array.from(para.getElementsByTagNameNS(W, 't')).forEach((t) => { t.textContent = ''; }); // a section-break paragraph stays, emptied
+      if (para.parentNode && (removed.has(para) ? !para.getElementsByTagNameNS(W, 'sectPr').length : !carries)) para.parentNode.removeChild(para);
+    }
+    // Rows left with nothing in them go; a cell must keep one paragraph; a table without rows goes.
+    const kids = (el: Element, name: string) => (Array.from(el.childNodes) as Node[]).filter((n) => n.nodeType === 1 && (n as Element).localName === name) as Element[];
+    const cellBlank = (tc: Element) => !kids(tc, 'tbl').length && kids(tc, 'p').every(blank);
+    for (const tr of rows) if (tr.parentNode && kids(tr, 'tc').every(cellBlank)) tr.parentNode.removeChild(tr);
+    for (const tc of cells) if (tc.parentNode && !kids(tc, 'p').length && !kids(tc, 'tbl').length) tc.appendChild(doc.createElementNS(W, 'w:p'));
+    for (const tbl of tables) if (tbl.parentNode && !kids(tbl, 'tr').length) tbl.parentNode.removeChild(tbl);
   }
 
   /**
@@ -948,9 +1169,11 @@ export class DocxManipulatorService {
   buildResolver(rules: FieldRule[]): (normalizedName: string) => string | undefined {
     return (normalizedName: string) => {
       const rule = rules.find((r) =>
-        r.requireAll
-          ? r.match.every((m) => normalizedName.includes(m))
-          : r.match.some((m) => normalizedName.includes(m)),
+        r.exact
+          ? r.match.includes(normalizedName)
+          : r.requireAll
+            ? r.match.every((m) => normalizedName.includes(m))
+            : r.match.some((m) => normalizedName.includes(m)),
       );
       if (rule?.values) return rule.values.shift(); // exhausted -> undefined -> left literal
       return rule ? rule.value : undefined;
@@ -1489,10 +1712,28 @@ export class DocxManipulatorService {
       );
     };
 
+    // SCR templates have no "Step 1 / POC Snapshot" row: their evidence row is "Code Snippet:" with an empty value cell.
+    // It takes the finding's PoC steps (same expansion as the Application rows) when the finding has any; without
+    // steps it stays exactly as the template has it.
+    const hasSteps = (finding.pocSteps || []).some((st) => st.description?.trim() || st.imageKeys?.length || st.imageKey);
+    const isCodeSnippetRow = (row: Element) => {
+      const first = row.getElementsByTagNameNS(this.W_NS, 'tc').item(0);
+      return !!first && /^code\s*snippets?\s*:?$/i.test(this.getElementText(first).trim());
+    };
+
     for (const row of rows) {
-      if (!isPocStepRow(row)) {
+      const codeSnippet = isCodeSnippetRow(row);
+      if (!(isPocStepRow(row) || (codeSnippet && hasSteps))) {
         this.fillDetailedRow(row, finding, severityColors, unresolved);
         continue;
+      }
+      // An empty template cell has no run to carry text; give it one.
+      for (const c of Array.from(row.getElementsByTagNameNS(this.W_NS, 'tc'))) {
+        if (c.getElementsByTagNameNS(this.W_NS, 'r').length) continue;
+        const para = c.getElementsByTagNameNS(this.W_NS, 'p').item(0);
+        const run = doc.createElementNS(this.W_NS, 'w:r');
+        run.appendChild(doc.createElementNS(this.W_NS, 'w:t'));
+        para?.appendChild(run);
       }
 
       // Expand into one row per POC step
@@ -1530,6 +1771,32 @@ export class DocxManipulatorService {
       }
       table.removeChild(row);
     }
+    if (typeof finding.closureRemarks === 'string') this.appendClosureRemarks(table, finding.closureRemarks);
+  }
+
+  /**
+   * Compliant projects: a final "Closure Remarks | <text>" row, cloned from a plain two-cell row of the same table so
+   * borders, fonts, alignment and spacing are the table's own. Called once per finding table, so no duplicates.
+   */
+  private appendClosureRemarks(table: Element, remarks: string): void {
+    const W = this.W_NS;
+    const rows = Array.from(table.getElementsByTagNameNS(W, 'tr')).filter((r) => r.parentNode === table);
+    const plain = (r: Element) => {
+      const cells = (Array.from(r.childNodes as any as Node[]) as Node[]).filter((c) => c.nodeType === 1 && (c as Element).localName === 'tc');
+      return cells.length === 2 && !['vMerge', 'gridSpan', 'drawing', 'pict'].some((n) => r.getElementsByTagNameNS(W, n).length);
+    };
+    const model = [...rows].reverse().find(plain);
+    if (!model) return;
+    const clone = model.cloneNode(true) as Element;
+    const cells = Array.from(clone.getElementsByTagNameNS(W, 'tc')) as Element[];
+    cells.forEach((c, i) => {
+      // One paragraph per cell; a value cell loses the severity shading it may have had.
+      Array.from(c.getElementsByTagNameNS(W, 'p')).slice(1).forEach((x) => x.parentNode!.removeChild(x));
+      if (i === 1) Array.from(c.getElementsByTagNameNS(W, 'shd')).forEach((x) => x.parentNode!.removeChild(x));
+    });
+    this.setCellMultilineText(cells[0], 'Closure Remarks');
+    this.setCellMultilineText(cells[1], remarks);
+    table.insertBefore(clone, rows[rows.length - 1].nextSibling);
   }
 
   /**

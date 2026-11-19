@@ -13,7 +13,7 @@ export function assertFindingInput(data: any): void {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new BadRequestException('Invalid request body');
   const bad = (field: string, why: string): never => { throw new BadRequestException(`${field} ${why}`); };
 
-  for (const f of ['testerNotes', 'authenticationType', 'proofOfConcept', 'vulnerabilityDependency', 'reportStatus', 'cvssVectorOverride']) {
+  for (const f of ['testerNotes', 'authenticationType', 'proofOfConcept', 'vulnerabilityDependency', 'closureRemarks', 'reportStatus', 'cvssVectorOverride']) {
     const v = data[f];
     if (v === undefined || v === null) continue;
     if (typeof v !== 'string') bad(f, 'must be text');

@@ -49,9 +49,9 @@ const finding = (pocSteps: FindingData['pocSteps']): FindingData => ({
   affectedInstances: '', authenticationType: null, vulnerabilityDependency: null, reportStatus: 'Open', pocSteps, findingType: 'PT',
 });
 
-async function generate(findings: FindingData[], images: PocImage[]) {
+async function generate(findings: FindingData[], images: PocImage[], tpl = template) {
   const svc = new DocxManipulatorService();
-  const out = await svc.generateReport(await docxWith(template), [], findings, images);
+  const out = await svc.generateReport(await docxWith(tpl), [], findings, images);
   const zip = await JSZip.loadAsync(out);
   const doc = new DOMParser().parseFromString(await zip.file('word/document.xml').async('text'), 'text/xml');
   const rels = new DOMParser().parseFromString(await zip.file('word/_rels/document.xml.rels').async('text'), 'text/xml');
@@ -120,5 +120,44 @@ describe('Word report: PoC snapshots', () => {
     const { doc } = await generate([finding([{ stepNo: 1, description: 's', imageKey: 'k0', imageKeys: ['k0'] }])], images);
     const lines = doc.getElementsByTagNameNS(A, 'ln').length;
     expect(lines).toBe(doc.getElementsByTagNameNS(WP, 'inline').length);
+  });
+});
+
+describe('SCR report: PoC steps in the "Code Snippet:" row', () => {
+  // The SCR templates carry no Step/POC Snapshot row: the evidence row is "Code Snippet:" with an empty value cell.
+  const emptyCell = '<w:tc><w:p/></w:tc>';
+  const scrDetail = tbl(row('{S No}', '{Vulnerability Name}'), row('Severity', '{Severity}'), row('CVE/CWE ID:', '{CVE/CWE ID}'), row('Description:', '{Vulnerability Description}'), `<w:tr>${cell('Code Snippet:')}${emptyCell}</w:tr>`);
+  const scrTemplate = [summary, gap, scrDetail, gap, scrDetail].join('');
+  const images: PocImage[] = [{ key: 'k0', buffer: png(100, 50, 'AAAA'), extension: 'png' }, { key: 'k1', buffer: png(100, 50, 'BBBB'), extension: 'png' }];
+  const scr = (no: number, title: string, pocSteps: FindingData['pocSteps'], pocText: string | null = null): FindingData => ({
+    ...finding(pocSteps), no, title, findingType: 'VA', classification: 'SCR Finding', pocText,
+  });
+  const tables = (doc: any) => (Array.from(doc.getElementsByTagNameNS(W, 'tbl')) as any[]).filter((t) => t.textContent.includes('Code Snippet') || t.textContent.includes('Step 1'));
+
+  it('prints each finding\'s own steps, in order, with their screenshots, and no step under another finding', async () => {
+    const { doc, embedded } = await generate(
+      [scr(1, 'First', [{ stepNo: 1, description: 'one-a', imageKey: 'k0', imageKeys: ['k0'] }, { stepNo: 2, description: 'one-b', imageKey: null, imageKeys: [] }]),
+       scr(2, 'Second', [{ stepNo: 1, description: 'two-a', imageKey: 'k1', imageKeys: ['k1'] }])],
+      images, scrTemplate,
+    );
+    const [t1, t2] = tables(doc);
+    expect(t1.textContent).toContain('one-a');
+    expect(t1.textContent).toContain('one-b');
+    expect(t1.textContent).not.toContain('two-a');
+    expect(t2.textContent).toContain('two-a');
+    expect(t2.textContent).not.toContain('one-');
+    expect(t1.textContent.indexOf('one-a')).toBeLessThan(t1.textContent.indexOf('one-b'));
+    expect(embedded.map((b) => b.toString('latin1').slice(-4))).toEqual(['AAAA', 'BBBB']);
+    expect(t1.textContent).not.toContain('Code Snippet');
+  });
+
+  it('a finding without steps keeps the template\'s Code Snippet row untouched', async () => {
+    const { doc } = await generate([scr(1, 'First', []), scr(2, 'Second', [])], images, scrTemplate);
+    for (const t of tables(doc)) expect(t.textContent).toContain('Code Snippet:');
+  });
+
+  it('a step without a screenshot prints the scan trace in its value cell', async () => {
+    const { doc } = await generate([scr(1, 'First', [{ stepNo: 1, description: 'only text', imageKey: null, imageKeys: [] }], 'TRACE-LINE')], images, scrTemplate);
+    expect(tables(doc)[0].textContent).toContain('TRACE-LINE');
   });
 });

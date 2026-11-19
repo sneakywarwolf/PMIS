@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEnum, IsDateString, IsObject, IsArray, IsInt, IsIn, ValidateNested, IsEmail, MaxLength, ValidateIf } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsDateString, IsObject, IsArray, IsInt, IsIn, ValidateNested, IsEmail, MaxLength, ValidateIf, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TemplateCategory, TemplateSubType, ComplianceType } from '@prisma/client';
 
@@ -145,6 +145,13 @@ export class CreateProjectDto {
   @MaxLength(255)
   systemHostname?: string;
 
+  /** SCR: lines of code. Digits, optionally grouped with , . _ or spaces; empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  @Matches(/^\s*(\d[\d,._ ]*)?$/, { message: 'LOC must be a number of lines of code' })
+  loc?: string;
+
   @IsOptional()
   @IsString()
   externalInternal?: string;
@@ -290,6 +297,13 @@ export class UpdateProjectDto {
   @IsString()
   @MaxLength(255)
   systemHostname?: string;
+
+  /** SCR: lines of code. Digits, optionally grouped with , . _ or spaces; empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  @Matches(/^\s*(\d[\d,._ ]*)?$/, { message: 'LOC must be a number of lines of code' })
+  loc?: string;
 
   @IsOptional()
   @IsString()

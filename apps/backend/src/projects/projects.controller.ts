@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AttachmentSizeGuard, assertAttachmentSize, attachmentMulterLimits } from '../common/attachment-upload';
 import { ApiTags, ApiOperation, ApiConsumes } from '@nestjs/swagger';
@@ -123,6 +123,14 @@ export class ProjectsController {
   async importSiteMap(@Param('id') id: string, @UploadedFile() file: Express.Multer.File, @CurrentUser() user: User) {
     assertAttachmentSize('siteMap', file);
     return this.projectsService.importSiteMap(id, file, user);
+  }
+
+  @Post(':id/ports/delete')
+  @Permission('projects.port_delete')
+  @ApiOperation({ summary: 'Delete the selected Port Results of a Network project (one or many, all-or-nothing)' })
+  async deletePortResults(@Param('id') id: string, @Body('ids') ids: string[], @CurrentUser() user: User, @Req() request: any) {
+    if (!Array.isArray(ids) || ids.some((i) => typeof i !== 'string')) throw new BadRequestException('ids must be a list of port result ids');
+    return this.projectsService.deletePortResults(id, ids, user, request.ip || 'unknown', request.headers['user-agent'] || 'unknown');
   }
 
   @Post(':id/nmap-import')

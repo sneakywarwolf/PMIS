@@ -36,6 +36,7 @@ export const CANONICAL_TEMPLATE_PARAMETERS: { key: string; label: string }[] = [
   { key: 'project.codeLocation', label: 'Code Location (SCR)' },
   { key: 'project.systemUsername', label: 'Scanning System Username (SCR)' },
   { key: 'project.systemHostname', label: 'Scanning System Hostname (SCR)' },
+  { key: 'project.loc', label: 'Line of Code - LOC (SCR)' },
   { key: 'project.externalInternal', label: 'Scope Exposure (External/Internal)' },
   { key: 'project.networkActivityType', label: 'Network Activity Type (VA/PT/VAPT)' },
   { key: 'project.totalScopeCount', label: 'Total Scope Count' },
@@ -146,6 +147,7 @@ export function resolveTemplateParameter(key: string, project: any, formatDate: 
     case 'project.codeLocation': return project.codeLocation || '';
     case 'project.systemUsername': return project.systemUsername || '';
     case 'project.systemHostname': return project.systemHostname || '';
+    case 'project.loc': return project.loc || '';
     case 'project.externalInternal': return project.externalInternal || '';
     case 'project.networkActivityType': return project.networkActivityType || '';
     case 'project.totalScopeCount': return project.totalScopeCount != null ? String(project.totalScopeCount) : '';

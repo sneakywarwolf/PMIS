@@ -38,7 +38,9 @@ function setup(opts: { role: string; subType?: string; testerId?: string; findin
     pocStep: { create: jest.fn().mockResolvedValue({}) },
     // Deliberately absent: any use of the global library would throw `undefined.findMany/create`.
     vulnerability: undefined,
+    $queryRaw: jest.fn().mockResolvedValue([]),
   };
+  prisma.$transaction = jest.fn((cb: (tx: any) => unknown) => cb(prisma)); // port results are merged under a project lock
   const audit: any = { log: jest.fn() };
   const user: any = { id: 'u1', role: opts.role };
   return { svc: new FindingsService(prisma, audit, { deleteFile: jest.fn() } as any), prisma, user };

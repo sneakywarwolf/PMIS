@@ -37,13 +37,25 @@ export function configureFormats(next?: Partial<DisplayFormats> | null) {
   };
 }
 
+/**
+ * Year/month/day to show for a stored value. A project date is a calendar date stored as midnight UTC
+ * ("2026-11-17T00:00:00.000Z"); reading it in the local zone would show the previous day west of UTC, so that
+ * shape is read in UTC. Any other value (a real timestamp, a Date) keeps using the local calendar date.
+ */
+function calendarParts(date: Date | string | number): { y: number; m: number; d: number } | null {
+  const dt = date instanceof Date ? date : new Date(date);
+  if (isNaN(dt.getTime())) return null;
+  if (typeof date === 'string' && /T00:00:00(\.000)?Z$/.test(date)) return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+  return { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate() };
+}
+
 /** Per the Admin's date format (DD/MM/YYYY unless changed). */
 export function formatDate(date: Date | string | number): string {
-  const d = date instanceof Date ? date : new Date(date);
-  if (isNaN(d.getTime())) return '';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
+  const c = calendarParts(date);
+  if (!c) return '';
+  const day = String(c.d).padStart(2, '0');
+  const month = String(c.m).padStart(2, '0');
+  const year = c.y;
   switch (formats.dateFormat) {
     case 'MM/DD/YYYY': return `${month}/${day}/${year}`;
     case 'YYYY-MM-DD': return `${year}-${month}-${day}`;
@@ -94,10 +106,7 @@ export function formatNumber(n: number): string {
  * silently shifts the day for timezones behind UTC.
  */
 export function toDateInputValue(date: Date | string | number): string {
-  const d = date instanceof Date ? date : new Date(date);
-  if (isNaN(d.getTime())) return '';
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const c = calendarParts(date);
+  if (!c) return '';
+  return `${c.y}-${String(c.m).padStart(2, '0')}-${String(c.d).padStart(2, '0')}`;
 }

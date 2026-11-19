@@ -1,6 +1,6 @@
 import { NotificationsService } from '../notifications/notifications.service';
 import { Test } from '@nestjs/testing';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { UserRole, ProjectStatus } from '@prisma/client';
 import { ProjectsService } from './projects.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -74,6 +74,25 @@ describe('ProjectsService.update — start date editing', () => {
 
     const updateArg = prisma.project.update.mock.calls[0][0];
     expect(updateArg.data.startDateChangedAt).toBeUndefined();
+  });
+
+  it('rejects an end date before the start date, also against the stored one when only one is sent', async () => {
+    prisma.project.findUnique.mockResolvedValue(project({ endDate: new Date('2026-03-01T00:00:00.000Z') }));
+    const tester = actor(UserRole.TESTER, 'tester-1');
+    await expect(service.update('p1', { endDate: '2025-12-31' } as any, tester, 'ip', 'jest')).rejects.toThrow(BadRequestException);
+    await expect(service.update('p1', { startDate: '2026-04-01' } as any, tester, 'ip', 'jest')).rejects.toThrow(BadRequestException);
+    expect(prisma.project.update).not.toHaveBeenCalled();
+  });
+
+  it('allows the same day, and an unrelated edit keeps both dates untouched', async () => {
+    prisma.project.findUnique.mockResolvedValue(project({ endDate: new Date('2026-03-01T00:00:00.000Z') }));
+    prisma.project.update.mockResolvedValue({ id: 'p1' });
+    const tester = actor(UserRole.TESTER, 'tester-1');
+    await service.update('p1', { endDate: '2026-01-01' } as any, tester, 'ip', 'jest');
+    await service.update('p1', { clientName: 'X' } as any, tester, 'ip', 'jest');
+    const data = prisma.project.update.mock.calls[1][0].data;
+    expect(data).not.toHaveProperty('startDate');
+    expect(data).not.toHaveProperty('endDate');
   });
 });
 

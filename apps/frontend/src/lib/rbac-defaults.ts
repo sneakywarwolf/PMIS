@@ -15,6 +15,7 @@ export const DEFAULT_PERMISSIONS: Record<string, [boolean, boolean, boolean]> = 
   'projects.edit': [true, true, true],
   'projects.reassign': [true, true, false],
   'projects.delete': [false, false, false],
+  'projects.port_delete': [true, true, true],
   'projects.scope_import': [true, true, true],
   'findings.view': [true, true, true],
   'findings.add': [true, true, true],

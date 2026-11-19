@@ -145,7 +145,7 @@ describe('ReportsService.getNextReportVersion', () => {
 
 describe('ReportsService.generateReport (fast/enqueue path)', () => {
   let service: ReportsService;
-  let prisma: {
+  let prisma: any & {
     project: { findUnique: jest.Mock };
     reportTemplate: { findFirst: jest.Mock };
     reportGeneration: { count: jest.Mock; create: jest.Mock };
@@ -179,9 +179,11 @@ describe('ReportsService.generateReport (fast/enqueue path)', () => {
       reportTemplate: { findFirst: jest.fn() },
       reportGeneration: {
         count: jest.fn().mockResolvedValue(0),
-        create: jest.fn().mockResolvedValue({ id: 'rg1' }),
+        create: jest.fn().mockImplementation(async ({ data }: any) => ({ id: 'rg1', version: data.version })),
       },
+      $queryRaw: jest.fn().mockResolvedValue([]),
     };
+    prisma.$transaction = jest.fn((cb: (tx: any) => unknown) => cb(prisma)); // one shared mock stands in for the transaction client
     storage = { getFile: jest.fn(), uploadFile: jest.fn() };
     docxManipulator = { generateReport: jest.fn() };
     queue = makeQueueMock();
@@ -208,6 +210,20 @@ describe('ReportsService.generateReport (fast/enqueue path)', () => {
     await expect(service.generateReport('p1', actor(UserRole.ADMIN, 'admin1'), '1.2.3.4', 'jest')).rejects.toThrow(/already being generated/);
     expect(prisma.reportGeneration.create).not.toHaveBeenCalled();
     expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the in-flight guard under the project lock: a request that lost the race gets no row and no job', async () => {
+    // first count (fast path) sees nothing; by the time the lock is held another request has a PENDING row
+    prisma.reportGeneration.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    await expect(service.generateReport('p1', actor(UserRole.ADMIN, 'admin1'), '1.2.3.4', 'jest')).rejects.toThrow(/already being generated/);
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.reportGeneration.create).not.toHaveBeenCalled();
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('reads the version and writes the row inside one transaction (the lock covers both)', async () => {
+    await service.generateReport('p1', actor(UserRole.ADMIN, 'admin1'), '1.2.3.4', 'jest');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
   it('creates a PENDING report row and enqueues a job, without touching docx generation or storage', async () => {

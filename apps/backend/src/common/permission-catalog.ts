@@ -53,6 +53,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'projects.edit', group: 'Projects', label: 'Edit projects', description: 'Change project details.', defaults: ALL },
   { key: 'projects.reassign', group: 'Projects', label: 'Reassign projects', description: 'Move a project to another tester.', defaults: only('AVP', 'TEAM_LEAD') },
   { key: 'projects.delete', group: 'Projects', label: 'Delete projects', description: 'Permanently delete a project and everything in it.', defaults: NONE },
+  { key: 'projects.port_delete', group: 'Projects', label: 'Delete Port Results', description: 'Delete one or several Port Results of a Network project.', defaults: ALL },
   { key: 'projects.scope_import', group: 'Projects', label: 'Import network scope and Nmap results', description: 'Import a Network Scope file or Nmap ports into a project.', defaults: ALL },
 
   // Findings

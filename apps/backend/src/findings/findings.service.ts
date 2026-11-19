@@ -6,7 +6,8 @@ import { User, UserRole, FindingStatus, ProjectStatus, Prisma } from '@prisma/cl
 import { resolveCvssVector } from '../common/cvss-vector.util';
 import { findingPocReadiness } from '../common/poc-validation.util';
 import { NESSUS_POC_MAX, parseNessusFile } from '../common/nessus-parser.util';
-import { nmapPortsFromNessus, NmapPortRecord } from '../common/nmap-parser.util';
+import { nmapPortsFromNessus, mergePortRecords } from '../common/nmap-parser.util';
+import { updatePortResults } from '../common/port-results.store';
 import type { ScanUpload } from '../common/nessus-upload.storage';
 import { assertPocKey, assertPocKeys } from '../common/upload-security.util';
 import { splitPocImagePaths } from '../common/poc-images.util';
@@ -268,11 +269,13 @@ export class FindingsService {
       }
     }
     // The scan's ports feed the same table as an Nmap import (used by the report's port sheet); repeats are skipped.
-    const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { nmapPorts: true } });
-    const known = (project?.nmapPorts as NmapPortRecord[] | null) || [];
-    const added = nmapPortsFromNessus(items, known);
-    if (added.length) await this.prisma.project.update({ where: { id: projectId }, data: { nmapPorts: [...known, ...added] as any } });
-    return { ...result, portsAdded: added.length };
+    // (merged by host + port + protocol with whatever Nmap or an earlier import already put there)
+    const incoming = nmapPortsFromNessus(items);
+    const ports = await updatePortResults(this.prisma, projectId, (current) => {
+      const m = mergePortRecords(current, incoming, 'Nessus');
+      return { next: incoming.length ? m.records : null, result: { added: m.added, merged: m.merged } };
+    });
+    return { ...result, portsAdded: ports.added, portsAlreadyListed: ports.merged };
   }
 
   /**
@@ -524,6 +527,8 @@ export class FindingsService {
         ...(data.proofOfConcept !== undefined && { proofOfConcept: data.proofOfConcept }),
         ...(data.vulnerabilityDependency !== undefined && { vulnerabilityDependency: data.vulnerabilityDependency }),
         ...(data.reportStatus !== undefined && { reportStatus: data.reportStatus }),
+        // Blank = no remark of its own: the report then prints the default closure sentence.
+        ...(data.closureRemarks !== undefined && { closureRemarks: String(data.closureRemarks ?? '').trim() || null }),
         ...(data.cvssScoreOverride !== undefined && { cvssScoreOverride: data.cvssScoreOverride }),
         ...(data.cvssVectorOverride !== undefined && { cvssVectorOverride: data.cvssVectorOverride }),
         ...(data.status !== undefined && { status: data.status }),

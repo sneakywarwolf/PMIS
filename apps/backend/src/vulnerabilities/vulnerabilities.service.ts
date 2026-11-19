@@ -58,14 +58,34 @@ export class VulnerabilitiesService {
     });
   }
 
+  /**
+   * Pending requests, each marked with `duplicates`: the OTHER live records that have the same name (ignoring case and
+   * surrounding spaces), approved or also pending. The reviewer sees it before deciding; nothing is blocked or merged.
+   */
   async findPending() {
-    return this.prisma.vulnerability.findMany({
+    const pending = await this.prisma.vulnerability.findMany({
       where: { status: VulnerabilityStatus.PENDING, isActive: true },
       include: {
         requestedBy: { select: { id: true, username: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+    if (pending.length === 0) return [];
+    const names = [...new Set(pending.map((v) => v.name.trim()))];
+    const same = await this.prisma.vulnerability.findMany({
+      where: {
+        isActive: true,
+        status: { in: [VulnerabilityStatus.APPROVED, VulnerabilityStatus.PENDING] },
+        OR: names.map((name) => ({ name: { equals: name, mode: 'insensitive' as const } })),
+      },
+      select: { id: true, name: true, status: true, severity: true },
+    });
+    return pending.map((v) => ({
+      ...v,
+      duplicates: same
+        .filter((o) => o.id !== v.id && normalizeVulnName(o.name) === normalizeVulnName(v.name))
+        .map((o) => ({ id: o.id, status: o.status, severity: o.severity })),
+    }));
   }
 
   /**

@@ -25,6 +25,7 @@ async function setup(project: any = network()) {
     reportGeneration: { count: jest.fn().mockResolvedValue(0), create: jest.fn().mockResolvedValue({ id: 'rg1' }) },
   };
   prisma.$executeRaw = jest.fn().mockResolvedValue(0);
+  prisma.$queryRaw = jest.fn().mockResolvedValue([]);
   prisma.$transaction = jest.fn((cb: (tx: any) => unknown) => cb(prisma)); // one shared mock stands in for the transaction client
   const queue = { add: jest.fn() };
   const moduleRef = await Test.createTestingModule({

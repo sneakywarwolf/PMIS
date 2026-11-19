@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.5 (Unreleased)
+
+- New: **Port Results are deduplicated and can be deleted.** Nmap and Nessus ports go through one merge (host + port + protocol, normalized): the same port from either scan, or a repeat upload, appears once; different ports, hosts, TCP/UDP are never merged; each source's service/status is kept. Imports run under a project lock. Delete one or several selected ports (confirmation, all-or-nothing, audited; new permission *Delete Port Results*). The section is collapsed by default.
+- New: **a Nessus import also adds its ports (with service names)** to the project's port table used by the report.
+- New: **Closure Remarks** per finding for Compliant projects (editable by the tester; default sentence otherwise) as a last row of each finding table. Migration `finding_closure_remarks`.
+- New: **Line of Code (LOC)** field for SCR projects and the `{LOC}` placeholder. Migration `project_loc`.
+- New: Start Date in the project edit form (assigned tester); End Date cannot be before Start Date; project dates no longer shift a day.
+- New: **Apply to Finding** in the CVSS calculator saves the score and vector at once.
+- New: PoC steps for SCR findings, printed in the "Code Snippet:" row of SCR templates.
+- New: Network Scope list is collapsible. Pending Approval marks a request whose name already exists in the Vulnerability DB.
+- Fix: conditional blocks (`{#x}...{/x}`) are removed cleanly in every position (shared paragraphs, across cells and rows); a malformed block now fails with a clear message instead of leaving markers. Affected Instances print one per line; SCR reports print at most 20 references per finding; the Table of Contents drops entries of removed sections (page numbers are recalculated by Word on open).
+- Changed: report file names carry the version as `v1.0`, `v1.1`...; the version is assigned under a project lock.
+
 ## 1.1.4 (Unreleased)
 - Improved: **a Severity conflict between rows with the same Name is chosen in the import preview.** Instead of refusing the file, the entry shows a dropdown with the distinct severities found in its rows (spelling and case ignored); the **highest severity is selected by default** (Medium for Low vs Medium) and you can change it; the server checks any choice is one of those severities, and the chosen severity is saved on the single finding (and used by lists, filters, dashboards and reports). The chosen and original severities are recorded in the import's audit entry. Conflicts in other fields (CVSS, Description, CVE ...) still block the import as before.
 - Improved: **a PT finding imported with POC/Results can be reported without Steps and screenshots.** The imported text counts as its evidence (the report prints it in the PoC snapshot cell), so the finding no longer blocks Generate Report. Findings without POC/Results, and findings picked from the Vulnerability DB, are judged exactly as before. Opening a finding (VA or PT list) now shows its **POC/Results** when it has one.

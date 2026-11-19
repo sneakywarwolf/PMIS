@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2, Save, FolderKanban } from 'lucide-react';
 import { api } from '@/contexts/auth-context';
 import { NetworkLimitationCaution } from '@/components/network-limitation-caution';
 import { ScopeImportButton } from '@/components/scope-import-button';
+import { ScopeToggle } from '@/components/scope-toggle';
 import { useToast } from '@/components/toast-provider';
 
 const inputCls =
@@ -47,6 +48,7 @@ export default function NewProjectPage() {
     codeLocation: '',
     systemUsername: '',
     systemHostname: '',
+    loc: '',
     externalInternal: '',
     networkActivityType: '',
     totalScopeCount: '',
@@ -68,7 +70,11 @@ export default function NewProjectPage() {
   // Imported rows are appended after any rows the user has actually filled in (untouched blank rows are dropped).
   const importScopeRows = (added: { ip: string; domainHostname: string; purpose: string }[]) =>
     setNetworkScope((rows) => [...rows.filter((r) => r.ip || r.domainHostname || r.purpose), ...added]);
-  const addScopeRow = () => setNetworkScope((rows) => [...rows, { ip: '', domainHostname: '', purpose: '' }]);
+  const [scopeOpen, setScopeOpen] = useState(false); // Network Scope rows: collapsed until asked for (a new row opens it)
+  const addScopeRow = () => {
+    setScopeOpen(true);
+    setNetworkScope((rows) => [...rows, { ip: '', domainHostname: '', purpose: '' }]);
+  };
   const removeScopeRow = (i: number) => setNetworkScope((rows) => rows.filter((_, idx) => idx !== i));
   const setScopeRow = (i: number, key: 'ip' | 'domainHostname' | 'purpose', value: string) =>
     setNetworkScope((rows) => rows.map((r, idx) => (idx === i ? { ...r, [key]: value } : r)));
@@ -119,7 +125,7 @@ export default function NewProjectPage() {
         'endDate', 'appVersion', 'location', 'clientSpocName', 'clientSpocDesignation', 'clientSpocEmail', 'documentVersion', 'toolsUsed',
         'testingEnvironment', 'qaReviewerName', 'applicationDetails', 'testingType',
         'loginSystemTypes', 'applicationNature', 'testingLimitation',
-        'mobilePlatform', 'sha1', 'codeLocation', 'systemUsername', 'systemHostname', 'externalInternal', 'networkActivityType', 'quarter',
+        'mobilePlatform', 'sha1', 'codeLocation', 'systemUsername', 'systemHostname', 'loc', 'externalInternal', 'networkActivityType', 'quarter',
       ];
       for (const key of optional) {
         if ((form as any)[key]) payload[key] = (form as any)[key];
@@ -133,6 +139,7 @@ export default function NewProjectPage() {
         delete payload.codeLocation;
         delete payload.systemUsername;
         delete payload.systemHostname;
+        delete payload.loc;
       }
       if (form.category !== 'CERT_IN') {
         delete payload.clientSpocName;
@@ -250,7 +257,7 @@ export default function NewProjectPage() {
             </div>
             <div>
               <label className={labelCls}>End Date</label>
-              <input type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
+              <input type="date" value={form.endDate} min={form.startDate || undefined} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Current Document Version</label>
@@ -331,6 +338,10 @@ export default function NewProjectPage() {
                   <label className={labelCls}>Scanning System Hostname</label>
                   <input type="text" maxLength={255} value={form.systemHostname} onChange={(e) => set('systemHostname', e.target.value)} className={inputCls} placeholder="Hostname of system where scanning was performed." />
                 </div>
+                <div>
+                  <label className={labelCls}>Line of Code (LOC)</label>
+                  <input type="text" inputMode="numeric" maxLength={30} value={form.loc} onChange={(e) => set('loc', e.target.value)} className={inputCls} placeholder="e.g. 125000" />
+                </div>
               </>
             )}
             {(form.subType === 'MOBILE' || form.subType === 'THICK_CLIENT' || form.subType === 'SCR') && (
@@ -375,8 +386,9 @@ export default function NewProjectPage() {
                   <button type="button" onClick={addScopeRow} className="text-xs text-emerald-400 hover:text-emerald-300">+ Add Row</button>
                 </div>
               </div>
+              <ScopeToggle open={scopeOpen} onToggle={() => setScopeOpen((v) => !v)} count={networkScope.length} />
               <div className="space-y-2">
-                {networkScope.map((row, i) => (
+                {scopeOpen && networkScope.map((row, i) => (
                   <div key={i} className="grid grid-cols-1 md:grid-cols-[2rem_1fr_1fr_1fr_auto] gap-2 items-center">
                     <span className="text-xs text-gray-500 md:text-right" aria-label="S.No">{i + 1}</span>
                     <input type="text" value={row.ip || ''} onChange={(e) => setScopeRow(i, 'ip', e.target.value)} className={inputCls} placeholder="IP" />
@@ -385,7 +397,7 @@ export default function NewProjectPage() {
                     <button type="button" onClick={() => removeScopeRow(i)} className="text-xs text-red-400 hover:text-red-300 px-2">Remove</button>
                   </div>
                 ))}
-                {networkScope.length === 0 && <p className="text-xs text-gray-500">No scope rows added yet.</p>}
+                {scopeOpen && networkScope.length === 0 && <p className="text-xs text-gray-500">No scope rows added yet.</p>}
               </div>
             </div>
           )}

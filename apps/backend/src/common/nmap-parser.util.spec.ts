@@ -88,18 +88,3 @@ describe('parseNmapScan', () => {
     expect(parseNmapScan(SAMPLE_TEXT)).toHaveLength(3);
   });
 });
-
-import { nmapPortsFromNessus } from './nmap-parser.util';
-describe('nmapPortsFromNessus', () => {
-  it('maps host:port/proto with service, skips host-only and known ports', () => {
-    const existing = [{ ip: '10.0.0.1', port: '22', protocol: 'tcp', service: 'ssh', status: 'open' }];
-    const r = nmapPortsFromNessus(
-      [
-        { affected: ['10.0.0.1:22/tcp', '10.0.0.1:443/tcp', '10.0.0.2'] },
-        { affected: ['10.0.0.1:443/tcp', 'fe80::1:53/udp'], services: { '10.0.0.1:443/tcp': 'www', 'fe80::1:53/udp': 'dns' } },
-      ],
-      existing,
-    );
-    expect(r.map((x) => `${x.ip}|${x.port}|${x.protocol}|${x.service}`)).toEqual(['10.0.0.1|443|tcp|www', 'fe80::1|53|udp|dns']);
-  });
-});

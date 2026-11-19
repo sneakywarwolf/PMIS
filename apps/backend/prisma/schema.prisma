@@ -259,6 +259,8 @@ model Project {
   codeLocation       String?  @map("code_location")
   systemUsername     String?  @map("system_username")
   systemHostname     String?  @map("system_hostname")
+  /// SCR projects: lines of code of the reviewed application ({LOC} in reports).
+  loc                String?  @map("loc")
   externalInternal   String?  @map("external_internal")
   networkActivityType String? @map("network_activity_type")
   totalScopeCount    Int?     @map("total_scope_count")
@@ -512,6 +514,8 @@ model Finding {
   proofOfConcept          String?  @map("proof_of_concept")
   vulnerabilityDependency String?  @map("vulnerability_dependency")
   reportStatus            String   @default("Open") @map("report_status")
+  /// Compliant projects: tester's remark for the final "Closure Remarks" report row; null = the default sentence.
+  closureRemarks          String?  @map("closure_remarks")
 
   cvssScoreOverride       Float?   @map("cvss_score_override")
   cvssVectorOverride      String?  @map("cvss_vector_override")

@@ -301,8 +301,10 @@ export class ProjectFindingsService {
 
   /**
    * Asks for the vulnerability to be added to the global DB through the existing approval flow (a PENDING
-   * Vulnerability, reviewed by Admin / the TL). It is never published directly. Retrying is safe: if the global DB
-   * already has, or is already waiting on, an entry with that name, no second request is made.
+   * Vulnerability, reviewed by Admin / the TL). It is never published directly. Retrying is safe: if an entry with
+   * that name is already waiting for approval, no second request is made. A name that is ALREADY APPROVED in the
+   * global DB still gets a request: the approval list marks it as a duplicate (see VulnerabilitiesService.findPending)
+   * and the reviewer decides whether to add it.
    */
   private async requestGlobalEntry(fields: ProjectFindingFields, category: 'NETWORK' | 'APPLICATION_API', user: User): Promise<SyncOutcome> {
     if (!permissionRules.can(user.role, 'vulns.request_new')) return { status: 'not_permitted' };
@@ -310,10 +312,10 @@ export class ProjectFindingsService {
       const outcome = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vuln-request:${normalizeVulnName(fields.name)}`}))`;
         const same = await tx.vulnerability.findFirst({
-          where: { name: { equals: fields.name, mode: 'insensitive' }, isActive: true, status: { in: [VulnerabilityStatus.APPROVED, VulnerabilityStatus.PENDING] } },
-          select: { id: true, status: true },
+          where: { name: { equals: fields.name, mode: 'insensitive' }, isActive: true, status: VulnerabilityStatus.PENDING },
+          select: { id: true },
         });
-        if (same) return { status: same.status === VulnerabilityStatus.PENDING ? 'already_pending' : 'already_exists', vulnerabilityId: same.id } as const;
+        if (same) return { status: 'already_pending', vulnerabilityId: same.id } as const;
         const vuln = await this.vulnerabilities.createRequest(
           tx as any,
           {

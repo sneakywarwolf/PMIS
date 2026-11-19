@@ -77,3 +77,48 @@ describe('platform conditional blocks: regression', () => {
     expect((await render(body, 'NETWORK', act)).doc).toBe(expected);
   });
 });
+
+describe('conditional blocks: markers sharing a paragraph or spanning containers', () => {
+  const tc = (...c: string[]) => `<w:tc>${c.join('')}</w:tc>`;
+  const tr = (...c: string[]) => `<w:tr>${c.join('')}</w:tr>`;
+  const T = (...r: string[]) => `<w:tbl>${r.join('')}</w:tbl>`;
+  const cases: [string, string, string, string][] = [
+    // name, body, expected when kept (NETWORK), expected when dropped (WEB)
+    ['marker with trailing text', p('{#network}keep') + p('mid') + p('{/network}') + p('end'), 'keep|mid|end', 'end'],
+    ['closer with trailing text', p('{#network}') + p('mid') + p('{/network} tail') + p('end'), 'mid| tail|end', ' tail|end'],
+    ['opener and closer in two cells', T(tr(tc(p('{#network}Hello')), tc(p('World{/network}')))) + p('end'), 'Hello|World|end', 'end'],
+    ['marker table rows', T(tr(tc(p('{#network}'))), tr(tc(p('row'))), tr(tc(p('{/network}')))) + p('end'), 'row|end', 'end'],
+    ['opener in a cell, closer in the body', T(tr(tc(p('{#network}'), p('x')))) + p('y') + p('{/network}') + p('end'), 'x|y|end', 'end'],
+    ['markers split across formatted runs', `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>{#net</w:t></w:r><w:r><w:t>work} bold</w:t></w:r></w:p>` + p('mid') + runs(['{/netw', 'ork}']) + p('end'), ' bold|mid|end', 'end'],
+  ];
+  it.each(cases)('%s', async (_n, body, kept, dropped) => {
+    expect((await render(body, 'NETWORK')).doc).toBe(kept);
+    expect((await render(body, 'WEB')).doc).toBe(dropped);
+  });
+
+  it('keeps the formatting of kept text and removes a row emptied by the exclusion', async () => {
+    const xml = T(tr(tc(p('{#network}'))), tr(tc(p('row'))), tr(tc(p('{/network}')))) + `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>{#network}bold{/network}</w:t></w:r></w:p>`;
+    const zip = new JSZip();
+    zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+    zip.file('word/document.xml', `<?xml version="1.0"?><w:document ${NS}><w:body>${xml}</w:body></w:document>`);
+    const out = await svc.generateReport(await zip.generateAsync({ type: 'nodebuffer' }), [], [], [], undefined, undefined, [], [], [], undefined, { projectSubType: 'NETWORK' });
+    const x: string = await (await JSZip.loadAsync(out)).file('word/document.xml').async('text');
+    expect(x).toContain('<w:rPr><w:b/></w:rPr>');
+    expect((x.match(/<w:tr[ >]/g) || []).length).toBe(1);
+  });
+
+  it.each([['VA', 'VA'], ['PT', 'PT'], ['VA', 'PT']])('{#%s} with the activity %s and a marker sharing its paragraph', async (kind, activity) => {
+    const body = p(`{#${kind}}in`) + p('{/' + kind + '}') + p('end');
+    const r = await render(body, 'NETWORK', activity);
+    expect(r.doc).toBe(kind === activity ? 'in|end' : 'end');
+  });
+});
+
+describe('conditional blocks: malformed markers are a clear template error', () => {
+  it('a backslash closer (typo) is named, not left in the report', async () => {
+    await expect(render(p('{#network}') + p('x') + p('{\\network}'), 'NETWORK')).rejects.toThrow(/\{\\network\} near .* is not a valid marker/);
+  });
+  it('lists every unpaired marker with its surrounding text', async () => {
+    await expect(render(p('{#network}Automated tests') + p('{#web}') + p('{/web}'), 'NETWORK')).rejects.toThrow(/\{#NETWORK\} near "\{#network\}Automated tests" has no closing/);
+  });
+});

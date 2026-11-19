@@ -14,6 +14,7 @@ import {
   Trash2,
   Pencil,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Image as ImageIcon,
   Save,
@@ -28,6 +29,7 @@ import {
 import { api, useAuth } from '@/contexts/auth-context';
 import { NetworkLimitationCaution } from '@/components/network-limitation-caution';
 import { ScopeImportButton } from '@/components/scope-import-button';
+import { ScopeToggle } from '@/components/scope-toggle';
 import { triggerDownload } from '@/lib/download';
 import { useConfirm } from '@/components/confirm-provider';
 import { useToast } from '@/components/toast-provider';
@@ -113,6 +115,7 @@ interface Finding {
   authenticationType: string | null;
   proofOfConcept: string | null;
   vulnerabilityDependency: string | null;
+  closureRemarks: string | null;
   reportStatus: string;
   cvssScoreOverride: number | null;
   cvssVectorOverride: string | null;
@@ -153,13 +156,14 @@ interface Project {
   codeLocation?: string;
   systemUsername?: string;
   systemHostname?: string;
+  loc?: string;
   externalInternal?: string;
   networkActivityType?: string;
   totalScopeCount?: number;
   networkScope?: { ip: string; domainHostname: string; purpose: string }[];
   toolsUsedTable?: { name: string; version: string; licenseType: string }[];
   siteMap?: { directoryName: string; fileName: string }[] | null;
-  nmapPorts?: { ip: string; port: string; protocol: string; service: string; status: string }[];
+  nmapPorts?: { id: string; ip: string; port: string; protocol: string; service: string; status: string; sources?: string[]; bySource?: Record<string, { service: string; status: string }> }[];
   quarter?: string;
   complianceType?: string;
   tester: { id: string; username: string; email: string; fullName?: string | null };
@@ -186,7 +190,7 @@ const CHANGE_LABELS: Record<string, string> = {
   toolsUsedTable: 'Tools Used', testingEnvironment: 'Testing Environment', qaReviewerName: 'QA Reviewer',
   applicationDetails: 'Application Details', testingType: 'Testing Type', loginSystemTypes: 'Login Systems',
   applicationNature: 'Application Nature', testingLimitation: 'Testing Limitation', mobilePlatform: 'Android/iOS',
-  sha1: 'SHA-1', codeLocation: 'Code Location', systemUsername: 'Scanning System Username', systemHostname: 'Scanning System Hostname', externalInternal: 'Scope Exposure', networkActivityType: 'Network Activity Type',
+  sha1: 'SHA-1', codeLocation: 'Code Location', systemUsername: 'Scanning System Username', systemHostname: 'Scanning System Hostname', loc: 'Line of Code (LOC)', externalInternal: 'Scope Exposure', networkActivityType: 'Network Activity Type',
   totalScopeCount: 'Total Scope Count', networkScope: 'Network Scope', quarter: 'Quarter/Frequency',
 };
 
@@ -206,6 +210,10 @@ export default function ProjectDetailPage() {
   const confirmDialog = useConfirm();
   const showToast = useToast();
   const [project, setProject] = useState<Project | null>(null);
+  const [scopeOpen, setScopeOpen] = useState(false); // Network Scope list: collapsed until asked for
+  const [portsOpen, setPortsOpen] = useState(false); // Port Results: collapsed until asked for (the data is already loaded with the project)
+  const [selectedPorts, setSelectedPorts] = useState<Set<string>>(new Set());
+  const [deletingPorts, setDeletingPorts] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingFinding, setEditingFinding] = useState<Finding | null>(null);
@@ -245,6 +253,32 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     fetchProject();
   }, [fetchProject]);
+
+  // Port Results: delete one or several (one request, all-or-nothing on the server). The list changes only after the server says so.
+  const handleDeletePorts = async (ids: string[]) => {
+    if (!project || ids.length === 0 || deletingPorts) return;
+    const ok = await confirmDialog({
+      title: ids.length === 1 ? 'Delete this port result?' : `Delete ${ids.length} port results?`,
+      message: ids.length === 1
+        ? 'This removes the selected port result from the project and from future reports. Findings, scan files and the Network Scope are not affected.'
+        : `This removes ${ids.length} selected port results from the project and from future reports. The other port results, findings, scan files and the Network Scope are not affected.`,
+      confirmLabel: ids.length === 1 ? 'Delete port result' : `Delete ${ids.length} port results`,
+      danger: true,
+    });
+    if (!ok) return;
+    setDeletingPorts(true);
+    try {
+      const res = await api.post(`/projects/${project.id}/ports/delete`, { ids });
+      showToast(`Deleted ${res.data.deleted} port result${res.data.deleted === 1 ? '' : 's'}.`, 'success');
+      setSelectedPorts((prev) => new Set([...prev].filter((x) => !ids.includes(x))));
+    } catch (error: any) {
+      // Nothing was removed on the server; the list is reloaded so it shows what is really stored.
+      showToast(error.response?.data?.message || 'Failed to delete port results — nothing was changed.', 'error');
+    } finally {
+      setDeletingPorts(false);
+      await fetchProject();
+    }
+  };
 
   // Deletes ALL of this project's Nessus-imported VA findings (server-side, every page / filter), after an explicit confirm.
   const handleDeleteAllNessus = async () => {
@@ -639,6 +673,7 @@ export default function ProjectDetailPage() {
               <InfoField label="Code Location" value={project.codeLocation || 'N/A'} changes={changesFor('codeLocation')} />
               <InfoField label="Scanning System Username" value={project.systemUsername || 'N/A'} changes={changesFor('systemUsername')} />
               <InfoField label="Scanning System Hostname" value={project.systemHostname || 'N/A'} changes={changesFor('systemHostname')} />
+              <InfoField label="Line of Code (LOC)" value={project.loc || 'N/A'} changes={changesFor('loc')} />
             </>
           )}
           {(project.subType === 'MOBILE' || project.subType === 'THICK_CLIENT' || project.subType === 'SCR') && (
@@ -695,7 +730,8 @@ export default function ProjectDetailPage() {
         {project.subType === 'NETWORK' && project.networkScope && project.networkScope.length > 0 && (
           <div className="pt-3 border-t border-gray-700/50">
             <p className="text-gray-500 text-xs mb-2">Network Scope<ChangedMark changes={changesFor('networkScope')} /></p>
-            <table className="w-full text-sm">
+            <ScopeToggle open={scopeOpen} onToggle={() => setScopeOpen((v) => !v)} count={project.networkScope.length} />
+            {scopeOpen && <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead>
                 <tr className="text-gray-500 text-xs">
                   <th className="text-left font-normal pb-1 w-12">S.No</th>
@@ -714,7 +750,7 @@ export default function ProjectDetailPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>}
           </div>
         )}
         {project.toolsUsedTable && project.toolsUsedTable.length > 0 && (
@@ -763,35 +799,103 @@ export default function ProjectDetailPage() {
             </div>
           </div>
         )}
-        {project.subType === 'NETWORK' && project.nmapPorts && project.nmapPorts.length > 0 && (
-          <div className="pt-3 border-t border-gray-700/50">
-            <p className="text-gray-500 text-xs mb-2">Nmap Ports ({project.nmapPorts.length})</p>
-            <div className="max-h-64 overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-gray-500 text-xs">
-                    <th className="text-left font-normal pb-1">IP</th>
-                    <th className="text-left font-normal pb-1">Port</th>
-                    <th className="text-left font-normal pb-1">Protocol</th>
-                    <th className="text-left font-normal pb-1">Service</th>
-                    <th className="text-left font-normal pb-1">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {project.nmapPorts.map((row, i) => (
-                    <tr key={i} className="text-white border-t border-gray-800">
-                      <td className="py-1">{row.ip || 'NA'}</td>
-                      <td className="py-1">{row.port || 'NA'}</td>
-                      <td className="py-1">{row.protocol || 'NA'}</td>
-                      <td className="py-1">{row.service || 'NA'}</td>
-                      <td className="py-1">{row.status || 'NA'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {project.subType === 'NETWORK' && project.nmapPorts && project.nmapPorts.length > 0 && (() => {
+          const ports = project.nmapPorts!;
+          const listed = new Set(ports.map((r) => r.id));
+          const chosen = ports.filter((r) => selectedPorts.has(r.id)); // only rows that still exist count
+          const allChosen = chosen.length === ports.length;
+          const canDeletePorts = can('projects.port_delete') && canEditFindings;
+          return (
+            <div className="pt-3 border-t border-gray-700/50">
+              <div className="flex flex-wrap items-center gap-3 mb-2">
+                <button
+                  type="button"
+                  onClick={() => setPortsOpen((v) => !v)}
+                  aria-expanded={portsOpen}
+                  className="inline-flex items-center gap-1 rounded text-xs text-gray-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+                >
+                  {portsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  Port Results ({ports.length})
+                </button>
+                {canDeletePorts && chosen.length > 0 && (
+                  <>
+                    <span className="text-xs text-gray-400">{chosen.length} selected</span>
+                    <button
+                      type="button"
+                      disabled={deletingPorts}
+                      onClick={() => handleDeletePorts(chosen.map((r) => r.id))}
+                      className="text-xs text-red-400 hover:text-red-300 disabled:opacity-50"
+                    >
+                      Delete selected ({chosen.length})
+                    </button>
+                  </>
+                )}
+              </div>
+              {portsOpen && (
+                <div className="max-h-64 overflow-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-gray-500 text-xs">
+                        {canDeletePorts && (
+                          <th className="w-8 pb-1 text-left font-normal">
+                            <input
+                              type="checkbox"
+                              aria-label="Select all port results"
+                              checked={allChosen}
+                              onChange={() => setSelectedPorts(allChosen ? new Set() : new Set(ports.map((r) => r.id)))}
+                              className="accent-emerald-500"
+                            />
+                          </th>
+                        )}
+                        <th className="text-left font-normal pb-1">IP</th>
+                        <th className="text-left font-normal pb-1">Port</th>
+                        <th className="text-left font-normal pb-1">Protocol</th>
+                        <th className="text-left font-normal pb-1">Service</th>
+                        <th className="text-left font-normal pb-1">Status</th>
+                        {canDeletePorts && <th className="pb-1 w-16"><span className="sr-only">Actions</span></th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ports.map((row) => (
+                        <tr key={row.id} className="text-white border-t border-gray-800">
+                          {canDeletePorts && (
+                            <td className="py-1">
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${row.ip} ${row.protocol}/${row.port}`}
+                                checked={selectedPorts.has(row.id) && listed.has(row.id)}
+                                onChange={() => setSelectedPorts((prev) => { const n = new Set(prev); if (n.has(row.id)) n.delete(row.id); else n.add(row.id); return n; })}
+                                className="accent-emerald-500"
+                              />
+                            </td>
+                          )}
+                          <td className="py-1" title={row.sources?.length ? `Reported by: ${row.sources.join(', ')}` : undefined}>{row.ip || 'NA'}</td>
+                          <td className="py-1">{row.port || 'NA'}</td>
+                          <td className="py-1">{row.protocol || 'NA'}</td>
+                          <td className="py-1">{row.service || 'NA'}</td>
+                          <td className="py-1">{row.status || 'NA'}</td>
+                          {canDeletePorts && (
+                            <td className="py-1 text-right">
+                              <button
+                                type="button"
+                                disabled={deletingPorts}
+                                onClick={() => handleDeletePorts([row.id])}
+                                aria-label={`Delete ${row.ip} ${row.protocol}/${row.port}`}
+                                className="text-xs text-red-400 hover:text-red-300 disabled:opacity-50"
+                              >
+                                Delete
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
         {project.applicationNature && (
           <div>
             <p className="text-gray-500 text-xs mb-1">Application Nature</p>
@@ -1051,9 +1155,11 @@ export default function ProjectDetailPage() {
       {showAddModal && (
         <FindingModal
           projectId={project.id}
+          projectSubType={project.subType}
           finding={editingFinding}
           onClose={() => { setShowAddModal(false); setEditingFinding(null); }}
           onSaved={async () => { await fetchProject(); setShowAddModal(false); setEditingFinding(null); }}
+          onPersisted={fetchProject}
         />
       )}
 
@@ -1070,6 +1176,9 @@ export default function ProjectDetailPage() {
 }
 
 function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose: () => void; onSaved: () => void }) {
+  const { user } = useAuth();
+  // The server only lets the assigned tester change the start date, so the field is shown to them alone.
+  const canEditStartDate = user?.id === project.tester?.id;
   const [submitting, setSubmitting] = useState(false);
   const [customFields, setCustomFields] = useState<any[]>([]);
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>(project.customFieldValues || {});
@@ -1077,6 +1186,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
     name: project.name,
     clientName: project.clientName,
     scope: project.scope || '',
+    startDate: toDateInputValue(project.startDate),
     endDate: project.endDate ? toDateInputValue(project.endDate) : '',
     appVersion: project.appVersion || '',
     location: project.location || '',
@@ -1097,6 +1207,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
     codeLocation: project.codeLocation || '',
     systemUsername: project.systemUsername || '',
     systemHostname: project.systemHostname || '',
+    loc: project.loc || '',
     externalInternal: project.externalInternal || '',
     networkActivityType: project.networkActivityType || '',
     totalScopeCount: project.totalScopeCount != null ? String(project.totalScopeCount) : '',
@@ -1118,7 +1229,11 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
   // Imported rows are appended after any rows the user has actually filled in (untouched blank rows are dropped).
   const importScopeRows = (added: { ip: string; domainHostname: string; purpose: string }[]) =>
     setNetworkScope((rows) => [...rows.filter((r) => r.ip || r.domainHostname || r.purpose), ...added]);
-  const addScopeRow = () => setNetworkScope((rows) => [...rows, { ip: '', domainHostname: '', purpose: '' }]);
+  const [scopeOpen, setScopeOpen] = useState(false); // Network Scope rows: collapsed until asked for (a new row opens it)
+  const addScopeRow = () => {
+    setScopeOpen(true);
+    setNetworkScope((rows) => [...rows, { ip: '', domainHostname: '', purpose: '' }]);
+  };
   const removeScopeRow = (i: number) => setNetworkScope((rows) => rows.filter((_, idx) => idx !== i));
   const setScopeRow = (i: number, key: 'ip' | 'domainHostname' | 'purpose', value: string) =>
     setNetworkScope((rows) => rows.map((r, idx) => (idx === i ? { ...r, [key]: value } : r)));
@@ -1159,9 +1274,14 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (canEditStartDate && form.startDate && form.endDate && form.endDate < form.startDate) {
+      alert('End Date cannot be earlier than Start Date');
+      return;
+    }
     setSubmitting(true);
     try {
       const payload: any = { ...form, customFieldValues };
+      if (!canEditStartDate || !form.startDate) delete payload.startDate;
       payload.totalScopeCount = form.totalScopeCount ? parseInt(form.totalScopeCount, 10) : undefined;
       if (project.subType === 'NETWORK') payload.networkScope = networkScope;
       payload.toolsUsedTable = toolsUsedTable;
@@ -1247,9 +1367,15 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <label className={labelCls}>QA Reviewer Name</label>
               <input type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
             </div>
+            {canEditStartDate && (
+              <div>
+                <label className={labelCls}>Start Date</label>
+                <input type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} className={inputCls} />
+              </div>
+            )}
             <div>
               <label className={labelCls}>End Date</label>
-              <input type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
+              <input type="date" value={form.endDate} min={canEditStartDate ? form.startDate || undefined : undefined} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Testing Environment</label>
@@ -1302,6 +1428,10 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                   <label className={labelCls}>Scanning System Hostname</label>
                   <input type="text" maxLength={255} value={form.systemHostname} onChange={(e) => set('systemHostname', e.target.value)} className={inputCls} placeholder="Hostname of system where scanning was performed." />
                 </div>
+                <div>
+                  <label className={labelCls}>Line of Code (LOC)</label>
+                  <input type="text" inputMode="numeric" maxLength={30} value={form.loc} onChange={(e) => set('loc', e.target.value)} className={inputCls} placeholder="e.g. 125000" />
+                </div>
               </>
             )}
             {(project.subType === 'MOBILE' || project.subType === 'THICK_CLIENT' || project.subType === 'SCR') && (
@@ -1346,8 +1476,9 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                   <button type="button" onClick={addScopeRow} className="text-xs text-emerald-400 hover:text-emerald-300">+ Add Row</button>
                 </div>
               </div>
+              <ScopeToggle open={scopeOpen} onToggle={() => setScopeOpen((v) => !v)} count={networkScope.length} />
               <div className="space-y-2">
-                {networkScope.map((row, i) => (
+                {scopeOpen && networkScope.map((row, i) => (
                   <div key={i} className="grid grid-cols-1 md:grid-cols-[2rem_1fr_1fr_1fr_auto] gap-2 items-center">
                     <span className="text-xs text-gray-500 md:text-right" aria-label="S.No">{i + 1}</span>
                     <input type="text" value={row.ip || ''} onChange={(e) => setScopeRow(i, 'ip', e.target.value)} className={inputCls} placeholder="IP" />
@@ -1356,7 +1487,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                     <button type="button" onClick={() => removeScopeRow(i)} className="text-xs text-red-400 hover:text-red-300 px-2">Remove</button>
                   </div>
                 ))}
-                {networkScope.length === 0 && <p className="text-xs text-gray-500">No scope rows added yet.</p>}
+                {scopeOpen && networkScope.length === 0 && <p className="text-xs text-gray-500">No scope rows added yet.</p>}
               </div>
             </div>
           )}
@@ -1760,15 +1891,20 @@ function FindingCard({ finding, index, canEdit, canDelete, network, typeIndicato
   );
 }
 
-function FindingModal({ projectId, finding, onClose, onSaved }: {
+function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, onPersisted }: {
   projectId: string;
+  projectSubType: string;
   finding: Finding | null;
   onClose: () => void;
   onSaved: () => void;
+  /** A change was saved while the modal stays open (CVSS Apply to Finding): refresh the data behind it. */
+  onPersisted?: () => void;
 }) {
   const sev = useSeverity();
   const { can } = useBranding();
+  const showToast = useToast();
   const [submitting, setSubmitting] = useState(false);
+  const [applyingCvss, setApplyingCvss] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState<'BOTH' | 'APPLICATION_API' | 'NETWORK'>('BOTH');
   const [searchResults, setSearchResults] = useState<Vulnerability[]>([]);
@@ -1791,6 +1927,7 @@ function FindingModal({ projectId, finding, onClose, onSaved }: {
     authenticationType: finding?.authenticationType || '',
     proofOfConcept: finding?.proofOfConcept || '',
     vulnerabilityDependency: finding?.vulnerabilityDependency || '',
+    closureRemarks: finding?.closureRemarks || '',
     reportStatus: finding?.reportStatus || 'Open',
     cvssScoreOverride: finding?.cvssScoreOverride?.toString() || '',
     cvssVectorOverride: finding?.cvssVectorOverride || '',
@@ -1933,6 +2070,33 @@ function FindingModal({ projectId, finding, onClose, onSaved }: {
     }
   };
 
+  // Apply to Finding: an existing finding saves the CVSS pair at once (only those two fields, through the normal
+  // update endpoint, so nothing else in the form is written); a finding not created yet just fills the form.
+  const applyCvss = async (score: number, vector: string) => {
+    if (!finding) {
+      setForm((f) => ({ ...f, cvssScoreOverride: score.toString(), cvssVectorOverride: vector }));
+      return;
+    }
+    if (applyingCvss) return;
+    setApplyingCvss(true);
+    try {
+      const res = await api.put(`/findings/${finding.id}`, { cvssScoreOverride: score, cvssVectorOverride: vector });
+      // What the form shows is what the server confirmed.
+      setForm((f) => ({
+        ...f,
+        cvssScoreOverride: res.data?.cvssScoreOverride?.toString() ?? score.toString(),
+        cvssVectorOverride: res.data?.cvssVectorOverride ?? vector,
+      }));
+      showToast('CVSS saved to the finding', 'success');
+      onPersisted?.();
+    } catch (error: any) {
+      // The calculated values stay in the calculator so the user can apply again.
+      showToast(error.response?.data?.message || 'Could not save the CVSS values — nothing was changed. Try Apply to Finding again.', 'error');
+    } finally {
+      setApplyingCvss(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedVuln && !finding) {
@@ -1950,6 +2114,7 @@ function FindingModal({ projectId, finding, onClose, onSaved }: {
         authenticationType: form.authenticationType || undefined,
         proofOfConcept: form.proofOfConcept || undefined,
         vulnerabilityDependency: form.vulnerabilityDependency || undefined,
+        ...(finding && { closureRemarks: form.closureRemarks }),
         reportStatus: form.reportStatus,
         cvssScoreOverride: form.cvssScoreOverride ? parseFloat(form.cvssScoreOverride) : undefined,
         cvssVectorOverride: form.cvssVectorOverride || undefined,
@@ -2300,9 +2465,8 @@ function FindingModal({ projectId, finding, onClose, onSaved }: {
             {showCvssCalc && (
               <CvssCalculator
                 initialVector={form.cvssVectorOverride || selectedVuln?.cvssVector || ''}
-                onApply={(score, vector) =>
-                  setForm({ ...form, cvssScoreOverride: score.toString(), cvssVectorOverride: vector })
-                }
+                busy={applyingCvss}
+                onApply={(score, vector) => applyCvss(score, vector)}
               />
             )}
           </div>
@@ -2354,8 +2518,23 @@ function FindingModal({ projectId, finding, onClose, onSaved }: {
             />
           </div>
 
-          {/* Scan-imported (VA) findings take their evidence from the Nessus plugin output; steps/PoC are for PT findings. */}
-          {finding?.findingType !== 'VA' && (
+          {finding && (
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Closure Remarks <span className="text-gray-500">(printed in the report when the project is Compliant)</span></label>
+              <textarea
+                rows={2}
+                value={form.closureRemarks}
+                onChange={(e) => setForm({ ...form, closureRemarks: e.target.value })}
+                placeholder="During revalidation this vulnerability was fixed hence marked as closed by default."
+                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
+              />
+              <p className="mt-1 text-xs text-gray-500">Leave empty to use the default sentence shown above.</p>
+            </div>
+          )}
+
+          {/* Scan-imported (VA) findings take their evidence from the Nessus plugin output; steps/PoC are for PT findings.
+              SCR projects (Fortify imports are VA findings there) keep steps and screenshots like Application projects. */}
+          {(finding?.findingType !== 'VA' || projectSubType === 'SCR') && (
             <div className="border border-gray-700 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium text-white">POC Steps</h3>
@@ -2524,9 +2703,10 @@ function cvssSeverity(score: number): string {
   return 'None';
 }
 
-function CvssCalculator({ initialVector, onApply }: {
+function CvssCalculator({ initialVector, onApply, busy = false }: {
   initialVector: string;
   onApply: (score: number, vector: string) => void;
+  busy?: boolean;
 }) {
   const parseVector = (v: string): Record<string, string> => {
     const defaults: Record<string, string> = { AV: 'N', AC: 'L', PR: 'N', UI: 'N', S: 'U', C: 'H', I: 'H', A: 'H' };
@@ -2577,9 +2757,10 @@ function CvssCalculator({ initialVector, onApply }: {
         <button
           type="button"
           onClick={() => onApply(score, vector)}
-          className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium transition-all"
+          disabled={busy}
+          className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-xs font-medium transition-all"
         >
-          Apply to Finding
+          {busy ? 'Saving…' : 'Apply to Finding'}
         </button>
       </div>
       <p className="text-xs text-gray-500 font-mono break-all">{stripCvssPrefix(vector)}</p>
@@ -2636,7 +2817,6 @@ function ManualFindingModal({ projectId, onClose, onSaved }: { projectId: string
       const note: Record<string, string> = {
         requested: ' A Vulnerability Database request was sent for approval.',
         already_pending: ' The Vulnerability Database already has a pending request for it.',
-        already_exists: ' It is already in the Vulnerability Database.',
         not_permitted: ' Your role cannot send Vulnerability Database requests, so none was sent.',
         failed: ' The Vulnerability Database request could not be created; the finding is saved in this project.',
       };

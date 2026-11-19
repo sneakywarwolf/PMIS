@@ -7,7 +7,13 @@ export interface NmapPortRecord {
   protocol: string;
   service: string;
   status: string;
+  /** Which scan kinds reported this port (set from the import that added it; older rows have none). */
+  sources?: PortSource[];
+  /** What each source said, kept apart so a merge never overwrites one source's value with another's. */
+  bySource?: Partial<Record<PortSource, { service: string; status: string }>>;
 }
+
+export type PortSource = 'Nmap' | 'Nessus';
 
 /**
  * Parses an Nmap XML scan result (`nmap -oX`). Each <port> stays tied to
@@ -85,28 +91,103 @@ export function parseNmapScan(content: string): NmapPortRecord[] {
 }
 
 /**
- * Ports a Nessus scan reported on ("host:port/proto" entries of its findings, any severity), as Nmap-style rows
- * not already in `existing` (same ip+port+protocol). Nessus only reports a port it reached, so status is 'open'.
- * The service is the scan's `svc_name` for that port (.nessus only; a .csv has none, so it stays empty, shown as NA).
+ * Ports a Nessus scan reported on ("host:port/proto" entries of its findings, any severity), as Nmap-style rows.
+ * Nessus only reports a port it reached, so status is 'open'. The service is the scan's `svc_name` for that port
+ * (.nessus only; a .csv has none, so it stays empty, shown as NA). Duplicates are NOT removed here: every row goes
+ * through mergePortRecords, the one place that decides what counts as the same port.
  */
-export function nmapPortsFromNessus(findings: { affected: string[]; services?: Record<string, string> }[], existing: NmapPortRecord[] = []): NmapPortRecord[] {
-  const seen = new Map(existing.map((r, i) => [`${r.ip}|${r.port}|${r.protocol}`.toLowerCase(), r]));
+export function nmapPortsFromNessus(findings: { affected: string[]; services?: Record<string, string> }[]): NmapPortRecord[] {
   const out: NmapPortRecord[] = [];
   for (const f of findings) {
     for (const at of f.affected) {
       const m = at.trim().match(/^(.+):(\d+)\/(\w+)$/);
       if (!m) continue;
-      const service = f.services?.[at.trim()] || '';
-      const k = `${m[1]}|${m[2]}|${m[3]}`.toLowerCase();
-      const known = seen.get(k);
-      if (known) {
-        if (!known.service && service && out.includes(known)) known.service = service; // a later finding names the service
-        continue;
-      }
-      const rec = { ip: m[1], port: m[2], protocol: m[3].toLowerCase(), service, status: 'open' };
-      seen.set(k, rec);
-      out.push(rec);
+      out.push({ ip: m[1], port: m[2], protocol: m[3].toLowerCase(), service: f.services?.[at.trim()] || '', status: 'open' });
     }
   }
   return out;
+}
+
+// ─── Port Results: identity, merge, ids ───
+
+/** Host as compared: trimmed and lower-cased; an IPv4 address loses leading zeros in its octets (010 -> 10). */
+export function normalizeHost(ip: unknown): string {
+  const v = String(ip ?? '').trim().toLowerCase();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v) && v.split('.').every((o) => Number(o) <= 255)) return v.split('.').map((o) => String(Number(o))).join('.');
+  return v;
+}
+
+/**
+ * Identity of a port result: host + port number + transport protocol. null when any of the three is missing or not
+ * valid (no host, port not 1-65535, no protocol): such a row is never merged with anything, since matching on
+ * incomplete data could drop a distinct result.
+ */
+export function portKey(r: { ip?: unknown; port?: unknown; protocol?: unknown }): string | null {
+  const host = normalizeHost(r.ip);
+  const portText = String(r.port ?? '').trim();
+  const protocol = String(r.protocol ?? '').trim().toLowerCase();
+  if (!host || !/^\d{1,5}$/.test(portText) || !protocol) return null;
+  const port = Number(portText);
+  return port >= 1 && port <= 65535 ? `${host}|${port}|${protocol}` : null;
+}
+
+const clean = (v: unknown) => String(v ?? '').trim();
+
+/** One record with the same port seen again: fills blanks and records what this source said; conflicts keep the first value. */
+function absorb(into: NmapPortRecord, from: NmapPortRecord, source?: PortSource): void {
+  if (!clean(into.service) && clean(from.service)) into.service = clean(from.service);
+  if (!clean(into.status) && clean(from.status)) into.status = clean(from.status);
+  const sources = new Set<PortSource>([...(into.sources ?? []), ...(from.sources ?? []), ...(source ? [source] : [])]);
+  if (sources.size) into.sources = [...sources];
+  const said = { ...(from.bySource ?? {}), ...(source ? { [source]: { service: clean(from.service), status: clean(from.status) } } : {}) };
+  if (Object.keys(said).length) {
+    into.bySource = { ...said, ...(into.bySource ?? {}) }; // what a source already told us is kept
+  }
+}
+
+/**
+ * The one merge every port import goes through (Nmap and Nessus alike): `incoming` rows of `source` are added to
+ * `existing`; a row with the same host+port+protocol as one already there is folded into it instead of added.
+ * Existing rows that are already duplicates of each other are folded too. Rows with incomplete identity are kept
+ * as they are. Pure: inputs are not modified.
+ */
+export function mergePortRecords(existing: NmapPortRecord[], incoming: NmapPortRecord[], source: PortSource): { records: NmapPortRecord[]; added: number; merged: number } {
+  const records: NmapPortRecord[] = [];
+  const byKey = new Map<string, NmapPortRecord>();
+  const place = (r: NmapPortRecord, src?: PortSource) => {
+    const key = portKey(r);
+    const known = key ? byKey.get(key) : undefined;
+    if (known) {
+      absorb(known, r, src);
+      return false;
+    }
+    const copy: NmapPortRecord = { ...r, ip: clean(r.ip), port: clean(r.port), protocol: clean(r.protocol).toLowerCase(), service: clean(r.service), status: clean(r.status) };
+    if (src) absorb(copy, copy, src);
+    records.push(copy);
+    if (key) byKey.set(key, copy);
+    return true;
+  };
+  for (const r of existing) place({ ...r, bySource: r.bySource && { ...r.bySource }, sources: r.sources && [...r.sources] });
+  const before = records.length;
+  let merged = 0;
+  for (const r of incoming) if (!place(r, source)) merged++;
+  return { records, added: records.length - before, merged };
+}
+
+/** Stable id of each port row: its identity key, or (incomplete identity) its own content plus an occurrence number. */
+export function portIds(records: NmapPortRecord[]): string[] {
+  const seen = new Map<string, number>();
+  return records.map((r) => {
+    const base = portKey(r) ?? `raw:${[r.ip, r.port, r.protocol, r.service, r.status].map(clean).join('|')}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return n === 0 ? base : `${base}#${n}`;
+  });
+}
+
+/** `records` with their `id`, for the API. */
+export function withPortIds<T extends NmapPortRecord>(records: T[] | null | undefined): (T & { id: string })[] {
+  const list = records ?? [];
+  const ids = portIds(list);
+  return list.map((r, i) => ({ ...r, id: ids[i] }));
 }

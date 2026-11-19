@@ -7,7 +7,8 @@ import { Prisma, User, UserRole, ProjectStatus, NotificationType, ReportFormat }
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateProjectDto, UpdateProjectDto, ReassignProjectDto } from './dto/project.dto';
 import { findingPocReadiness } from '../common/poc-validation.util';
-import { parseNmapScan, NmapPortRecord } from '../common/nmap-parser.util';
+import { parseNmapScan, mergePortRecords, portIds, withPortIds } from '../common/nmap-parser.util';
+import { updatePortResults } from '../common/port-results.store';
 import { parseSiteMapFile } from '../common/site-map-import.util';
 import { eligibleForProject } from '../reports/template-subtypes';
 
@@ -44,9 +45,16 @@ const DETAIL_FIELDS = [
   'appVersion', 'location', 'clientSpocName', 'clientSpocDesignation', 'clientSpocEmail', 'documentVersion', 'toolsUsed', 'testingEnvironment',
   'qaReviewerName', 'applicationDetails', 'testingType', 'loginSystemTypes',
   'applicationNature', 'testingLimitation', 'complianceType',
-  'mobilePlatform', 'sha1', 'codeLocation', 'systemUsername', 'systemHostname', 'externalInternal', 'networkActivityType', 'totalScopeCount', 'networkScope', 'quarter',
+  'mobilePlatform', 'sha1', 'codeLocation', 'systemUsername', 'systemHostname', 'loc', 'externalInternal', 'networkActivityType', 'totalScopeCount', 'networkScope', 'quarter',
   'toolsUsedTable',
 ] as const;
+
+/** A project's End Date may not be before its Start Date (calendar dates, so the time of day plays no part). */
+export function assertDateRange(start?: string | Date | null, end?: string | Date | null): void {
+  if (!start || !end) return;
+  const day = (d: string | Date) => (d instanceof Date ? d.toISOString() : d).slice(0, 10);
+  if (day(end) < day(start)) throw new BadRequestException('End Date cannot be earlier than Start Date');
+}
 
 @Injectable()
 export class ProjectsService {
@@ -155,6 +163,7 @@ export class ProjectsService {
     });
     return {
       ...result,
+      nmapPorts: result.nmapPorts ? withPortIds(result.nmapPorts as any) : result.nmapPorts,
       ...(user.role !== UserRole.TESTER && { changes }),
       findings: result.findings
         .map(withVulnerability)
@@ -167,6 +176,7 @@ export class ProjectsService {
     // The report template is never chosen by the user: it is the active Word template for this category and Testing
     // Type (newest effective date if several). None yet -> the project is created without one and report
     // generation says exactly which template is missing.
+    assertDateRange(dto.startDate, dto.endDate);
     const defaultTemplate = await this.prisma.reportTemplate.findFirst({
       where: {
         isActive: true,
@@ -212,6 +222,7 @@ export class ProjectsService {
         codeLocation: dto.codeLocation,
         systemUsername: dto.systemUsername,
         systemHostname: dto.systemHostname,
+        loc: dto.subType === 'SCR' ? dto.loc?.trim() || undefined : undefined,
         externalInternal: dto.externalInternal,
         networkActivityType: dto.networkActivityType,
         totalScopeCount: dto.totalScopeCount,
@@ -240,6 +251,8 @@ export class ProjectsService {
 
   async update(id: string, dto: UpdateProjectDto, user: User, ipAddress: string, userAgent: string) {
     const existingProject = await this.checkProjectAccess(id, user);
+    // The range is checked on the dates the project will end up with: a date left out of the request keeps its stored value.
+    assertDateRange(dto.startDate ?? existingProject.startDate, dto.endDate !== undefined ? dto.endDate : existingProject.endDate);
 
     if (dto.startDate !== undefined && user.id !== existingProject.testerId) {
       throw new ForbiddenException('Only the assigned tester can edit the start date');
@@ -458,11 +471,49 @@ export class ProjectsService {
       throw new BadRequestException('No ports found in the uploaded Nmap scan');
     }
 
-    const existing = ((project as any).nmapPorts as NmapPortRecord[] | null) || [];
-    const nmapPorts = [...existing, ...records];
+    // One shared merge (host + port + protocol), under the project lock: a repeated file or an overlapping Nessus
+    // import adds nothing twice, even when two uploads arrive together.
+    const r = await updatePortResults(this.prisma, id, (current) => {
+      const m = mergePortRecords(current, records, 'Nmap');
+      return { next: m.records, result: { added: m.added, merged: m.merged, total: m.records.length } };
+    });
 
-    await this.prisma.project.update({ where: { id }, data: { nmapPorts: nmapPorts as any } });
+    return { message: 'Nmap scan imported', recordsImported: r.added, alreadyListed: r.merged, totalRecords: r.total };
+  }
 
-    return { message: 'Nmap scan imported', recordsImported: records.length, totalRecords: nmapPorts.length };
+  /**
+   * Deletes the chosen Port Results (ids as listed by the project: host|port|protocol). All of them or none: the
+   * list is rewritten once, under the project lock. Findings, the scan data and the Network Scope are not touched.
+   * An id that is no longer there fails the whole request, so nothing is removed that was not what the user saw.
+   */
+  async deletePortResults(id: string, ids: string[], user: User, ipAddress: string, userAgent: string) {
+    const project = await this.checkProjectAccess(id, user);
+    if (project.subType !== 'NETWORK') throw new BadRequestException('Port Results are only available for Network projects');
+    const wanted = [...new Set((ids || []).map(String))];
+    if (wanted.length === 0) throw new BadRequestException('Select at least one port result to delete');
+    if (wanted.length > 10000) throw new BadRequestException('Too many port results in one request');
+
+    const outcome = await updatePortResults(this.prisma, id, (current) => {
+      const have = portIds(current);
+      const missing = wanted.filter((w) => !have.includes(w));
+      if (missing.length) return { next: null, result: { missing, remaining: current.length } };
+      const drop = new Set(wanted);
+      const next = current.filter((_, i) => !drop.has(have[i]));
+      return { next, result: { missing: [] as string[], remaining: next.length } };
+    });
+    if (outcome.missing.length) {
+      throw new NotFoundException(`${outcome.missing.length} of the selected port results no longer exist. Reload the project and select again; nothing was deleted.`);
+    }
+
+    await this.auditService.log({
+      actorId: user.id,
+      action: 'PROJECT_UPDATED',
+      targetType: 'PROJECT',
+      targetId: id,
+      ipAddress,
+      userAgent,
+      details: { portResultsDeleted: wanted, deletedCount: wanted.length, remaining: outcome.remaining },
+    });
+    return { deleted: wanted.length, remaining: outcome.remaining };
   }
 }

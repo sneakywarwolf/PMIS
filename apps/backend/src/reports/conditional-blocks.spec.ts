@@ -57,9 +57,9 @@ describe('platform conditional blocks', () => {
     expect((await render(withBlock, 'PCI', 'WEB')).join('|')).toBe('a|b');
   });
 
-  it('an opener with no closing marker is logged and left as it is, never an error', async () => {
-    await expect(render([p('x'), p('{#SCR}'), p('y')].join(''), 'PCI', 'SCR')).resolves.toBeDefined();
-    await expect(render([p('x'), p('{/SCR}')].join(''), 'PCI', 'SCR')).resolves.toBeDefined();
+  it('an opener with no closing marker (or the reverse) is a template error, never literal markers', async () => {
+    await expect(render([p('x'), p('{#SCR}'), p('y')].join(''), 'PCI', 'SCR')).rejects.toThrow(/\{#SCR\} near .* has no closing/);
+    await expect(render([p('x'), p('{/SCR}')].join(''), 'PCI', 'SCR')).rejects.toThrow(/\{\/SCR\} near .* has no opening/);
   });
 
   it('leaves {#VA} / {#PT} blocks as before', async () => {

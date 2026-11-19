@@ -529,6 +529,15 @@ function VulnerabilitiesPage() {
                   <td className="px-4 py-3">
                     <div>
                       <p className="text-sm font-medium text-white">{vuln.name}</p>
+                      {activeTab === 'pending' && !vuln.isChangeRequest && vuln.duplicates?.length > 0 && (
+                        <p
+                          className="mt-0.5 inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+                          title={`Same name as: ${vuln.duplicates.map((d: any) => `${d.status === 'APPROVED' ? 'approved' : 'pending'} (${d.severity})`).join(', ')}`}
+                        >
+                          Duplicate name: {vuln.duplicates.filter((d: any) => d.status === 'APPROVED').length > 0 ? 'already in the database' : 'another request is pending'}
+                          {vuln.duplicates.length > 1 ? ` (+${vuln.duplicates.length - 1} more)` : ''}
+                        </p>
+                      )}
                       <p className="text-xs text-gray-500 truncate max-w-xs">{vuln.description}</p>
                     </div>
                   </td>

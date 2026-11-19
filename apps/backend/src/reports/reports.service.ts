@@ -48,8 +48,24 @@ const complianceStatusText = (status?: string | null): string => {
   return key === 'compliant' ? 'Compliant' : key === 'non-compliant' || key === 'in-progress' ? 'Non-Compliant' : '';
 };
 
+/** Most reference entries an SCR report prints per finding. Report-layer only: the stored references are never touched. */
+export const SCR_MAX_REFERENCES = 20;
+
+/**
+ * The first SCR_MAX_REFERENCES reference entries (one per line, in their stored order: the Fortify [n] order), each
+ * kept whole, joined with the Word line-separator marker so each prints on its own line.
+ */
+export function limitScrReferences(references: unknown): string {
+  const lines = String(references ?? '').split(/\r?\n/).filter((l) => l.trim());
+  const kept = lines.slice(0, SCR_MAX_REFERENCES);
+  return kept.join(LINE_SEP);
+}
+
 /** The project status (Compliance Status dropdown) that allows a report even with no findings. */
 const REPORT_READY_STATUS = 'Compliant';
+
+/** Printed in a Compliant project's finding tables when the tester has not written a remark of their own. */
+export const DEFAULT_CLOSURE_REMARKS = 'During revalidation this vulnerability was fixed hence marked as closed by default.';
 
 @Injectable()
 export class ReportsService {
@@ -243,7 +259,7 @@ export class ReportsService {
    */
   private static readonly CANONICAL_FIELD_NAMES = [
     'start_date', 'end_date', 'qa_reviewer_name', 'team_lead_name', 'tester_name',
-    'application_name', 'app_version', 'version_ex', 'document_version', 'client_name_location', 'client_name', 'month_dd_yyyy',
+    'loc', 'application_name', 'app_version', 'version_ex', 'document_version', 'client_name_location', 'client_name', 'month_dd_yyyy',
     'tools_name', 'tools_used', 'details_scope', 'scope', 'staging_uat',
     'testing_environment', 'black_box', 'grey_box', 'login_role_types',
     'nature_or_purpose', 'testing_limitation', 'build_details',
@@ -650,23 +666,33 @@ export class ReportsService {
     // Version auto-increments per project: first generation is 1.0, every
     // subsequent generation is 1.1, 1.2, ... and never resets. Computed
     // before the rules so Document Version can track it too.
-    const version = await this.getNextReportVersion(projectId);
     const reportDate = await this.getFormattedReportDateParam();
+    const templateId = template.id;
 
-    const rules = this.buildFieldRules(project, version, reportDate);
-    rules.push(...this.buildCustomFieldRules(project));
-    const fieldDataSnapshot = Object.fromEntries(rules.map((r) => [r.match[0], r.value]));
+    // The version is read and the PENDING row written under a lock on the project row, so two simultaneous requests
+    // cannot both read the same counter (duplicate version) or both pass the one-in-flight check.
+    const reportGeneration = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId} FOR UPDATE`;
+      const busy = await tx.reportGeneration.count({
+        where: { projectId, status: ReportGenerationStatus.PENDING, createdAt: { gt: new Date(Date.now() - 10 * 60_000) } },
+      });
+      if (busy > 0) throw new ConflictException('A report is already being generated for this project. Please wait for it to finish.');
 
-    const reportGeneration = await this.prisma.reportGeneration.create({
-      data: {
-        projectId,
-        templateId: template.id,
-        generatedById: user.id,
-        fieldData: fieldDataSnapshot,
-        version,
-        status: ReportGenerationStatus.PENDING,
-      },
+      const version = await this.getNextReportVersion(projectId, tx);
+      const rules = this.buildFieldRules(project, version, reportDate);
+      rules.push(...this.buildCustomFieldRules(project));
+      return tx.reportGeneration.create({
+        data: {
+          projectId,
+          templateId,
+          generatedById: user.id,
+          fieldData: Object.fromEntries(rules.map((r) => [r.match[0], r.value])),
+          version,
+          status: ReportGenerationStatus.PENDING,
+        },
+      });
     });
+    const version = reportGeneration.version;
 
     await this.reportQueue.add('generate', {
       reportGenerationId: reportGeneration.id,
@@ -791,7 +817,12 @@ export class ReportsService {
           pocSteps.push({ stepNo: step.stepNo, description: step.description, imageKey: imageKeys[0] ?? null, imageKeys });
         }
 
-        findingsData.push({ ...this.toFindingData(f, index + 1, pocSteps, severityLabels), hideCvss: project.subType === TemplateSubType.SCR });
+        findingsData.push({
+          ...this.toFindingData(f, index + 1, pocSteps, severityLabels, project.subType),
+          hideCvss: project.subType === TemplateSubType.SCR,
+          // Only a Compliant project prints the row; the saved remark is never replaced by the default.
+          ...(complianceStatusText(project.complianceStatus) === 'Compliant' && { closureRemarks: f.closureRemarks?.trim() || DEFAULT_CLOSURE_REMARKS }),
+        });
       }
 
 
@@ -1014,7 +1045,8 @@ export class ReportsService {
   }
 
   /** One finding as the report engines read it. VA (scan-imported) text is tidied for print; stored data is untouched. */
-  private toFindingData(f: any, no: number, pocSteps: FindingData['pocSteps'], severityLabels?: Record<string, string>): FindingData {
+  private toFindingData(f: any, no: number, pocSteps: FindingData['pocSteps'], severityLabels?: Record<string, string>, projectSubType?: string): FindingData {
+    const instanceLines = !!projectSubType && projectSubType !== TemplateSubType.NETWORK;
     const isVa = f.findingType === 'VA';
     const severity = f.cvssScoreOverride != null ? this.severityFromScore(f.cvssScoreOverride) : f.vulnerability.severity;
     return {
@@ -1029,10 +1061,14 @@ export class ReportsService {
       impact: f.vulnerability.impact,
       remediation: f.vulnerability.remediation,
       // Fortify references are a numbered list ([1] ..., [2] ...): one per line, which Word only does for the line-separator marker.
-      references: f.classification === 'SCR Finding' ? String(f.vulnerability.references ?? '').replace(/\r?\n/g, LINE_SEP) : f.vulnerability.references,
+      references: projectSubType === TemplateSubType.SCR
+        ? limitScrReferences(f.vulnerability.references)
+        : f.classification === 'SCR Finding' ? String(f.vulnerability.references ?? '').replace(/\r?\n/g, LINE_SEP) : f.vulnerability.references,
       cveId: f.vulnerability.cveId,
       cweId: f.vulnerability.cweId,
-      affectedInstances: (f.affectedInstances || []).join('\n'),
+      // One instance per line. Word ignores a plain \n inside text, so non-Network reports join with the line-separator
+      // marker that becomes a real <w:br/> (Excel turns the same marker into \n). Network reports keep their existing join.
+      affectedInstances: (f.affectedInstances || []).join(instanceLines ? LINE_SEP : '\n'),
       authenticationType: f.authenticationType,
       vulnerabilityDependency: f.vulnerabilityDependency,
       reportStatus: f.reportStatus,
@@ -1418,6 +1454,8 @@ export class ReportsService {
       { match: ['code_location'], value: project.codeLocation || '' },
       { match: ['system_username'], value: project.systemUsername || '' },
       { match: ['system_hostname'], value: project.systemHostname || '' },
+      // {LOC}: exact name only ("loc" is inside "location"), and only ever an SCR project's own value.
+      { match: ['loc'], exact: true, value: project.subType === 'SCR' ? project.loc || '' : '' },
       {
         // Merged run containing both dates, e.g. "Start Date {…}, to End Date {…}"
         match: ['start_date', 'end_date'],
@@ -1494,7 +1532,9 @@ export class ReportsService {
    * to a single "-" so the result never contains spaces. Falls back to the
    * old fixed pattern only for templates uploaded before this existed.
    */
-  private buildReportFileName(project: any, version: string, template?: any, reportDate?: string): string {
+  private buildReportFileName(project: any, versionNumber: string, template?: any, reportDate?: string): string {
+    // File names carry the version as v1.0, v1.1, ...; the stored version (and the document's own {Document Version}) stays 1.x.
+    const version = /^v/i.test(versionNumber) ? versionNumber : `v${versionNumber}`;
     if (!template?.originalFileName) {
       return this.buildLegacyReportFileName(project, version, template, reportDate);
     }
@@ -1509,7 +1549,7 @@ export class ReportsService {
     const resolved = template.originalFileName.replace(/\{([^{}]+)\}/g, (match: string, raw: string) => {
       const normalized = this.slugifyFieldName(raw);
       const rule = rules.find((r) =>
-        r.requireAll ? r.match.every((m) => normalized.includes(m)) : r.match.some((m) => normalized.includes(m)),
+        r.exact ? r.match.includes(normalized) : r.requireAll ? r.match.every((m) => normalized.includes(m)) : r.match.some((m) => normalized.includes(m)),
       );
       return rule ? rule.value : match; // leave unmapped placeholders literal, same as report content
     });
@@ -1524,7 +1564,8 @@ export class ReportsService {
       .replace(/_{2,}/g, '_') // an empty value (e.g. no {Quarter}) must not leave "__" between its neighbours
       .replace(/^[-_]+|[-_]+$/g, '');
 
-    return `${sanitizedBase || 'Report'}${ext}`;
+    // A template that already writes the letter itself ("_v{Document Version}") must not end up as "vv1.0".
+    return `${(sanitizedBase || 'Report').replace(/(?<![A-Za-z0-9])v(?=v\d)/gi, '')}${ext}`;
   }
 
   private buildLegacyReportFileName(project: any, version: string, template?: any, reportDate?: string): string {
@@ -1549,15 +1590,11 @@ export class ReportsService {
    * generation doesn't burn a version number, and deleting an old report
    * can't cause version reuse or renumbering.
    *
-   * ponytail: read-then-create isn't atomic under truly concurrent
-   * generation for the same project — two simultaneous requests could
-   * compute the same version. Acceptable for now since report generation
-   * for one project is a rare, human-triggered action; if concurrent
-   * generation of the SAME project becomes common, wrap this in the same
-   * transaction as the ReportGeneration insert.
+   * generateReport reads this inside the same locked transaction that inserts the PENDING row, so concurrent
+   * requests for one project are serialised and never share a version.
    */
-  private async getNextReportVersion(projectId: string): Promise<string> {
-    const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { reportVersionCounter: true } });
+  private async getNextReportVersion(projectId: string, db: Pick<PrismaService, 'project'> = this.prisma): Promise<string> {
+    const project = await db.project.findUnique({ where: { id: projectId }, select: { reportVersionCounter: true } });
     return `1.${project?.reportVersionCounter ?? 0}`;
   }
 
