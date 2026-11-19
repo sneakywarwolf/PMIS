@@ -362,3 +362,19 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
   .pmis-processing { animation: none; }
 }
+
+/* Native date/time picker icon is dark by default and vanishes on dark themes. */
+input[type='date'],
+input[type='datetime-local'],
+input[type='time'],
+input[type='month'] {
+  color-scheme: dark;
+}
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='datetime-local']::-webkit-calendar-picker-indicator,
+input[type='time']::-webkit-calendar-picker-indicator,
+input[type='month']::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.85;
+  cursor: pointer;
+}
