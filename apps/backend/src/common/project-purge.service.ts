@@ -8,6 +8,8 @@ export type PurgeableProject = {
   reportDocxPath: string | null;
   reportPdfPath: string | null;
   reportGenerations: { docxPath: string | null; pdfPath: string | null }[];
+  /** Uploaded Site Map files kept after a failed import (for retry); optional so older callers still type-check. */
+  siteMapImports?: { storageKey: string | null }[];
   findings: { evidencePaths: string[]; pocSteps: { imagePath: string | null; extraImagePaths?: string[] }[] }[];
 };
 
@@ -35,6 +37,7 @@ export class ProjectPurgeService {
       if (rg.docxPath) filesToDelete.push(rg.docxPath);
       if (rg.pdfPath) filesToDelete.push(rg.pdfPath);
     }
+    for (const imp of project.siteMapImports ?? []) if (imp.storageKey) filesToDelete.push(imp.storageKey);
     for (const finding of project.findings) {
       filesToDelete.push(...finding.evidencePaths);
       for (const step of finding.pocSteps) {
@@ -61,6 +64,7 @@ export class ProjectPurgeService {
       where: { id: projectId },
       include: {
         reportGenerations: true,
+        siteMapImports: { select: { storageKey: true } },
         findings: { include: { pocSteps: true } },
       },
     });

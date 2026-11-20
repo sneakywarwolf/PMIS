@@ -22,6 +22,12 @@ describe('ProjectPurgeService.purgeProject', () => {
     service = moduleRef.get(ProjectPurgeService);
   });
 
+  it('also deletes Site Map upload files kept after a failed import', async () => {
+    await service.purgeProject({ id: 'p1', reportDocxPath: null, reportPdfPath: null, reportGenerations: [], findings: [], siteMapImports: [{ storageKey: 'site-map-imports/p1/i1.csv' }, { storageKey: null }] });
+    expect(storage.deleteFile).toHaveBeenCalledWith('site-map-imports/p1/i1.csv');
+    expect(storage.deleteFile).toHaveBeenCalledTimes(1);
+  });
+
   it('deletes every associated stored file, then the project row, and reports the count', async () => {
     const project = {
       id: 'p1',
