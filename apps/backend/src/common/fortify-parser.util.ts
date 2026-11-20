@@ -68,7 +68,8 @@ const MAX_POOL_NODES = 500000;
 const tooMany = () => new BadRequestException('This Fortify file has more distinct findings than can be read safely.');
 /** audit.xml (suppression data) is small in practice. */
 const MAX_AUDIT_BYTES = 100 * 1024 * 1024;
-const MAX_ZIP_ENTRIES = 5000;
+// FPRs bundle the scanned source tree (src-archive), so large projects have tens of thousands of entries; only audit.fvdl/audit.xml are ever extracted (size-capped).
+const MAX_ZIP_ENTRIES = 200000;
 export const MAX_INSTANCES = 5000;
 const MAX_NODES_PER_ELEMENT = 200000;
 const MAX_TRACE_STEPS = 60;

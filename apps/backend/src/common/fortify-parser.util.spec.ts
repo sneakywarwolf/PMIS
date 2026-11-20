@@ -132,6 +132,12 @@ describe('limits', () => {
     const many = Array.from({ length: 5001 }, (_, i) => vuln(`i${i}`, `Type ${i}`, '', '4.0', node('a', 1))).join('');
     await expect(parseFortifyFile(upload('x.xml', fvdl(many)))).rejects.toThrow(/more distinct findings/);
   });
+  it('accepts an .fpr that bundles thousands of source-snapshot entries', async () => {
+    const files: Record<string, string> = { 'audit.fvdl': fvdl(body) };
+    for (let i = 0; i < 6000; i++) files[`src-archive/f${i}.java`] = 'x';
+    const r = await parseFortifyFile(upload('x.fpr', await fpr(files)));
+    expect(r.activeInstances).toBe(4);
+  });
   it('rejects a single element that is larger than the per-element budget', async () => {
     const huge = '<Def key="a" value="' + 'x'.repeat(9 * 1024 * 1024) + '"/>';
     const v = vuln('a', 'Big', '', '4.0', node('a', 1)).replace('<ReplacementDefinitions>', '<ReplacementDefinitions>' + huge);
