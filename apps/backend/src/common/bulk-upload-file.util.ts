@@ -25,7 +25,7 @@ const DANGEROUS_ENTRY_PATTERNS = [
  * Never evaluates file content — formulas, macros, and embedded objects are
  * treated as reasons to reject, not to execute.
  */
-export async function parseUploadedFileToCsv(file?: Express.Multer.File, maxBytes: number = MAX_UPLOAD_BYTES): Promise<string> {
+export async function parseUploadedFileToCsv(file?: Express.Multer.File, maxBytes: number = MAX_UPLOAD_BYTES, maxSheetRows: number = 50_001): Promise<string> {
   if (!file || !file.buffer || file.buffer.length === 0) {
     throw new BadRequestException('No file uploaded, or the file is empty.');
   }
@@ -40,7 +40,7 @@ export async function parseUploadedFileToCsv(file?: Express.Multer.File, maxByte
     if (!isZip) {
       throw new BadRequestException('File is not a valid .xlsx file.');
     }
-    return parseXlsxToCsv(file.buffer);
+    return parseXlsxToCsv(file.buffer, maxSheetRows);
   }
 
   if (name.endsWith('.csv')) {
@@ -60,7 +60,7 @@ export async function parseUploadedFileToCsv(file?: Express.Multer.File, maxByte
   throw new BadRequestException('Only .csv and .xlsx files are allowed.');
 }
 
-async function parseXlsxToCsv(buffer: Buffer): Promise<string> {
+async function parseXlsxToCsv(buffer: Buffer, maxSheetRows: number): Promise<string> {
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(buffer);
@@ -84,7 +84,7 @@ async function parseXlsxToCsv(buffer: Buffer): Promise<string> {
 
   let workbook: XLSX.WorkBook;
   try {
-    workbook = XLSX.read(buffer, { type: 'buffer', cellFormula: true, bookVBA: true, sheetRows: 50_001 });
+    workbook = XLSX.read(buffer, { type: 'buffer', cellFormula: true, bookVBA: true, sheetRows: maxSheetRows });
   } catch {
     throw new BadRequestException('File is not a valid .xlsx file.');
   }

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { defaultRiskPair } from '../common/risk-matrix.util';
 import { replaceTags } from '../common/linear-regex.util';
 import { stripCvssPrefix } from '../common/cvss-vector.util';
 import { LINE_SEP } from '../common/nessus-text.util';
@@ -222,7 +223,7 @@ export class DocxManipulatorService {
         // Same POC-row detection fillDetailedBlock() uses to expand steps.
         if (/poc reproduction|poc snapshot|step\s*1|\{steps\}|\{poc\}/.test(text)) hasPocRow = true;
       }
-      if (hasTitle && !hasDetailBody && (hasCveCwe || text.includes('{score value}') || text.includes('{cvss score}'))) hasSummaryTable = true;
+      if (hasTitle && !hasDetailBody && (hasCveCwe || text.includes('{score value}') || text.includes('{cvss score}') || DocxManipulatorService.hasRatingColumn(text))) hasSummaryTable = true;
     }
 
     // Required-field keys accept every alias resolveFindingParameter() understands.
@@ -1193,7 +1194,7 @@ export class DocxManipulatorService {
     const hasTitle = text.includes('{vulnerability name}') || text.includes('{finding title}');
     const hasCveCwe = text.includes('cve/cwe') || text.includes('{cve/cwe}') || text.includes('{cvss vector}');
     const isDetailed = hasTitle && hasCveCwe;
-    const isSummary = !isDetailed && hasTitle && (text.includes('{score value}') || text.includes('{cvss score}'));
+    const isSummary = !isDetailed && hasTitle && (text.includes('{score value}') || text.includes('{cvss score}') || DocxManipulatorService.hasRatingColumn(text));
     const isContact = text.includes('avp name') && text.includes('team lead name') && text.includes('tester name');
     return isDetailed || isSummary || isContact;
   }
@@ -1207,6 +1208,10 @@ export class DocxManipulatorService {
 
   /** `{VA Vulnerability Name}` marks a table whose rows/slots belong to VA (scan-imported) findings. */
   private static readonly VA_TITLE_RE = /\{\s*va[\s_-]+(?:vulnerability|finding)[\s_-]+(?:name|title)\s*\}/i;
+  /** Summary tables without a score column (PCI / VAPT SCR: Finding | Likelihood | Impact | Severity | Status). `text` is lower-cased. */
+  private static hasRatingColumn(text: string): boolean {
+    return ['{severity}', '{risk rating}', '{status}', '{likelihood}'].some((k) => text.includes(k));
+  }
   private static readonly VA_PREFIX_RE = /\{\s*va[\s_-]+/gi;
 
   private isVaTable(table: Element): boolean {
@@ -1341,6 +1346,7 @@ export class DocxManipulatorService {
 
     const hasTitle = (x: string) => x.includes('{vulnerability name}') || x.includes('{finding title}');
     const hasScore = (x: string) => x.includes('{score value}') || x.includes('{cvss score}');
+    const hasRating = (x: string) => DocxManipulatorService.hasRatingColumn(x);
     const hasCveCwe = (x: string) => x.includes('cve/cwe') || x.includes('{cve/cwe}') || x.includes('{cvss vector}');
     // A "CVE/CWE" column header also appears in row-repeating summary tables
     // (header row + one {Parameter} row, e.g. Cert-In). Those carry no
@@ -1354,7 +1360,7 @@ export class DocxManipulatorService {
     };
     const isSummary = (t: Element) => {
       const x = this.tableText(t);
-      return hasTitle(x) && !hasDetailBody(x) && (hasCveCwe(x) || hasScore(x));
+      return hasTitle(x) && !hasDetailBody(x) && (hasCveCwe(x) || hasScore(x) || hasRating(x));
     };
 
     const summaryTable = tables.find(isSummary);
@@ -1446,13 +1452,7 @@ export class DocxManipulatorService {
   private widenFirstColumn(table: Element): void {
     const deltaTwips = 645; // 43px (3+5+10px, plus a further 25px) at 96 DPI (1px = 15 twips)
 
-    const grid = this.getFirstChildByTagName(table, 'tblGrid');
-    const firstCol = grid?.getElementsByTagNameNS(this.W_NS, 'gridCol').item(0);
-    if (firstCol) {
-      const w = parseInt(firstCol.getAttributeNS(this.W_NS, 'w') || '0', 10);
-      firstCol.setAttributeNS(this.W_NS, 'w:w', String(w + deltaTwips));
-    }
-
+    let widened = false;
     const rows = Array.from(table.getElementsByTagNameNS(this.W_NS, 'tr'));
     for (const row of rows) {
       const firstCell = row.getElementsByTagNameNS(this.W_NS, 'tc').item(0);
@@ -1464,6 +1464,15 @@ export class DocxManipulatorService {
       if (type && type !== 'dxa') continue; // only widen fixed-width columns
       const w = parseInt(tcW.getAttributeNS(this.W_NS, 'w') || '0', 10);
       tcW.setAttributeNS(this.W_NS, 'w:w', String(w + deltaTwips));
+      widened = true;
+    }
+
+    // Keep the grid in step with the cells: a percentage-width table (PCI / VAPT SCR) has no fixed cells to widen, and
+    // widening only its grid leaves grid and cells disagreeing (a malformed table in Word).
+    const firstCol = widened ? this.getFirstChildByTagName(table, 'tblGrid')?.getElementsByTagNameNS(this.W_NS, 'gridCol').item(0) : null;
+    if (firstCol) {
+      const w = parseInt(firstCol.getAttributeNS(this.W_NS, 'w') || '0', 10);
+      firstCol.setAttributeNS(this.W_NS, 'w:w', String(w + deltaTwips));
     }
   }
 
@@ -1498,17 +1507,21 @@ export class DocxManipulatorService {
    */
   private fillSummaryRow(row: Element, finding: FindingData, severityColors: Record<string, string>, unresolved: Set<string>): void {
     const resolver = (n: string) => {
-      const v = this.resolveFindingParameter(n, finding);
+      // A summary row always wants the categorical Likelihood / Impact (never the narrative impact), for any finding.
+      const risk = n === 'likelihood' || n === 'impact' ? (finding.scrRisk ?? defaultRiskPair(finding.severity)) : null;
+      const v = risk ? risk[n as 'likelihood' | 'impact'] : this.resolveFindingParameter(n, finding);
       if (v === undefined) unresolved.add(n);
       return v;
     };
     const cells = Array.from(row.getElementsByTagNameNS(this.W_NS, 'tc'));
     for (const cell of cells) {
+      // Only the Severity column is colour-coded: a Likelihood / Impact cell can read "High" too but must stay unshaded.
+      const isRiskCell = /\{\s*(likelihood|impact)\s*\}/i.test(this.getElementText(cell));
       const paragraphs = Array.from(cell.getElementsByTagNameNS(this.W_NS, 'p')) as Element[];
       for (const para of paragraphs) {
         this.replacePlaceholdersInParagraph(para, resolver);
       }
-      if ([finding.severity, finding.severityLabel].includes(this.getElementText(cell).trim())) {
+      if (!isRiskCell && [finding.severity, finding.severityLabel].includes(this.getElementText(cell).trim())) {
         const color = severityColors[finding.severity];
         if (color) this.setCellShading(cell, color);
       }

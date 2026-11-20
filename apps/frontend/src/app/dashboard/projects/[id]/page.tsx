@@ -162,7 +162,9 @@ interface Project {
   totalScopeCount?: number;
   networkScope?: { ip: string; domainHostname: string; purpose: string }[];
   toolsUsedTable?: { name: string; version: string; licenseType: string }[];
+  /** The first rows only; the full Site Map can be 100k rows. */
   siteMap?: { directoryName: string; fileName: string }[] | null;
+  siteMapCount?: number;
   nmapPorts?: { id: string; ip: string; port: string; protocol: string; service: string; status: string; sources?: string[]; bySource?: Record<string, { service: string; status: string }> }[];
   quarter?: string;
   complianceType?: string;
@@ -201,6 +203,50 @@ const changeLabel = (field: string) =>
 
 const changeValue = (v: unknown) =>
   v === null || v === undefined ? 'empty' : typeof v === 'string' ? v : JSON.stringify(v);
+
+interface SiteMapImportStatus {
+  id: string;
+  fileName: string;
+  status: 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  totalRows: number | null;
+  processedRows: number;
+  importedRows: number;
+  duplicateRows: number;
+  rejectedRows: number;
+  rejections: { line: number; value: string; reason: string }[] | null;
+  error: string | null;
+}
+
+function SiteMapImportPanel({ imp, onRetry }: { imp: SiteMapImportStatus; onRetry: () => void }) {
+  const running = imp.status === 'QUEUED' || imp.status === 'PROCESSING';
+  const pct = imp.totalRows ? Math.min(99, Math.round((imp.processedRows / imp.totalRows) * 100)) : null;
+  return (
+    <div className="pt-3 border-t border-gray-700/50 text-sm" role="status">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-white break-all">{imp.fileName}</p>
+        <span className={`text-xs px-2 py-0.5 rounded ${imp.status === 'FAILED' ? 'bg-red-500/20 text-red-300' : 'bg-cyan-500/20 text-cyan-300'}`}>
+          {imp.status === 'QUEUED' ? 'Queued' : imp.status === 'PROCESSING' ? 'Processing' : 'Failed'}
+        </span>
+      </div>
+      {running && (
+        <>
+          <div className="h-1.5 bg-gray-700 rounded mt-2 overflow-hidden">
+            <div className={`h-full bg-cyan-400 ${pct === null ? 'w-1/3 animate-pulse' : ''}`} style={pct === null ? undefined : { width: `${pct}%` }} />
+          </div>
+          <p className="text-gray-500 text-xs mt-1">
+            {imp.processedRows.toLocaleString()} rows read{imp.totalRows ? ` of about ${imp.totalRows.toLocaleString()}` : ''}{pct !== null ? ` (${pct}%)` : ''}. You can keep using PMIS while this runs.
+          </p>
+        </>
+      )}
+      {imp.status === 'FAILED' && (
+        <div className="mt-2">
+          <p className="text-red-300 text-xs">{imp.error || 'The import failed.'} The previous Site Map was not changed.</p>
+          <button onClick={onRetry} className="mt-1 text-xs text-cyan-300 hover:underline">Retry import</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
@@ -426,22 +472,69 @@ export default function ProjectDetailPage() {
 
   const siteMapInputRef = useRef<HTMLInputElement>(null);
   const [uploadingSiteMap, setUploadingSiteMap] = useState(false);
+  const [siteMapImport, setSiteMapImport] = useState<SiteMapImportStatus | null>(null);
+  const [siteMapPollKey, setSiteMapPollKey] = useState(0);
+  const siteMapRunning = uploadingSiteMap || siteMapImport?.status === 'QUEUED' || siteMapImport?.status === 'PROCESSING';
+  const projectId = project?.id;
+  const isScr = project?.subType === 'SCR';
+  const lastSiteMapStatus = useRef<string | null>(null);
+  // Poll the import status only while one is running (every 2 s), and once on load to show the last result.
+  useEffect(() => {
+    if (!projectId || !isScr) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const res = await api.get(`/projects/${projectId}/site-map/import`);
+        if (stop) return;
+        const imp: SiteMapImportStatus | null = res.data.import;
+        setSiteMapImport(imp);
+        const was = lastSiteMapStatus.current;
+        lastSiteMapStatus.current = imp?.status ?? null;
+        const wasRunning = was === 'QUEUED' || was === 'PROCESSING';
+        if (imp && wasRunning && imp.status === 'COMPLETED') {
+          showToast(`Site Map imported: ${imp.importedRows.toLocaleString()} rows.`, 'success');
+          fetchProject();
+        }
+        if (imp && wasRunning && imp.status === 'FAILED') showToast(imp.error || 'The Site Map import failed.', 'error');
+        if (imp && (imp.status === 'QUEUED' || imp.status === 'PROCESSING')) timer = setTimeout(tick, 2000);
+      } catch {
+        if (!stop) timer = setTimeout(tick, 5000);
+      }
+    };
+    tick();
+    return () => { stop = true; clearTimeout(timer); };
+    // siteMapPollKey restarts the poll when a new import or a retry is queued.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, isScr, siteMapPollKey]);
   const handleSiteMapFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !project) return;
+    if (!file || !project || siteMapRunning) return;
     setUploadingSiteMap(true);
     try {
       const formData = new FormData();
       formData.append('file', file);
       const res = await api.post(`/projects/${project.id}/site-map`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      const { rowsImported, duplicates, errorCount } = res.data;
-      showToast(`Site Map uploaded: ${rowsImported} row${rowsImported === 1 ? '' : 's'}${duplicates ? `, ${duplicates} duplicate${duplicates === 1 ? '' : 's'} skipped` : ''}${errorCount ? `, ${errorCount} row${errorCount === 1 ? '' : 's'} rejected` : ''}.`, errorCount ? 'error' : 'success');
-      await fetchProject();
+      lastSiteMapStatus.current = res.data.status;
+      setSiteMapImport(res.data);
+      setSiteMapPollKey((k) => k + 1);
+      showToast('Site Map uploaded. It is being imported in the background; you can keep working.', 'success');
     } catch (error: any) {
       showToast(error.response?.data?.message || 'Failed to upload the Site Map — nothing was changed.', 'error');
     } finally {
       setUploadingSiteMap(false);
+    }
+  };
+  const retrySiteMapImport = async () => {
+    if (!project || !siteMapImport) return;
+    try {
+      const res = await api.post(`/projects/${project.id}/site-map/import/${siteMapImport.id}/retry`);
+      lastSiteMapStatus.current = res.data.status;
+      setSiteMapImport(res.data);
+      setSiteMapPollKey((k) => k + 1);
+    } catch (error: any) {
+      showToast(error.response?.data?.message || 'Could not retry the import.', 'error');
     }
   };
 
@@ -776,9 +869,22 @@ export default function ProjectDetailPage() {
             </table>
           </div>
         )}
+        {project.subType === 'SCR' && siteMapImport && siteMapImport.status !== 'COMPLETED' && (
+          <SiteMapImportPanel imp={siteMapImport} onRetry={retrySiteMapImport} />
+        )}
+        {project.subType === 'SCR' && siteMapImport?.status === 'COMPLETED' && (siteMapImport.duplicateRows > 0 || siteMapImport.rejectedRows > 0) && (
+          <p className="text-gray-500 text-xs pt-3 border-t border-gray-700/50">
+            Last import ({siteMapImport.fileName}): {siteMapImport.importedRows.toLocaleString()} imported
+            {siteMapImport.duplicateRows > 0 && `, ${siteMapImport.duplicateRows.toLocaleString()} duplicates skipped`}
+            {siteMapImport.rejectedRows > 0 && `, ${siteMapImport.rejectedRows.toLocaleString()} rejected (${(siteMapImport.rejections ?? []).slice(0, 3).map((r) => `line ${r.line}: ${r.reason}`).join('; ')}${siteMapImport.rejectedRows > 3 ? '…' : ''})`}
+          </p>
+        )}
         {project.subType === 'SCR' && project.siteMap && project.siteMap.length > 0 && (
           <div className="pt-3 border-t border-gray-700/50">
-            <p className="text-gray-500 text-xs mb-2">Site Map ({project.siteMap.length})</p>
+            <p className="text-gray-500 text-xs mb-2">
+              Site Map ({(project.siteMapCount ?? project.siteMap.length).toLocaleString()})
+              {(project.siteMapCount ?? 0) > project.siteMap.length && ` — showing the first ${project.siteMap.length.toLocaleString()}`}
+            </p>
             <div className="max-h-64 overflow-y-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -972,12 +1078,12 @@ export default function ProjectDetailPage() {
                 <input ref={siteMapInputRef} type="file" accept=".csv,.xlsx" className="hidden" onChange={handleSiteMapFileSelected} />
                 <button
                   onClick={() => siteMapInputRef.current?.click()}
-                  disabled={uploadingSiteMap}
+                  disabled={siteMapRunning}
                   title={'Upload the Site Map. Accepted formats: .csv, .xlsx\nHeader row: Directory Name, File Name\nA new upload replaces the previous Site Map.'}
                   className="flex items-center gap-2 px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-white rounded-lg transition-all text-sm disabled:opacity-50"
                 >
-                  {uploadingSiteMap ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                  Site Map{project.siteMap?.length ? ` (${project.siteMap.length})` : ''}
+                  {siteMapRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                  Site Map{project.siteMapCount ? ` (${project.siteMapCount.toLocaleString()})` : ''}
                 </button>
               </>
             )}

@@ -9,7 +9,7 @@ import { CreateProjectDto, UpdateProjectDto, ReassignProjectDto } from './dto/pr
 import { findingPocReadiness } from '../common/poc-validation.util';
 import { parseNmapScan, mergePortRecords, portIds, withPortIds } from '../common/nmap-parser.util';
 import { updatePortResults } from '../common/port-results.store';
-import { parseSiteMapFile } from '../common/site-map-import.util';
+import { SiteMapImportService } from './site-map/site-map-import.service';
 import { eligibleForProject } from '../reports/template-subtypes';
 
 /**
@@ -163,6 +163,7 @@ export class ProjectsService {
     });
     return {
       ...result,
+      ...SiteMapImportService.preview(result.siteMap),
       nmapPorts: result.nmapPorts ? withPortIds(result.nmapPorts as any) : result.nmapPorts,
       ...(user.role !== UserRole.TESTER && { changes }),
       findings: result.findings
@@ -444,19 +445,18 @@ export class ProjectsService {
     return { message: 'Project permanently deleted', filesDeleted };
   }
 
+  /** Access check for the Site Map import endpoints: the user may open the project, and it is an SCR project. */
+  async assertSiteMapAccess(id: string, user: User) {
+    const project = await this.checkProjectAccess(id, user);
+    if (project.subType !== 'SCR') throw new BadRequestException('Site Map upload is only available for SCR projects');
+    return project;
+  }
+
   /**
    * Network-only: parses an uploaded Nmap XML scan and appends its
    * IP/port/protocol/service/status rows to the project, so repeated scans
    * accumulate rather than overwrite each other.
    */
-  async importSiteMap(id: string, file: Express.Multer.File, user: User) {
-    const project = await this.checkProjectAccess(id, user);
-    if (project.subType !== 'SCR') throw new BadRequestException('Site Map upload is only available for SCR projects');
-    const result = await parseSiteMapFile(file);
-    await this.prisma.project.update({ where: { id }, data: { siteMap: result.rows as any } });
-    return { message: 'Site Map imported', rowsImported: result.rows.length, duplicates: result.duplicates, errors: result.errors.slice(0, 50), errorCount: result.errors.length };
-  }
-
   async importNmapScan(id: string, file: Express.Multer.File, user: User) {
     const project = await this.checkProjectAccess(id, user);
     if (project.subType !== 'NETWORK') {

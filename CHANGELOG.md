@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.6 (Unreleased)
+
+- Fix: **SCR Site Map uploads of any realistic size.** The import is queued (existing Redis/BullMQ) and parsed in a worker thread with its own heap cap, one at a time, so the API stays responsive. The project's Site Map is replaced only after the whole file is read and validated; a failed import keeps the previous one and can be retried. The fixed 20,000-row cap is now `SITE_MAP_MAX_ROWS` (default 100,000). The SCR page shows status, progress, rejected rows and a Retry button; the project payload carries only the first 500 Site Map rows plus a count. Migration `site_map_imports`.
+- Fix: **PCI / VAPT SCR "Summary of Findings"** was left as placeholders: summary tables without a score column (Likelihood | Impact | Severity | Status) are now recognised and numbered. Likelihood and Impact come from the risk matrix for any finding; only the Severity cell is colour-coded.
+- Fix: detail finding tables no longer get a mismatched grid when the template uses percentage widths.
+- Fix: `.fpr` archives with many bundled source files (limit 5,000 -> 200,000 entries).
+- Fix: date-picker calendar icon visible on dark themes.
+
 ## 1.1.5 (Unreleased)
 
 - New: **Port Results are deduplicated and can be deleted.** Nmap and Nessus ports go through one merge (host + port + protocol, normalized): the same port from either scan, or a repeat upload, appears once; different ports, hosts, TCP/UDP are never merged; each source's service/status is kept. Imports run under a project lock. Delete one or several selected ports (confirmation, all-or-nothing, audited; new permission *Delete Port Results*). The section is collapsed by default.

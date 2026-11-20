@@ -292,6 +292,7 @@ model Project {
 
   findings    Finding[]
   reportGenerations ReportGeneration[]
+  siteMapImports SiteMapImport[]
   changes     ProjectChange[]
 
   @@index([testerId])
@@ -1018,4 +1019,41 @@ model DigestEvent {
   createdAt  DateTime @default(now())
 
   @@index([entityType, entityId, createdAt])
+}
+
+enum SiteMapImportStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+/// One SCR Site Map upload. The file is parsed by a background worker; the project's siteMap is replaced only when
+/// the whole file has been read and validated, so a failed import never touches the previous Site Map.
+model SiteMapImport {
+  id            String              @id @default(cuid())
+  projectId     String              @map("project_id")
+  project       Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Plain id (no relation): the row outlives the user for audit.
+  uploadedById  String              @map("uploaded_by")
+  fileName      String              @map("file_name")
+  /// Private-storage key of the uploaded file; kept after a failure so the import can be retried, removed on success.
+  storageKey    String?             @map("storage_key")
+  status        SiteMapImportStatus @default(QUEUED)
+  totalRows     Int?                @map("total_rows")
+  processedRows Int                 @default(0) @map("processed_rows")
+  importedRows  Int                 @default(0) @map("imported_rows")
+  duplicateRows Int                 @default(0) @map("duplicate_rows")
+  rejectedRows  Int                 @default(0) @map("rejected_rows")
+  /// First rejected rows with reasons ({ line, value, reason }), capped.
+  rejections    Json?
+  error         String?
+  attempts      Int                 @default(0)
+  createdAt     DateTime            @default(now()) @map("created_at")
+  startedAt     DateTime?           @map("started_at")
+  finishedAt    DateTime?           @map("finished_at")
+
+  @@index([projectId, createdAt])
+  @@index([status])
+  @@map("site_map_imports")
 }

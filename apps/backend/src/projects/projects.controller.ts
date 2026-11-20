@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, HttpCode, Put, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AttachmentSizeGuard, assertAttachmentSize, attachmentMulterLimits } from '../common/attachment-upload';
 import { ApiTags, ApiOperation, ApiConsumes } from '@nestjs/swagger';
@@ -8,13 +8,13 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateProjectDto, UpdateProjectDto, ReassignProjectDto } from './dto/project.dto';
 import { User, UserRole } from '@prisma/client';
 import { parseNetworkScopeFile } from '../common/network-scope-import.util';
-import { parseSiteMapFile } from '../common/site-map-import.util';
+import { SiteMapImportService } from './site-map/site-map-import.service';
 import { Permission } from '../common/permissions';
 
 @ApiTags('Projects')
 @Controller('projects')
 export class ProjectsController {
-  constructor(private readonly projectsService: ProjectsService) {}
+  constructor(private readonly projectsService: ProjectsService, private readonly siteMapImports: SiteMapImportService) {}
 
   @Get()
   @Permission('projects.view')
@@ -115,14 +115,30 @@ export class ProjectsController {
   }
 
   @Post(':id/site-map')
+  @HttpCode(202)
   @Permission('projects.scope_import')
   @UseGuards(AttachmentSizeGuard('siteMap'))
   @UseInterceptors(FileInterceptor('file', attachmentMulterLimits('siteMap')))
   @ApiConsumes('multipart/form-data')
-  @ApiOperation({ summary: 'Upload the Site Map (.csv/.xlsx with Directory Name, File Name) of an SCR project; replaces the previous one' })
+  @ApiOperation({ summary: 'Queue the Site Map (.csv/.xlsx with Directory Name, File Name) of an SCR project for import; replaces the previous one when it completes' })
   async importSiteMap(@Param('id') id: string, @UploadedFile() file: Express.Multer.File, @CurrentUser() user: User) {
     assertAttachmentSize('siteMap', file);
-    return this.projectsService.importSiteMap(id, file, user);
+    return this.siteMapImports.enqueue(id, file, user);
+  }
+
+  @Get(':id/site-map/import')
+  @Permission('projects.scope_import')
+  @ApiOperation({ summary: 'Status of the latest Site Map import of a project' })
+  latestSiteMapImport(@Param('id') id: string, @CurrentUser() user: User) {
+    return this.siteMapImports.latest(id, user);
+  }
+
+  @Post(':id/site-map/import/:importId/retry')
+  @HttpCode(202)
+  @Permission('projects.scope_import')
+  @ApiOperation({ summary: 'Retry a failed Site Map import from its stored file' })
+  retrySiteMapImport(@Param('id') id: string, @Param('importId') importId: string, @CurrentUser() user: User) {
+    return this.siteMapImports.retry(id, importId, user);
   }
 
   @Post(':id/ports/delete')

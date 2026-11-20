@@ -510,3 +510,54 @@ describe('{Project Status} placeholder text and background', () => {
     expect(await out.file('word/footer2.xml').async('text')).toContain('no placeholder');
   });
 });
+
+describe('PCI summary without a score column', () => {
+  it('still fills a Finding | Severity | Status summary table', async () => {
+    const sum = tbl(row('S.No', 'Findings', 'Severity', 'Status'), row('{S No}', '{Vulnerability Name}', '{Severity}', '{Status}'));
+    const { tables } = await generate([sum, gap, detail(false)].join(''), [finding('PT', 'Alpha', 1), finding('PT', 'Beta', 2)], false);
+    expect(tables[0]).toContain('Alpha');
+    expect(tables[0]).toContain('Beta');
+    expect(tables[0]).not.toContain('{');
+  });
+});
+
+describe('Summary table Likelihood / Impact', () => {
+  it('fills categorical Likelihood and Impact from the severity for non-SCR findings', async () => {
+    const sum = tbl(row('S.No', 'Findings', 'Likelihood', 'Impact', 'Severity'), row('{S No}', '{Vulnerability Name}', '{Likelihood}', '{Impact}', '{Severity}'));
+    const { tables } = await generate([sum, gap, detail(false)].join(''), [finding('PT', 'Alpha', 1)], false);
+    expect(tables[0]).toContain('Alpha|Medium|High|High'); // High => likelihood Medium, impact High
+    expect(tables[0]).not.toContain('{');
+  });
+});
+
+describe('PCI / VAPT SCR summary of findings (Likelihood | Impact | Severity | Status)', () => {
+  it('fills and numbers every row, and keeps the detailed blocks in agreement', async () => {
+    const sum = tbl(row('S. No', 'Findings', 'Likelihood', 'Impact', 'Severity', 'Status'), row('{S. No}', '{Vulnerability Name}', '{Likelihood}', '{Impact}', '{Severity}', 'Open'), row('{S. No}', '{Vulnerability Name}', '{Likelihood}', '{Impact}', '{Severity}', 'Open'));
+    const fs = [finding('VA', 'Alpha', 1), finding('VA', 'Beta', 2), finding('VA', 'Gamma', 3)];
+    const { tables } = await generate([sum, gap, detail(false)].join(''), fs, false);
+    expect(tables[0]).toContain('1.|Alpha|Medium|High|High|Open');
+    expect(tables[0]).toContain('2.|Beta|');
+    expect(tables[0]).toContain('3.|Gamma|');
+    expect(tables[0]).not.toContain('{');
+    const details = tables.filter((t) => t.includes('Alpha') && t.includes('desc-Alpha'));
+    expect(details).toHaveLength(1);
+  });
+});
+
+describe('SCR summary colouring and detail table grid', () => {
+  const sumTbl = tbl(row('S. No', 'Findings', 'Likelihood', 'Impact', 'Severity'), row('{S. No}', '{Vulnerability Name}', '{Likelihood}', '{Impact}', '{Severity}'));
+  it('shades only the Severity cell, not Likelihood / Impact that read the same word', async () => {
+    const { xml } = await generate([sumTbl, gap, detail(false)].join(''), [{ ...finding('PT', 'Alpha', 1), scrRisk: { likelihood: 'High', impact: 'High' } }], false);
+    const doc = new DOMParser().parseFromString(xml, 'text/xml');
+    const summaryRow = (Array.from(doc.getElementsByTagNameNS(W, 'tbl'))[0] as any).getElementsByTagNameNS(W, 'tr').item(1)!;
+    const fills = Array.from(summaryRow.getElementsByTagNameNS(W, 'tc')).map((c: any) => c.getElementsByTagNameNS(W, 'shd').length);
+    expect(fills).toEqual([0, 0, 0, 0, 1]);
+  });
+  it('leaves the grid alone when the first column is a percentage width', async () => {
+    const pct = `<w:tbl><w:tblGrid><w:gridCol w:w="2269"/><w:gridCol w:w="7163"/></w:tblGrid>` +
+      ['{Vulnerability Name}', '{Severity}', '{CVSS Vector}', '{Vulnerability Description}'].map((p) => `<w:tr><w:tc><w:tcPr><w:tcW w:w="1175" w:type="pct"/></w:tcPr><w:p><w:r><w:t>L</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>${p}</w:t></w:r></w:p></w:tc></w:tr>`).join('') + '</w:tbl>';
+    const { xml } = await generate([sumTbl, gap, pct].join(''), [finding('PT', 'Alpha', 1)], false);
+    expect(xml).not.toContain('w:w="2914"');
+  });
+});
+
