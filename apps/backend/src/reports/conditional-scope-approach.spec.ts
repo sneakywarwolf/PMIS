@@ -53,4 +53,8 @@ describe('Scope Exposure / Testing Approach conditional blocks', () => {
     expect(text).toContain('web-text');
     expect(text).toContain('in-text');
   });
+
+  it('a closer typed as a second opener is a template error that says so', async () => {
+    await expect(render([p('{#blackbox}'), p('bb-text'), p('{#blackbox}')].join(''), { testingApproach: 'Black Box' })).rejects.toThrow(/opened 2 times and never closed.*\{\/BLACKBOX\}/);
+  });
 });

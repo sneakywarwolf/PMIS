@@ -771,7 +771,11 @@ export class DocxManipulatorService {
         }
       }
     }
-    for (const [kind, stack] of stacks) for (const t of stack) bad.push(`{#${kind}} near ${t.near} has no closing {/${kind}}`);
+    for (const [kind, stack] of stacks) {
+      for (const t of stack) bad.push(`{#${kind}} near ${t.near} has no closing {/${kind}}`);
+      // The usual cause: the closer was typed as a second opener, {#x}...{#x} instead of {#x}...{/x}.
+      if (stack.length > 1) bad.push(`{#${kind}} was opened ${stack.length} times and never closed; if one is meant to end a block, it must be written {/${kind}}`);
+    }
     if (bad.length) throw new BadRequestException(`Malformed conditional block(s) in the template: ${bad.join('; ')}.`);
     if (!pairs.length) return;
 
