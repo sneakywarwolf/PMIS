@@ -2,6 +2,7 @@
 
 ## 1.1.7 (Unreleased)
 
+- Change: ASV removed from all selectors and rejected by the server for now (enum value kept).
 - New: **NPCI** compliance type, independent of PCI / VAPT / Cert-In, with the same Testing Types (Web, API, Mobile, Thick Client, Network, SCR). Available in project create/edit and template upload. Migration `npci_compliance_type` (additive).
 - Change: **Cert-In templates are per Testing Type** (Web, API, Mobile, Thick Client, Network, SCR); the generic `Application` umbrella is gone from upload and matching. Existing Cert-In `Application` templates are kept and listed but no longer selected: re-upload them under the right Testing Type (nothing is guessed). Template matching is exact on Compliance Type + Testing Type + format, with no cross-compliance fallback; the server rejects invalid combinations; editing a project's Compliance Type moves its template category with it.
 - New: conditional blocks `{#internal}` / `{#external}` (Scope Exposure) and `{#blackbox}` / `{#greybox}` (Testing Approach). A missing value keeps none. `{Black Box/Grey Box}` is unchanged.

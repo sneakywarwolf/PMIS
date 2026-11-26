@@ -26,6 +26,10 @@ describe('compliance / platform -> template matrix', () => {
     }
   });
 
+  it('ASV is switched off: no Testing Type is valid for it', () => {
+    for (const p of Object.values(S)) expect(() => assertValidClassification(C.ASV, p)).toThrow();
+  });
+
   it('a legacy Cert-In Application template is kept but never used for Web / API / Mobile / Thick Client', () => {
     for (const p of [S.WEB, S.API, S.MOBILE, S.THICK_CLIENT]) {
       expect(isEligibleTemplate(tpl(C.CERT_IN, S.APPLICATION), C.CERT_IN, p, 'WORD')).toBe(false);

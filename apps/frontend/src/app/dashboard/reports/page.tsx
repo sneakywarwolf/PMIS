@@ -37,11 +37,7 @@ const subTypeLabels: any = {
 const categoryLabel = (c: string) => (c === 'CERT_IN' ? 'Cert-In' : c);
 
 // Activity Types a template can be uploaded for, per category (the same two lists the upload form always offered).
-const activityTypesFor = (category: string): string[] =>
-  category === 'ASV'
-    ? ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'APPLICATION']
-    : ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'SCR'];
-
+const activityTypesFor = (_category: string): string[] => ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'SCR'];
 // Every Activity Type a template serves: its primary one plus any extras.
 const templateSubTypes = (t: any): string[] => [t.subType, ...(t.extraSubTypes ?? [])];
 
