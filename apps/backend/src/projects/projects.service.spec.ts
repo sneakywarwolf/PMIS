@@ -320,6 +320,12 @@ describe('ProjectsService — report template is selected automatically', () => 
     expect(prisma.project.update.mock.calls[0][0].data).toMatchObject({ complianceType: 'NPCI', category: 'NPCI' });
   });
 
+  it('resending an unchanged Compliance Type does not re-categorise a legacy project', async () => {
+    prisma.project.findUnique.mockResolvedValue(project({ subType: 'WEB', category: 'PCI', complianceType: 'VAPT' }));
+    await service.update('p1', { complianceType: 'VAPT', name: 'x' } as any, actor(UserRole.ADMIN, 'a1'), 'ip', 'ua');
+    expect(prisma.project.update.mock.calls[0][0].data).not.toHaveProperty('category');
+  });
+
   it('a template id sent by a client is ignored on create and on update; no match leaves the project without one', async () => {
     prisma.reportTemplate.findFirst.mockResolvedValue(null);
     await service.create(dto({ templateId: 'chosen-by-user' }), 'tester-1', 'tl-1', 'ip', 'ua');

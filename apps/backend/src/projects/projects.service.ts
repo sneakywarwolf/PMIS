@@ -280,7 +280,7 @@ export class ProjectsService {
     return project;
   }
 
-  private buildUpdateData(dto: UpdateProjectDto, existingProject: { startDate: Date }) {
+  private buildUpdateData(dto: UpdateProjectDto, existingProject: { startDate: Date; complianceType?: unknown }) {
     const updateData: any = {
       ...(dto.name && { name: dto.name }),
       ...(dto.clientName && { clientName: dto.clientName }),
@@ -290,8 +290,9 @@ export class ProjectsService {
         startDateChangedAt: new Date(),
       }),
       ...(dto.endDate !== undefined && { endDate: dto.endDate ? new Date(dto.endDate) : null }),
-      // The Compliance Type picks the template category, so the two always move together.
-      ...(dto.complianceType && { category: dto.complianceType as unknown as TemplateCategory }),
+      // Changing the Compliance Type moves the template category with it; resending the unchanged value (the edit form
+      // always does) leaves a legacy project's stored category alone.
+      ...(dto.complianceType && dto.complianceType !== existingProject.complianceType && { category: dto.complianceType as unknown as TemplateCategory }),
       ...(dto.complianceStatus !== undefined && { complianceStatus: dto.complianceStatus }),
       ...(dto.customFieldValues !== undefined && { customFieldValues: dto.customFieldValues }),
     };
