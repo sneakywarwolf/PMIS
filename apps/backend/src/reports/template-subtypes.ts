@@ -18,17 +18,36 @@ export const coversAnySubType = (subTypes: TemplateSubType[]) => ({
   OR: subTypes.flatMap((subType) => [{ subType }, { extraSubTypes: { has: subType } }]),
 });
 
-/**
- * Prisma filter: templates eligible for a project of this category + Testing Type. For Cert-In, an `Application`
- * template is the umbrella for every Testing Type except Network and SCR, which need a template of their own;
- * elsewhere `Application` is not a wildcard.
- */
-const hasOwnCertInTemplate = (subType: TemplateSubType) => subType === TemplateSubType.NETWORK || subType === TemplateSubType.SCR;
+/** The Testing Types (platforms) every compliance category offers; each is its own, independently classified type. */
+export const PLATFORMS: TemplateSubType[] = [
+  TemplateSubType.WEB, TemplateSubType.API, TemplateSubType.MOBILE, TemplateSubType.THICK_CLIENT, TemplateSubType.NETWORK, TemplateSubType.SCR,
+];
 
-export const eligibleForProject = (category: TemplateCategory, subType: TemplateSubType) =>
-  category === TemplateCategory.CERT_IN && !hasOwnCertInTemplate(subType)
-    ? coversAnySubType([subType, TemplateSubType.APPLICATION])
-    : coversSubType(subType);
+/**
+ * Allowed Testing Types per category. PCI, VAPT, Cert-In and NPCI share one set; the generic `Application` umbrella is
+ * not part of it (legacy Cert-In `Application` templates stay stored and listed, but are never selected). ASV keeps
+ * its historical, unrestricted list.
+ */
+const ALLOWED: Record<TemplateCategory, TemplateSubType[]> = {
+  [TemplateCategory.PCI]: PLATFORMS,
+  [TemplateCategory.VAPT]: PLATFORMS,
+  [TemplateCategory.CERT_IN]: PLATFORMS,
+  [TemplateCategory.NPCI]: PLATFORMS,
+  [TemplateCategory.ASV]: [...PLATFORMS, TemplateSubType.APPLICATION],
+};
+
+/** Rejects a compliance category / Testing Type pair the platform does not offer (server-side, whatever the UI sent). */
+export function assertValidClassification(category: TemplateCategory, subType: TemplateSubType): void {
+  if (!ALLOWED[category]?.includes(subType)) {
+    throw new BadRequestException(`"${subType}" is not a valid Testing Type for ${category}.`);
+  }
+}
+
+/**
+ * Prisma filter: templates eligible for a project of this category + Testing Type. Exact match only: no `Application`
+ * umbrella, no other platform, no other compliance type (the caller also filters on the category).
+ */
+export const eligibleForProject = (_category: TemplateCategory, subType: TemplateSubType) => coversSubType(subType);
 
 /** The same rule as `eligibleForProject`, for a template already loaded: active, same category, Activity Type fits, right format. */
 export const isEligibleTemplate = (
@@ -36,29 +55,15 @@ export const isEligibleTemplate = (
   category: TemplateCategory,
   subType: TemplateSubType,
   reportFormat: string,
-): boolean => {
-  const covered = coveredSubTypes(t);
-  const fits = covered.includes(subType) || (category === TemplateCategory.CERT_IN && !hasOwnCertInTemplate(subType) && covered.includes(TemplateSubType.APPLICATION));
-  return t.isActive && t.category === category && t.reportFormat === reportFormat && fits;
-};
-
-/** PCI / VAPT templates are uploaded per concrete Activity Type; the `Application` umbrella is Cert-In only. */
-const noApplicationCategories: TemplateCategory[] = [TemplateCategory.PCI, TemplateCategory.VAPT];
-
-/** Cert-In templates are only offered for these Activity Types (the same ones the upload form offers). */
-const CERT_IN_SUB_TYPES: TemplateSubType[] = [TemplateSubType.APPLICATION, TemplateSubType.NETWORK, TemplateSubType.SCR];
+): boolean => t.isActive && t.category === category && t.reportFormat === reportFormat && coveredSubTypes(t).includes(subType);
 
 /**
  * Validates the additional Activity Types sent with an upload: a JSON array or comma-separated list. Every value
  * must be a real Activity Type (and a Cert-In one for Cert-In templates); the primary and repeats are dropped.
  */
 export function parseExtraSubTypes(raw: unknown, primary: TemplateSubType, category: TemplateCategory): TemplateSubType[] {
-  if (noApplicationCategories.includes(category) && primary === TemplateSubType.APPLICATION) {
-    throw new BadRequestException(`"Application" is not available for ${category} templates.`);
-  }
-  if (category === TemplateCategory.CERT_IN && !CERT_IN_SUB_TYPES.includes(primary)) {
-    throw new BadRequestException(`"${primary}" is not available for Cert-In templates.`);
-  }
+  const notAvailable = (v: string) => new BadRequestException(`"${v}" is not available for ${category} templates.`);
+  if (!ALLOWED[category].includes(primary)) throw notAvailable(primary);
   if (raw === undefined || raw === null || raw === '') return [];
   let values: unknown[];
   if (Array.isArray(raw)) values = raw;
@@ -83,12 +88,7 @@ export function parseExtraSubTypes(raw: unknown, primary: TemplateSubType, categ
     if (typeof v !== 'string' || !valid.includes(v)) {
       throw new BadRequestException(`"${String(v)}" is not a valid Activity Type.`);
     }
-    if (category === TemplateCategory.CERT_IN && !CERT_IN_SUB_TYPES.includes(v as TemplateSubType)) {
-      throw new BadRequestException(`"${v}" is not available for Cert-In templates.`);
-    }
-    if (noApplicationCategories.includes(category) && v === TemplateSubType.APPLICATION) {
-      throw new BadRequestException(`"Application" is not available for ${category} templates.`);
-    }
+    if (!ALLOWED[category].includes(v as TemplateSubType)) throw notAvailable(v);
     if (v !== primary && !out.includes(v as TemplateSubType)) out.push(v as TemplateSubType);
   }
   return out;

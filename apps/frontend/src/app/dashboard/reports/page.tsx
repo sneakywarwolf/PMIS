@@ -38,11 +38,9 @@ const categoryLabel = (c: string) => (c === 'CERT_IN' ? 'Cert-In' : c);
 
 // Activity Types a template can be uploaded for, per category (the same two lists the upload form always offered).
 const activityTypesFor = (category: string): string[] =>
-  category === 'CERT_IN'
-    ? ['APPLICATION', 'NETWORK', 'SCR']
-    : category === 'PCI' || category === 'VAPT'
-      ? ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'SCR']
-      : ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'APPLICATION'];
+  category === 'ASV'
+    ? ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'APPLICATION']
+    : ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'SCR'];
 
 // Every Activity Type a template serves: its primary one plus any extras.
 const templateSubTypes = (t: any): string[] => [t.subType, ...(t.extraSubTypes ?? [])];
@@ -575,13 +573,14 @@ function TemplateUploader() {
                 value={formData.category}
                 onChange={(e) => {
                   const category = e.target.value;
-                  setFormData({ ...formData, category, subTypes: [category === 'CERT_IN' ? 'APPLICATION' : 'WEB'] });
+                  setFormData({ ...formData, category, subTypes: ['WEB'] });
                 }}
                 className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700"
               >
                 <option value="PCI">PCI</option>
                 <option value="VAPT">VAPT</option>
                 <option value="CERT_IN">{categoryLabel('CERT_IN')}</option>
+                <option value="NPCI">NPCI</option>
               </select>
             </div>
             <div>

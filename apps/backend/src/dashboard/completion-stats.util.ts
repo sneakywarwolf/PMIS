@@ -29,10 +29,11 @@ const ALL_TYPES: ComplianceType[] = [
   ComplianceType.CERT_IN,
   ComplianceType.PCI,
   ComplianceType.ASV,
+  ComplianceType.NPCI,
 ];
 
 function emptyByType(): Record<ComplianceType, number> {
-  return { VAPT: 0, CERT_IN: 0, PCI: 0, ASV: 0 } as Record<ComplianceType, number>;
+  return { VAPT: 0, CERT_IN: 0, PCI: 0, ASV: 0, NPCI: 0 } as Record<ComplianceType, number>;
 }
 
 function periodKey(date: Date, granularity: CompletionStatsGranularity): string {

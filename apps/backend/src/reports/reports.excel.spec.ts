@@ -79,7 +79,7 @@ describe('Excel report generation', () => {
 
     it('a pinned template for another category is never used; with nothing eligible the error names what is missing', async () => {
       const { service, prisma, queue } = await setup(network({ template: { id: 'pci', reportFormat: 'WORD', isActive: true, category: 'PCI', subType: 'NETWORK' } }));
-      await expect(service.generateReport('p1', admin, 'ip', 'ua')).rejects.toThrow(/No active template found for VAPT \/ NETWORK/);
+      await expect(service.generateReport('p1', admin, 'ip', 'ua')).rejects.toThrow(/No active VAPT template found for NETWORK/);
       expect(prisma.reportGeneration.create).not.toHaveBeenCalled();
       expect(queue.add).not.toHaveBeenCalled();
     });
@@ -233,13 +233,13 @@ describe('Template Activity Types (multi-select)', () => {
     expect(prisma.reportTemplate.create.mock.calls[0][0].data).toMatchObject({ subType: 'NETWORK', extraSubTypes: [] });
   });
 
-  it('rejects unknown Activity Types, and non-Cert-In ones on a Cert-In template, before storing anything', async () => {
+  it('rejects unknown Activity Types, and the Application umbrella on a Cert-In template, before storing anything', async () => {
     const { service, prisma } = await setup();
     const up = (category: string, sub: string, extra: string) =>
       service.uploadTemplate(file('t.xlsx'), 'T', category as any, sub as any, new Date(), null, 'admin1', 'ip', 'ua', ReportFormat.EXCEL, extra);
     await expect(up('VAPT', 'WEB', 'WEB,BOGUS')).rejects.toThrow(/not a valid Activity Type/);
     await expect(up('VAPT', 'WEB', '[not json')).rejects.toThrow(BadRequestException);
-    await expect(up('CERT_IN', 'APPLICATION', 'MOBILE')).rejects.toThrow(/Cert-In/);
+    await expect(up('CERT_IN', 'APPLICATION', 'MOBILE')).rejects.toThrow(/not available for CERT_IN/);
     expect(prisma.reportTemplate.create).not.toHaveBeenCalled();
   });
 

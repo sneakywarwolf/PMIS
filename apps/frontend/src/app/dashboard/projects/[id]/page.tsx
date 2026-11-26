@@ -1429,6 +1429,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                 <option value="CERT_IN">Cert-IN</option>
                 <option value="PCI">PCI</option>
                 <option value="ASV">ASV</option>
+                <option value="NPCI">NPCI</option>
               </select>
             </div>
             {project.subType !== 'NETWORK' && (

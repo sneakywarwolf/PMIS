@@ -3,31 +3,22 @@ import { eligibleForProject, isEligibleTemplate, parseExtraSubTypes } from './te
 
 describe('template activity types', () => {
   const t = (over: object = {}) => ({ isActive: true, category: C.CERT_IN, subType: S.APPLICATION, extraSubTypes: [] as S[], reportFormat: 'WORD', ...over });
-  it('Cert-In Application template is the umbrella for non-Network projects only', () => {
-    expect(eligibleForProject(C.CERT_IN, S.WEB)).toEqual({
-      OR: [{ subType: S.WEB }, { extraSubTypes: { has: S.WEB } }, { subType: S.APPLICATION }, { extraSubTypes: { has: S.APPLICATION } }],
-    });
-    expect(eligibleForProject(C.CERT_IN, S.NETWORK)).toEqual({ OR: [{ subType: S.NETWORK }, { extraSubTypes: { has: S.NETWORK } }] });
+  it('no Application umbrella: a project is matched on its own Testing Type only', () => {
+    for (const c of [C.CERT_IN, C.PCI, C.VAPT, C.NPCI]) expect(eligibleForProject(c, S.WEB)).toEqual({ OR: [{ subType: S.WEB }, { extraSubTypes: { has: S.WEB } }] });
   });
-  it('Application is not a wildcard outside Cert-In', () => {
-    expect(JSON.stringify(eligibleForProject(C.PCI, S.WEB))).not.toContain('APPLICATION');
-  });
-  it('rejects Application for PCI/VAPT (primary or extra) and non-Cert-In types for Cert-In', () => {
-    for (const c of [C.PCI, C.VAPT]) {
+  it('rejects Application (primary or extra) for PCI/VAPT/Cert-In/NPCI uploads', () => {
+    for (const c of [C.PCI, C.VAPT, C.CERT_IN, C.NPCI]) {
       expect(() => parseExtraSubTypes([], S.APPLICATION, c)).toThrow();
       expect(() => parseExtraSubTypes([S.APPLICATION], S.WEB, c)).toThrow();
       expect(parseExtraSubTypes([S.API, S.NETWORK], S.WEB, c)).toEqual([S.API, S.NETWORK]);
     }
-    expect(() => parseExtraSubTypes([], S.WEB, C.CERT_IN)).toThrow();
-    expect(parseExtraSubTypes([S.NETWORK], S.APPLICATION, C.CERT_IN)).toEqual([S.NETWORK]);
   });
 
   describe('isEligibleTemplate (backend re-check of a pinned template)', () => {
-    it('Cert-In: Application template fits non-Network projects, Network projects need a Network template', () => {
-      expect(isEligibleTemplate(t(), C.CERT_IN, S.WEB, 'WORD')).toBe(true);
-      expect(isEligibleTemplate(t(), C.CERT_IN, S.NETWORK, 'WORD')).toBe(false);
-      expect(isEligibleTemplate(t({ subType: S.NETWORK }), C.CERT_IN, S.NETWORK, 'WORD')).toBe(true);
-      expect(isEligibleTemplate(t({ subType: S.NETWORK }), C.CERT_IN, S.WEB, 'WORD')).toBe(false);
+    it('Cert-In: each platform needs a template of its own', () => {
+      expect(isEligibleTemplate(t({ subType: S.WEB }), C.CERT_IN, S.WEB, 'WORD')).toBe(true);
+      expect(isEligibleTemplate(t({ subType: S.WEB }), C.CERT_IN, S.API, 'WORD')).toBe(false);
+      expect(isEligibleTemplate(t(), C.CERT_IN, S.WEB, 'WORD')).toBe(false); // legacy Application template
     });
     it('PCI / VAPT: only a template covering the Testing Type itself (primary or extra)', () => {
       expect(isEligibleTemplate(t({ category: C.PCI, subType: S.WEB }), C.PCI, S.WEB, 'WORD')).toBe(true);
@@ -35,9 +26,9 @@ describe('template activity types', () => {
       expect(isEligibleTemplate(t({ category: C.PCI, subType: S.APPLICATION }), C.PCI, S.WEB, 'WORD')).toBe(false);
     });
     it('rejects an inactive template, another category and another report format', () => {
-      expect(isEligibleTemplate(t({ isActive: false }), C.CERT_IN, S.WEB, 'WORD')).toBe(false);
+      expect(isEligibleTemplate(t({ isActive: false, subType: S.WEB }), C.CERT_IN, S.WEB, 'WORD')).toBe(false);
       expect(isEligibleTemplate(t({ category: C.PCI, subType: S.WEB }), C.VAPT, S.WEB, 'WORD')).toBe(false);
-      expect(isEligibleTemplate(t(), C.CERT_IN, S.WEB, 'EXCEL')).toBe(false);
+      expect(isEligibleTemplate(t({ subType: S.WEB }), C.CERT_IN, S.WEB, 'EXCEL')).toBe(false);
     });
   });
 
@@ -51,19 +42,10 @@ describe('template activity types', () => {
     expect(isEligibleTemplate(t({ category: C.CERT_IN, subType: S.NETWORK }), C.CERT_IN, S.SCR, 'WORD')).toBe(false);
   });
 
-  it('Cert-In Application and Network projects select as before; an SCR template is not an Application one', () => {
-    expect(eligibleForProject(C.CERT_IN, S.SCR)).toEqual({ OR: [{ subType: S.SCR }, { extraSubTypes: { has: S.SCR } }] });
-    expect(eligibleForProject(C.CERT_IN, S.NETWORK)).toEqual({ OR: [{ subType: S.NETWORK }, { extraSubTypes: { has: S.NETWORK } }] });
-    expect(JSON.stringify(eligibleForProject(C.CERT_IN, S.WEB))).toContain('APPLICATION');
-    expect(isEligibleTemplate(t({ category: C.CERT_IN, subType: S.APPLICATION }), C.CERT_IN, S.WEB, 'WORD')).toBe(true);
-    expect(isEligibleTemplate(t({ category: C.CERT_IN, subType: S.SCR }), C.CERT_IN, S.WEB, 'WORD')).toBe(false);
-    expect(isEligibleTemplate(t({ category: C.CERT_IN, subType: S.NETWORK }), C.CERT_IN, S.NETWORK, 'WORD')).toBe(true);
-  });
-
-  it('Cert-In uploads accept Network, Application and SCR; PCI / VAPT still refuse Application', () => {
-    expect(parseExtraSubTypes(['SCR'], S.APPLICATION, C.CERT_IN)).toEqual([S.SCR]);
+  it('Cert-In uploads accept the six platforms and refuse Application', () => {
+    expect(parseExtraSubTypes(['SCR'], S.WEB, C.CERT_IN)).toEqual([S.SCR]);
     expect(parseExtraSubTypes([], S.SCR, C.CERT_IN)).toEqual([]);
-    expect(() => parseExtraSubTypes(['WEB'], S.SCR, C.CERT_IN)).toThrow();
+    expect(() => parseExtraSubTypes([], S.APPLICATION, C.CERT_IN)).toThrow();
     expect(parseExtraSubTypes(['SCR'], S.WEB, C.VAPT)).toEqual([S.SCR]);
     expect(() => parseExtraSubTypes(['APPLICATION'], S.SCR, C.PCI)).toThrow();
   });

@@ -77,7 +77,7 @@ describe('DashboardService.completion stats', () => {
     const result = await service.getTeamCompletionStats('tl-1', 'month', true);
 
     expect(result.members).toEqual([
-      { id: 'tester-1', username: 'tester1', totalCompleted: 1, byType: { VAPT: 1, CERT_IN: 0, PCI: 0, ASV: 0 } },
+      { id: 'tester-1', username: 'tester1', totalCompleted: 1, byType: { VAPT: 1, CERT_IN: 0, PCI: 0, ASV: 0, NPCI: 0 } },
     ]);
   });
 
@@ -127,7 +127,7 @@ describe('DashboardService.completion stats', () => {
     });
     expect(result.totalCompleted).toBe(1);
     expect(result.teams).toEqual([
-      { tlId: 'tl-1', tlName: 'tl1', teamSize: 1, totalCompleted: 1, byType: { VAPT: 1, CERT_IN: 0, PCI: 0, ASV: 0 } },
+      { tlId: 'tl-1', tlName: 'tl1', teamSize: 1, totalCompleted: 1, byType: { VAPT: 1, CERT_IN: 0, PCI: 0, ASV: 0, NPCI: 0 } },
     ]);
   });
 

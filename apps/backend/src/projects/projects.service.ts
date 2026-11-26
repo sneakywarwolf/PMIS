@@ -3,14 +3,14 @@ import { VULN_INCLUDE, withVulnerability, bySeverityScore } from '../common/find
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ProjectPurgeService } from '../common/project-purge.service';
-import { Prisma, User, UserRole, ProjectStatus, NotificationType, ReportFormat } from '@prisma/client';
+import { Prisma, User, UserRole, ProjectStatus, NotificationType, ReportFormat, TemplateCategory } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateProjectDto, UpdateProjectDto, ReassignProjectDto } from './dto/project.dto';
 import { findingPocReadiness } from '../common/poc-validation.util';
 import { parseNmapScan, mergePortRecords, portIds, withPortIds } from '../common/nmap-parser.util';
 import { updatePortResults } from '../common/port-results.store';
 import { SiteMapImportService } from './site-map/site-map-import.service';
-import { eligibleForProject } from '../reports/template-subtypes';
+import { assertValidClassification, eligibleForProject } from '../reports/template-subtypes';
 
 /**
  * Derives the legacy single-line {Tools Used} value from the structured
@@ -178,6 +178,8 @@ export class ProjectsService {
     // Type (newest effective date if several). None yet -> the project is created without one and report
     // generation says exactly which template is missing.
     assertDateRange(dto.startDate, dto.endDate);
+    if ((dto.complianceType as string) !== (dto.category as string)) throw new BadRequestException('Compliance Type and category must match.');
+    assertValidClassification(dto.category, dto.subType);
     const defaultTemplate = await this.prisma.reportTemplate.findFirst({
       where: {
         isActive: true,
@@ -255,6 +257,8 @@ export class ProjectsService {
     // The range is checked on the dates the project will end up with: a date left out of the request keeps its stored value.
     assertDateRange(dto.startDate ?? existingProject.startDate, dto.endDate !== undefined ? dto.endDate : existingProject.endDate);
 
+    if (dto.complianceType) assertValidClassification(dto.complianceType as unknown as TemplateCategory, existingProject.subType);
+
     if (dto.startDate !== undefined && user.id !== existingProject.testerId) {
       throw new ForbiddenException('Only the assigned tester can edit the start date');
     }
@@ -286,6 +290,8 @@ export class ProjectsService {
         startDateChangedAt: new Date(),
       }),
       ...(dto.endDate !== undefined && { endDate: dto.endDate ? new Date(dto.endDate) : null }),
+      // The Compliance Type picks the template category, so the two always move together.
+      ...(dto.complianceType && { category: dto.complianceType as unknown as TemplateCategory }),
       ...(dto.complianceStatus !== undefined && { complianceStatus: dto.complianceStatus }),
       ...(dto.customFieldValues !== undefined && { customFieldValues: dto.customFieldValues }),
     };
@@ -326,7 +332,7 @@ export class ProjectsService {
           if (!diffs.length) delete data[field];
         } else if (sameValue(oldValue, data[field])) {
           delete data[field];
-        } else if (field !== 'toolsUsed') {
+        } else if (field !== 'toolsUsed' && field !== 'category') {
           // toolsUsed is derived from toolsUsedTable; the table is the recorded change.
           changes.push({ field, oldValue, newValue: data[field] });
         }

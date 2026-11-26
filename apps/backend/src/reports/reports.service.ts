@@ -657,9 +657,7 @@ export class ReportsService {
       throw new BadRequestException(
         reportFormat === ReportFormat.EXCEL
           ? `No active Excel template is available for ${project.category} / ${project.subType}. Ask an Admin to upload and activate one, or generate the Word report instead.`
-          : project.category === TemplateCategory.CERT_IN && project.subType === TemplateSubType.SCR
-            ? 'No active template is assigned to the SCR Activity Type for Cert-In. Ask an Admin to upload and activate a Cert-In SCR template; the Application template is not used for SCR projects.'
-            : `No active template found for ${project.category} / ${project.subType}`,
+          : `No active ${project.category} template found for ${project.subType}. Templates are matched exactly on Compliance Type and Testing Type (no fallback to another one); ask an Admin to upload and activate it.`,
       );
     }
 
@@ -846,7 +844,7 @@ export class ReportsService {
         (project.nmapPorts as NmapPortRecord[] | null) || [],
         (project.toolsUsedTable as { name: string; version: string; licenseType: string }[] | null) || [],
         fileName,
-        { splitVaPt: project.subType === 'NETWORK', activityType: project.subType === 'NETWORK' ? project.networkActivityType : null, complianceStatus: project.complianceStatus, projectCategory: project.category, projectSubType: project.subType, siteMap: (project.siteMap as { directoryName: string; fileName: string }[] | null) || [] },
+        { splitVaPt: project.subType === 'NETWORK', activityType: project.subType === 'NETWORK' ? project.networkActivityType : null, complianceStatus: project.complianceStatus, projectCategory: project.category, projectSubType: project.subType, scopeExposure: project.externalInternal, testingApproach: project.testingType, siteMap: (project.siteMap as { directoryName: string; fileName: string }[] | null) || [] },
       );
 
       const docxName = `reports/${project.id}/${Date.now()}_${fileName}`;

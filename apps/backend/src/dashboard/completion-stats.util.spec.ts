@@ -23,7 +23,7 @@ describe('buildCompletionStats', () => {
     const result = buildCompletionStats(projects, 'month', now);
 
     expect(result.totalCompleted).toBe(5);
-    expect(result.byType).toEqual({ VAPT: 2, CERT_IN: 1, PCI: 1, ASV: 1 });
+    expect(result.byType).toEqual({ VAPT: 2, CERT_IN: 1, PCI: 1, ASV: 1, NPCI: 0 });
   });
 
   it('groups timeline entries by month when granularity is month', () => {
@@ -98,7 +98,7 @@ describe('buildCompletionStats', () => {
     const result = buildCompletionStats([], 'month', now);
 
     expect(result.totalCompleted).toBe(0);
-    expect(result.byType).toEqual({ VAPT: 0, CERT_IN: 0, PCI: 0, ASV: 0 });
+    expect(result.byType).toEqual({ VAPT: 0, CERT_IN: 0, PCI: 0, ASV: 0, NPCI: 0 });
     expect(result.timeline).toEqual([]);
     expect(result.heatmap).toEqual([]);
     expect(result.portfolio).toEqual([]);

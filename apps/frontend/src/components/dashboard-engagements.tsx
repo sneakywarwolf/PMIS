@@ -23,7 +23,7 @@ const SEVERITY_CHIPS: { key: keyof Counts; label: string; cls: string }[] = [
   { key: 'info', label: 'I', cls: 'bg-gray-500/10 border-gray-500/30 text-gray-400' },
 ];
 
-const COMPLIANCE_LABEL: Record<string, string> = { CERT_IN: 'Cert-In', PCI: 'PCI', VAPT: 'VAPT', ASV: 'ASV' };
+const COMPLIANCE_LABEL: Record<string, string> = { CERT_IN: 'Cert-In', PCI: 'PCI', VAPT: 'VAPT', ASV: 'ASV', NPCI: 'NPCI' };
 
 const CONTROL_CLS = 'w-auto px-3 py-2 rounded-lg text-sm';
 const SEARCH_CLS = 'w-full px-3 py-2 rounded-lg text-sm';

@@ -643,6 +643,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
                 <option value="CERT_IN">Cert-IN</option>
                 <option value="PCI">PCI</option>
                 <option value="ASV">ASV</option>
+                <option value="NPCI">NPCI</option>
               </select>
             </div>
             <div>

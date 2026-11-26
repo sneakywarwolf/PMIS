@@ -290,12 +290,12 @@ describe('ProjectsService — report template is selected automatically', () => 
 
   const dto = (over: object = {}) => ({ name: 'n', clientName: 'c', category: 'CERT_IN', subType: 'WEB', complianceType: 'CERT_IN', startDate: '2026-01-01', ...over }) as any;
 
-  it('Cert-In non-Network: the lookup accepts the Application umbrella; the template found is saved on the project', async () => {
+  it('Cert-In Web: the lookup is exact (no Application umbrella); the template found is saved on the project', async () => {
     prisma.reportTemplate.findFirst.mockResolvedValue({ id: 'app-tpl' });
     await service.create(dto(), 'tester-1', 'tl-1', 'ip', 'ua');
     const where = prisma.reportTemplate.findFirst.mock.calls[0][0].where;
     expect(where).toMatchObject({ isActive: true, category: 'CERT_IN', reportFormat: 'WORD' });
-    expect(JSON.stringify(where)).toContain('APPLICATION');
+    expect(JSON.stringify(where)).not.toContain('APPLICATION');
     expect(prisma.project.create.mock.calls[0][0].data.templateId).toBe('app-tpl');
   });
 
@@ -304,6 +304,20 @@ describe('ProjectsService — report template is selected automatically', () => 
     await service.create(dto({ subType: 'NETWORK' }), 'tester-1', 'tl-1', 'ip', 'ua');
     await service.create(dto({ category: 'PCI', complianceType: 'PCI' }), 'tester-1', 'tl-1', 'ip', 'ua');
     for (const call of prisma.reportTemplate.findFirst.mock.calls) expect(JSON.stringify(call[0].where)).not.toContain('APPLICATION');
+  });
+
+  it('NPCI projects look up NPCI templates only; mismatched or invalid classification is rejected', async () => {
+    prisma.reportTemplate.findFirst.mockResolvedValue(null);
+    await service.create(dto({ category: 'NPCI', complianceType: 'NPCI', subType: 'THICK_CLIENT' }), 'tester-1', 'tl-1', 'ip', 'ua');
+    expect(prisma.reportTemplate.findFirst.mock.calls[0][0].where).toMatchObject({ category: 'NPCI' });
+    await expect(service.create(dto({ complianceType: 'PCI' }), 'tester-1', 'tl-1', 'ip', 'ua')).rejects.toThrow('must match');
+    await expect(service.create(dto({ subType: 'APPLICATION' }), 'tester-1', 'tl-1', 'ip', 'ua')).rejects.toThrow('Testing Type');
+  });
+
+  it('editing the Compliance Type moves the template category with it', async () => {
+    prisma.project.findUnique.mockResolvedValue(project({ subType: 'WEB' }));
+    await service.update('p1', { complianceType: 'NPCI' } as any, actor(UserRole.ADMIN, 'a1'), 'ip', 'ua');
+    expect(prisma.project.update.mock.calls[0][0].data).toMatchObject({ complianceType: 'NPCI', category: 'NPCI' });
   });
 
   it('a template id sent by a client is ignored on create and on update; no match leaves the project without one', async () => {

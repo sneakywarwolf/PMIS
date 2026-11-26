@@ -108,6 +108,7 @@ enum ComplianceType {
   CERT_IN
   PCI
   ASV
+  NPCI
 }
 
 enum TemplateCategory {
@@ -115,6 +116,7 @@ enum TemplateCategory {
   VAPT
   CERT_IN
   ASV
+  NPCI
 }
 
 enum ReportFormat {
