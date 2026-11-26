@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.7 (Unreleased)
+
+- Fix: deleting a project now also removes its stored Site Map upload files.
+
 ## 1.1.6 (Unreleased)
 
 - Fix: **SCR Site Map uploads of any realistic size.** The import is queued (existing Redis/BullMQ) and parsed in a worker thread with its own heap cap, one at a time, so the API stays responsive. The project's Site Map is replaced only after the whole file is read and validated; a failed import keeps the previous one and can be retried. The fixed 20,000-row cap is now `SITE_MAP_MAX_ROWS` (default 100,000). The SCR page shows status, progress, rejected rows and a Retry button; the project payload carries only the first 500 Site Map rows plus a count. Migration `site_map_imports`.
