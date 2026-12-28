@@ -74,7 +74,8 @@ jobs:
           node ../scripts/update-manifest.mjs "../.build/dist-next/PMIS-Setup-$next.exe" "$env:RUNNER_TEMP\test-update.key"
           "NEXT_VERSION=$next" >> $env:GITHUB_ENV
           git checkout -- package.json
-          git clean -f update-key.pub
+          # Put the maintainer's public key back (or remove the throwaway one): the installer offered for download is built next.
+          if (git ls-files update-key.pub) { git checkout -- update-key.pub } else { Remove-Item update-key.pub }
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Install and open the app
@@ -131,9 +132,17 @@ jobs:
           Get-Process PMIS -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Build the installer to download
         working-directory: desktop/shell
-        run: npx electron-builder --win --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          # Refuses to build if a test key is still in place: such an installer could never accept a real update.
+          if (git status --porcelain -- update-key.pub) { throw 'update-key.pub is not the committed one' }
+          npx electron-builder --win --publish never
+          # The key inside the packaged app must be the committed one.
+          if (Test-Path update-key.pub) {
+            node -e "const k=(t)=>t.toString().replace(/\r/g,''); const packed=require('@electron/asar').extractFile('../.build/dist/win-unpacked/resources/app.asar','update-key.pub'); if(k(packed)!==k(require('fs').readFileSync('update-key.pub'))) throw new Error('the installer holds a different update key')"
+          }
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: parity-desktop-installed
