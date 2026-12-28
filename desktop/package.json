@@ -1,0 +1,18 @@
+{
+  "name": "@pmis/desktop",
+  "version": "0.0.1",
+  "private": true,
+  "description": "PMIS desktop edition (proof of concept). Builds from a copy of ../apps and never edits it.",
+  "scripts": {
+    "assemble": "node scripts/assemble.mjs",
+    "test": "node --test test/shims.test.mjs test/storage-name.test.mjs",
+    "smoke": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "jszip": "3.10.2"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/linux-x64": "16.14.0-beta.17",
+    "@embedded-postgres/windows-x64": "16.14.0-beta.17"
+  }
+}
