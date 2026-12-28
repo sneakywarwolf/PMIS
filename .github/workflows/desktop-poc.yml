@@ -256,7 +256,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-latest }
+          - { arch: arm64, runner: macos-15 }
           - { arch: x64, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -340,7 +340,7 @@ jobs:
 
   # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
   parity:
-    needs: [desktop, installer, arm64, linux, macos, server]
+    needs: [desktop, installer, arm64, linux, server]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -359,5 +359,22 @@ jobs:
           node desktop/test/compare.mjs parity/server.json parity/desktop-linux-arm64.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-debian-x64.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-debian-arm64.json
-          node desktop/test/compare.mjs parity/server.json parity/desktop-macos-arm64.json
-          node desktop/test/compare.mjs parity/server.json parity/desktop-macos-x64.json
+
+  # Separate, so that waiting for a macOS runner never holds back the comparison for the other platforms.
+  parity-macos:
+    needs: [macos, server]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: parity-*
+          merge-multiple: true
+          path: parity
+      - run: node desktop/test/compare.mjs parity/server.json parity/desktop-macos-${{ matrix.arch }}.json
