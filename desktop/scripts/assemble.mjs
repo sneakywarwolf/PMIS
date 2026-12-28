@@ -1,5 +1,6 @@
 // Copies ../apps/backend into .build/, lays overlay/ on top, builds, then swaps in the shim packages. ../apps is only read.
 //   node scripts/assemble.mjs                 build
+//   node scripts/assemble.mjs --test          build and run PMIS's own tests against the overlaid copy
 //   node scripts/assemble.mjs --update-lock   record the current upstream hashes after reviewing an upstream change
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -33,17 +34,27 @@ if (drift.length) {
   process.exit(1);
 }
 
-const backend = path.join(build, 'backend');
-rmSync(backend, { recursive: true, force: true });
-mkdirSync(build, { recursive: true });
-const skip = new Set(['node_modules', 'dist', '.env']);
-cpSync(path.join(upstream, 'backend'), backend, { recursive: true, filter: (src) => !skip.has(path.basename(src)) });
-cpSync(path.join(overlay, 'backend'), path.join(backend), { recursive: true });
+// .build mirrors the repository (tracked files only, so no .env or node_modules), because some upstream tests read files
+// outside apps/backend.
+const repo = path.resolve(desktop, '..');
+rmSync(build, { recursive: true, force: true });
+for (const file of execSync('git ls-files -z', { cwd: repo, encoding: 'utf8' }).split('\0')) {
+  if (!file || file.startsWith('desktop/')) continue;
+  mkdirSync(path.join(build, path.dirname(file)), { recursive: true });
+  cpSync(path.join(repo, file), path.join(build, file));
+}
+const backend = path.join(build, 'apps', 'backend');
+cpSync(path.join(overlay, 'backend'), backend, { recursive: true });
 
 const run = (cmd) => execSync(cmd, { cwd: backend, stdio: 'inherit' });
 run('npm ci --no-audit --no-fund');
 run('npx prisma generate');
 run('npm run build');
+// PMIS's own tests, on the copy with the overlay, before the shims replace the real libraries. Left out: the S3 quota test,
+// which tests the file this edition replaces (test/storage-name.test.mjs covers the replacement's quota).
+if (process.argv.includes('--test')) {
+  run('npx jest --testPathIgnorePatterns storage.quota');
+}
 
 // Swapped after the compile, so the sources are still type-checked against the real libraries.
 for (const [pkg, shim] of [['ioredis', 'ioredis'], ['bullmq', 'bullmq'], ['@nestjs/bullmq', 'nestjs-bullmq']]) {
@@ -51,4 +62,4 @@ for (const [pkg, shim] of [['ioredis', 'ioredis'], ['bullmq', 'bullmq'], ['@nest
   rmSync(target, { recursive: true, force: true });
   cpSync(path.join(desktop, 'shims', shim), target, { recursive: true });
 }
-console.log('Assembled desktop/.build/backend');
+console.log('Assembled desktop/.build/apps/backend');

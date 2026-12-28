@@ -7,13 +7,25 @@ PostgreSQL, without Redis or S3, and produce a Word report?
 
 ```bash
 npm ci
-npm run assemble   # copy apps/backend to .build/, apply the overlay, compile, swap the shim packages
+npm run assemble   # copy the repository to .build/, apply the overlay, compile, swap the shim packages (--test runs PMIS's tests)
 npm test           # unit checks for the shims and storage file names
 npm run smoke      # PostgreSQL, migrations, seed, API, template, project, finding with evidence, report
 ```
 
 Needs Node 22 and internet access to the npm registry, `cdn.sheetjs.com` and the Prisma engine host. On Linux,
 PostgreSQL refuses to run as root.
+
+## Report parity
+
+Reports and template mapping must match the Docker product. `test/scenario.mjs` runs one fixed set of actions over the API
+(template upload, field mapping, projects, findings with evidence, Word report, Excel report, Issue Log).
+`.github/workflows/desktop-poc.yml` runs it against both the desktop build and `docker compose`, and `test/compare.mjs`
+fails on any difference.
+
+Parity is shown only for what the scenario covers, with generated test templates. It does not cover real client templates,
+changed Settings, scan imports (Nessus, Nmap, Fortify), SCR, or compliance types other than VAPT.
+
+Keep the desktop API in `TZ=UTC`, as the containers are: report dates follow the process time zone.
 
 ## How it stays out of the server product
 

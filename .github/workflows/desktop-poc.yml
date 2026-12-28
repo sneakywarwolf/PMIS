@@ -3,7 +3,7 @@ name: Desktop proof of concept
 on:
   workflow_dispatch:
   push:
-    paths: ['desktop/**', '.github/workflows/desktop-poc.yml']
+    paths: ['apps/**', 'desktop/**', '.github/workflows/desktop-poc.yml']
 
 permissions:
   contents: read
@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  smoke:
+  # The desktop build: PMIS's own tests on the overlaid copy, then the report scenario.
+  desktop:
     strategy:
       fail-fast: false
       matrix:
@@ -28,8 +29,65 @@ jobs:
       - working-directory: desktop
         run: npm ci --no-audit --no-fund
       - working-directory: desktop
-        run: npm run assemble
+        run: npm run assemble -- --test
       - working-directory: desktop
         run: npm test
       - working-directory: desktop
         run: npm run smoke
+        env:
+          PMIS_ARTIFACTS: ${{ runner.temp }}/desktop-${{ matrix.runner }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-desktop-${{ matrix.runner }}
+          path: ${{ runner.temp }}/desktop-${{ matrix.runner }}.json
+          if-no-files-found: error
+
+  # The reference: the real product, built from the same commit with its own docker-compose.yml.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Start the Docker stack with throwaway secrets
+        run: |
+          for k in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD REDIS_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET; do
+            echo "$k=$(openssl rand -hex 32)" >> .env
+          done
+          echo "ADMIN_PASSWORD=Aa1!$(openssl rand -hex 12)" >> .env
+          docker compose up -d --build
+          for i in $(seq 1 90); do
+            curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null && exit 0
+            sleep 2
+          done
+          docker compose logs --tail 100
+          exit 1
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund --omit=optional
+      - name: Run the report scenario against it
+        run: |
+          export ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' .env)"
+          node desktop/test/scenario.mjs http://127.0.0.1:3000/api "$RUNNER_TEMP/server.json" || { docker compose logs --tail 100 backend; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-server
+          path: ${{ runner.temp }}/server.json
+          if-no-files-found: error
+
+  # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
+  parity:
+    needs: [desktop, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: parity-*
+          merge-multiple: true
+          path: parity
+      - run: |
+          node desktop/test/compare.mjs parity/server.json parity/desktop-windows-latest.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-ubuntu-latest.json
