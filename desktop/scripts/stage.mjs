@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { postgresPackage } from '../runtime/postgres.mjs';
 import { PORTS } from '../runtime/stack.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,7 +13,8 @@ const stage = path.join(build, 'stage');
 const backend = path.join(build, 'apps', 'backend');
 const frontend = path.join(build, 'apps', 'frontend');
 const run = (cwd, cmd, env = {}) => execSync(cmd, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
-const copy = (from, to) => cpSync(from, path.join(stage, to), { recursive: true });
+// verbatimSymlinks: PostgreSQL's library links are relative and must stay so, or the installed app points into the build folder.
+const copy = (from, to) => cpSync(from, path.join(stage, to), { recursive: true, verbatimSymlinks: true });
 
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
@@ -37,7 +39,7 @@ run(desktop, 'node scripts/swap-shims.mjs');
 for (const item of ['dist', 'node_modules', 'prisma', 'package.json', 'tsconfig.json']) copy(path.join(backend, item), `backend/${item}`);
 
 copy(path.join(desktop, 'runtime'), 'runtime');
-const pg = `@embedded-postgres/${process.platform === 'win32' ? 'windows-x64' : 'linux-x64'}`;
+const pg = postgresPackage();
 const pgDir = path.dirname(path.dirname(createRequire(import.meta.url).resolve(pg)));
 copy(pgDir, `node_modules/${pg}`);
 // The same Node version that built and tested the app (22, as in the Docker images), not the one inside Electron.

@@ -53,3 +53,43 @@ jobs:
           if [ -f desktop/.build/dist/PMIS-update.json.sig ]; then files+=(desktop/.build/dist/PMIS-update.json.sig); fi
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "PMIS $TAG" --generate-notes
           gh release upload "$TAG" "${files[@]}" --clobber
+
+  linux:
+    needs: windows # which creates the release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ruby ruby-dev build-essential >/dev/null
+          sudo gem install fpm --no-document
+          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
+      - name: Build and attach the packages
+        working-directory: desktop/shell
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm pkg set version="${TAG#v}"
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never
+          cd ../.build/dist
+          sha256sum *.deb *.AppImage > "SHA256SUMS-linux-${{ matrix.arch }}.txt"
+          gh release upload "$TAG" *.deb *.AppImage "SHA256SUMS-linux-${{ matrix.arch }}.txt" --clobber

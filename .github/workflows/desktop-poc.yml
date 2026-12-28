@@ -182,6 +182,73 @@ jobs:
           path: ${{ runner.temp }}/desktop-arm64.json
           if-no-files-found: error
 
+  # Linux: build the packages on each architecture, install the .deb on Ubuntu and on a clean Debian, run the report scenario
+  # on the installed files and open the app.
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      # electron-builder's own packaging tool exists for x64 only.
+      - if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ruby ruby-dev build-essential >/dev/null
+          sudo gem install fpm --no-document
+          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
+      - working-directory: desktop/shell
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never
+      - name: Install the .deb on Ubuntu, run the report scenario and open the app
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "$PWD"/desktop/.build/dist/*.deb gnome-keyring dbus-x11 xvfb xauth >/dev/null
+          node desktop/test/installed.mjs /opt/PMIS/resources/pmis "$RUNNER_TEMP/desktop-linux-${{ matrix.arch }}.json"
+          sh desktop/test/linux-app.sh /opt/PMIS/pmis "$RUNNER_TEMP/app"
+          # The database password must be encrypted with the keyring's key, not Chromium's fixed fallback.
+          test "$(head -c 3 "$RUNNER_TEMP/app/.local/share/PMIS/database.key")" = v11
+      - name: The same on a clean Debian 12
+        run: |
+          deb=$(cd desktop && ls .build/dist/*.deb)
+          docker run --rm -v "$PWD/desktop:/work" debian:12 sh /work/test/debian.sh "/work/$deb" /work/.build/desktop-debian-${{ matrix.arch }}.json
+          cp desktop/.build/desktop-debian-${{ matrix.arch }}.json "$RUNNER_TEMP/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/desktop-*-${{ matrix.arch }}.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PMIS-linux-${{ matrix.arch }}
+          path: |
+            desktop/.build/dist/*.deb
+            desktop/.build/dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+      # An AppImage cannot install a sandbox profile, so Ubuntu 23.10 and later refuse Chromium's sandbox for it. Reported here
+      # rather than hidden: the result does not fail the build.
+      - name: Open the AppImage
+        continue-on-error: true
+        run: |
+          app=$(ls "$PWD"/desktop/.build/dist/*.AppImage)
+          APPIMAGE_EXTRACT_AND_RUN=1 sh desktop/test/linux-app.sh "$app" "$RUNNER_TEMP/appimage" \
+            && echo "APPIMAGE: started" || echo "APPIMAGE: did not start with the sandbox on"
+
   # The reference: the real product, built from the same commit with its own docker-compose.yml.
   server:
     runs-on: ubuntu-latest
@@ -218,7 +285,7 @@ jobs:
 
   # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
   parity:
-    needs: [desktop, installer, arm64, server]
+    needs: [desktop, installer, arm64, linux, server]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -233,3 +300,7 @@ jobs:
           node desktop/test/compare.mjs parity/server.json parity/desktop-ubuntu-latest.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-installed.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-arm64.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-linux-x64.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-linux-arm64.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-debian-x64.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-debian-arm64.json

@@ -14,7 +14,8 @@ const HIDE_CSS = [...HIDDEN, '/dashboard'].map((href) => `nav a[href="${href}"],
 
 // Only present in builds made after the maintainer created an update key (see README).
 const keyFile = path.join(__dirname, 'update-key.pub');
-const updateKey = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : null;
+// Windows only: a Linux package is upgraded with the system's package tools.
+const updateKey = process.platform === 'win32' && existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : null;
 // For CI: another releases address, and installing without asking. Neither gets past the signature check.
 const updateApi = process.env.PMIS_UPDATE_API;
 const applyUpdate = process.argv.includes('--apply-update');
@@ -22,8 +23,16 @@ const applyUpdate = process.argv.includes('--apply-update');
 // --self-test=<folder>: open, sign in, save a screenshot of Projects there and quit. Used by CI on the installed app.
 const selfTest = process.argv.find((a) => a.startsWith('--self-test='))?.slice('--self-test='.length);
 
-const dataDir = process.env.PMIS_DATA_DIR
-  || path.join(process.platform === 'win32' ? process.env.LOCALAPPDATA : app.getPath('appData'), 'PMIS');
+// Linux: ~/.local/share/PMIS, apart from the window's own cache in ~/.config.
+const dataRoot = process.platform === 'win32' ? process.env.LOCALAPPDATA
+  : process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share');
+const dataDir = process.env.PMIS_DATA_DIR || path.join(dataRoot, 'PMIS');
+
+// Outside KDE, use the Secret Service (GNOME Keyring and compatible). Electron otherwise falls back to a fixed key on desktops
+// it does not recognise, which PMIS refuses.
+if (process.platform === 'linux' && !/kde/i.test(process.env.XDG_CURRENT_DESKTOP || '') && !app.commandLine.hasSwitch('password-store')) {
+  app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
+}
 const root = app.isPackaged ? path.join(process.resourcesPath, 'pmis') : path.join(__dirname, '..', '.build', 'stage');
 
 let stack;
@@ -33,7 +42,7 @@ const protector = {
   encrypt(text) {
     // Linux without a secret store falls back to a fixed key, which protects nothing.
     if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
-      throw new Error('No secure credential storage is available on this system.');
+      throw new Error('No secure credential storage is available. On Linux, install and unlock GNOME Keyring or KWallet.');
     }
     return safeStorage.encryptString(text);
   },

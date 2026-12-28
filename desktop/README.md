@@ -11,7 +11,7 @@ npm run assemble   # copy the repository to .build/, apply the overlay, compile,
 npm test           # unit checks for the shims and storage file names
 npm run smoke      # PostgreSQL, migrations, seed, API, the report scenario
 npm run stage      # build the web interface and lay out .build/stage
-cd shell && npm ci && npx electron-builder --win   # the installer (on Windows), in .build/dist
+cd shell && npm ci && npx electron-builder --win   # or --linux, on that system; packages land in .build/dist
 ```
 
 Needs Node 22 and internet access to the npm registry, `cdn.sheetjs.com` and the Prisma engine host. On Linux,
@@ -84,6 +84,13 @@ characters (AES-256-GCM, scrypt). **File > Restore…** replaces the current dat
 backup from a newer version is refused. The data it replaces is kept in `%LOCALAPPDATA%\PMIS\backups\before-restore-…`
 until you delete it. A lost passphrase cannot be recovered.
 
+## Linux
+
+`.deb` (Ubuntu 24.04 and Debian 12, x64 and ARM64) and an AppImage. Prefer the `.deb`: it installs the sandbox profile that
+Ubuntu 23.10 and later require. The system needs an unlocked secret store (GNOME Keyring or KWallet). Data is in
+`~/.local/share/PMIS`. There is no in-app update: install the newer package over the old one; the database is copied first.
+Older releases with OpenSSL 1.1 (for example Ubuntu 20.04) are not supported.
+
 ## Data
 
 Each Windows user's database, files and logs are in `%LOCALAPPDATA%\PMIS`. Uninstalling keeps them. The database password is
@@ -91,7 +98,7 @@ encrypted with the Windows credential store; the database and files themselves a
 
 ## Not done yet
 
-The Linux package, an application icon, and a native ARM64 build (Windows on ARM runs the
+A native Windows ARM64 build (Windows on ARM runs the
 x64 app under emulation). Before an upgrade the database is copied to `%LOCALAPPDATA%\PMIS\backups`; to restore such a copy, replace `pgdata` with it by hand. The unused modules are hidden but still present in the API.
 
 PostgreSQL comes from the third-party `@embedded-postgres` npm packages (labelled beta). Decide before a release whether to

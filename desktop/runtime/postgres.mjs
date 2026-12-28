@@ -3,10 +3,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
+export function postgresPackage(platform = process.platform, arch = process.arch) {
+  const name = { 'win32/x64': 'windows-x64', 'linux/x64': 'linux-x64', 'linux/arm64': 'linux-arm64' }[`${platform}/${arch}`];
+  if (!name) throw new Error(`No bundled PostgreSQL for ${platform}/${arch}`);
+  return `@embedded-postgres/${name}`;
+}
+
 export async function binaries() {
-  const pkg = { win32: 'windows-x64', linux: 'linux-x64' }[process.platform];
-  if (!pkg || process.arch !== 'x64') throw new Error(`No bundled PostgreSQL for ${process.platform}/${process.arch}`);
-  return import(`@embedded-postgres/${pkg}`);
+  const pkg = postgresPackage();
+  return import(pkg);
 }
 
 /** @param beforeStart  runs on an existing database while the server is stopped (the upgrade backup) */

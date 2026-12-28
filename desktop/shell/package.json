@@ -5,6 +5,7 @@
   "private": true,
   "description": "PMIS desktop edition",
   "author": "Sneakywarwolf",
+  "homepage": "https://sneakywarwolf.github.io/PMIS/",
   "license": "MIT",
   "main": "main.cjs",
   "devDependencies": {
@@ -15,8 +16,20 @@
     "appId": "io.github.sneakywarwolf.pmis",
     "files": ["main.cjs", "update.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
     "afterPack": "./after-pack.cjs",
+    "publish": null,
     "directories": { "output": "../.build/dist" },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "linux": {
+      "target": ["deb", "AppImage"],
+      "category": "Office",
+      "executableName": "pmis",
+      "synopsis": "Project Management for Information Security",
+      "maintainer": "Sneakywarwolf <sneakywarwolf@users.noreply.github.com>",
+      "artifactName": "PMIS-${version}-linux-${arch}.${ext}"
+    },
+    "deb": {
+      "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0"]
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
