@@ -7,10 +7,10 @@ const svc = Object.create(ReportsService.prototype) as any;
 describe('date placeholder formats', () => {
   afterEach(() => placeholderDateFormats.set(undefined));
 
-  it('defaults print exactly what reports printed before', () => {
-    expect(DEFAULT_PLACEHOLDER_DATE_FORMATS).toEqual({ startDate: 'Month DD, YYYY', endDate: 'DD-MM-YYYY', generationDate: 'Month DD, YYYY' });
+  it('every date placeholder defaults to the long style', () => {
+    expect(DEFAULT_PLACEHOLDER_DATE_FORMATS).toEqual({ startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'Month DD, YYYY' });
     expect(svc.formatReportDate(d)).toBe('October 05, 2026');
-    expect(svc.formatEndDate(d)).toBe('05-10-2026');
+    expect(svc.formatEndDate(d)).toBe('October 05, 2026');
     expect(svc.formatReportDate(d, 'generationDate')).toBe('October 05, 2026');
     expect(formatReportDate(d, 'YYYY-MM-DD')).toBe('2026-10-05');
   });

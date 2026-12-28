@@ -6,7 +6,7 @@
  * formatting the date themselves, so the admin-configured format setting
  * (settings.formatting.reportDateFormat) applies everywhere consistently.
  */
-export const DEFAULT_REPORT_DATE_FORMAT = 'YYYY-MM-DD';
+export const DEFAULT_REPORT_DATE_FORMAT = 'DD-MM-YYYY';
 
 export function formatReportDate(date: Date, pattern?: string): string {
   const yyyy = String(date.getFullYear());

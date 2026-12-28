@@ -17,7 +17,7 @@ export const REPORT_DATE_FORMAT_OPTIONS = [
 
 export type ReportDateFormat = typeof REPORT_DATE_FORMAT_OPTIONS[number];
 
-export const DEFAULT_REPORT_DATE_FORMAT: ReportDateFormat = 'YYYY-MM-DD';
+export const DEFAULT_REPORT_DATE_FORMAT: ReportDateFormat = 'DD-MM-YYYY';
 
 
 /** The long style PMIS has always printed for {Start Date} and {Month DD, YYYY}: "October 05, 2026". */
@@ -26,8 +26,8 @@ export const LONG_DATE_FORMAT = 'Month DD, YYYY';
 /** Formats the Admin can pick for each date placeholder (Settings > Formatting > Additional date placeholder formats). */
 export const PLACEHOLDER_DATE_FORMAT_OPTIONS = [LONG_DATE_FORMAT, ...REPORT_DATE_FORMAT_OPTIONS] as const;
 
-/** The date placeholders with their own format; the defaults are exactly what reports printed before this setting existed. */
-export const DEFAULT_PLACEHOLDER_DATE_FORMATS = { startDate: LONG_DATE_FORMAT, endDate: 'DD-MM-YYYY', generationDate: LONG_DATE_FORMAT };
+/** The date placeholders with their own format, each defaulting to the long style. */
+export const DEFAULT_PLACEHOLDER_DATE_FORMATS = { startDate: LONG_DATE_FORMAT, endDate: LONG_DATE_FORMAT, generationDate: LONG_DATE_FORMAT };
 export type PlaceholderDateKey = keyof typeof DEFAULT_PLACEHOLDER_DATE_FORMATS;
 
 /**

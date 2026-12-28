@@ -11,6 +11,7 @@
 - Fix: **upgrading a database created before 1.1.3** (including 1.1.2 and earlier releases) was refused. The older migrations are shipped again, applied automatically, and the upgrade check compares against the baseline schema instead of the newest one.
 - Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
 - Change: error pop-ups stay on screen longer.
+- Change: default date formats. `{Report Date}` (also used in report and Issue Log file names) is now DD-MM-YYYY instead of YYYY-MM-DD, and `{End Date}` is now "October 29, 2026" instead of DD-MM-YYYY. A format an Admin has saved in Settings > Formatting is kept.
 
 ## 1.1.7 (Unreleased)
 
