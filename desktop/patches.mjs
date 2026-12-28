@@ -88,6 +88,11 @@ export const PATCHES = [
     find: /      <div[^>\n]*>\n        <h3 className="text-sm font-medium text-white mb-3">Retention &amp; Deletion<\/h3>[\s\S]*?automatically deleted\.<\/p>\n          <\/div>\n        <\/div>\n      <\/div>\n/,
     replace: '',
   },
+
+  // There is nothing to sign out of: no Logout in the sidebar or the account menu, and no inactivity sign-out.
+  { file: LAYOUT, find: /            <button\n              onClick=\{async \(\) => \{ await logout\(\); router\.push\('\/login'\); \}\}\n[\s\S]*?<\/button>\n/, replace: '' },
+  { file: LAYOUT, find: /              <motion\.div initial=\{\{ opacity: 0, y: -4 \}\} animate=\{\{ opacity: 1, y: 0 \}\} transition=\{\{ delay: 0\.12 \}\}>\n                <button\n                  onClick=\{async \(\) => \{ await logout\(\);[\s\S]*?<\/motion\.div>\n/, replace: '' },
+  { file: LAYOUT, find: 'const idleTimer = useIdleTimer(!!user);', replace: 'const idleTimer = useIdleTimer(false);' },
 ];
 
 export function applyPatches(patches, read, write) {
