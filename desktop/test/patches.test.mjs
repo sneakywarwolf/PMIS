@@ -10,6 +10,7 @@ test('every patch still matches PMIS, and changes it', () => {
   applyPatches(PATCHES, (f) => files[f] ?? upstream(f), (f, text) => { files[f] = text; });
   const settings = files['apps/frontend/src/app/dashboard/settings/page.tsx'];
   for (const id of ['notifications', 'rbac', 'system', 'easterEgg']) assert.ok(!settings.includes(`{ id: '${id}'`), id);
+  assert.ok(!settings.includes('Retention &amp; Deletion') && settings.includes('ScreenColorButton label={sev}'));
   for (const id of ['general', 'formatting', 'issueLog', 'workflow']) assert.ok(settings.includes(`{ id: '${id}'`), id);
   assert.doesNotMatch(files['apps/backend/src/app.module.ts'], /^ {4}RetentionModule,/m);
 });

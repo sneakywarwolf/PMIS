@@ -3,6 +3,7 @@
 const settingsTab = (id) => ({ file: 'apps/frontend/src/app/dashboard/settings/page.tsx', find: new RegExp(`^  \\{ id: '${id}', label: .*\\n`, 'm'), replace: '' });
 
 const LAYOUT = 'apps/frontend/src/app/dashboard/layout.tsx';
+const SETTINGS = 'apps/frontend/src/app/dashboard/settings/page.tsx';
 const CYBERDIGEST = 'apps/frontend/src/app/dashboard/cyberdigest/page.tsx';
 const TOAST = 'apps/frontend/src/components/toast-provider.tsx';
 
@@ -71,6 +72,21 @@ export const PATCHES = [
     file: 'apps/frontend/src/app/dashboard/about/page.tsx',
     find: "if (kind === 'check') await load('check');",
     replace: "if (kind === 'check') { await load('check'); (window as any).pmisToast?.('Checked for updates', 'info'); }",
+  },
+
+  // Severity colours can be taken from anywhere on the screen; the window's own colour dialog cannot reach outside it.
+  { file: SETTINGS, find: "import { LiveMonitor }", replace: "import { ScreenColorButton } from '@/components/desktop-screen-color';\nimport { LiveMonitor }" },
+  {
+    file: SETTINGS,
+    find: /(severityColors: \{ \.\.\.w\.severityColors, \[sev\]: e\.target\.value \} \}\)\}\s*className="w-9 h-9 rounded cursor-pointer bg-transparent shrink-0"\s*\/>)/,
+    replace: "severityColors: { ...w.severityColors, [sev]: e.target.value } })}\n                className=\"w-9 h-9 rounded cursor-pointer bg-transparent shrink-0\"\n              />\n              <ScreenColorButton label={sev} onPick={(color) => setCategory('workflow', { severityColors: { ...w.severityColors, [sev]: color } })} />",
+  },
+
+  // Nothing is deleted by age on desktop, so the retention periods must not promise it.
+  {
+    file: SETTINGS,
+    find: /      <div[^>\n]*>\n        <h3 className="text-sm font-medium text-white mb-3">Retention &amp; Deletion<\/h3>[\s\S]*?automatically deleted\.<\/p>\n          <\/div>\n        <\/div>\n      <\/div>\n/,
+    replace: '',
   },
 ];
 

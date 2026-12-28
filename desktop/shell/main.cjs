@@ -1,12 +1,13 @@
 'use strict';
 // The desktop window: starts the local services, signs in as the local Admin and shows the PMIS web interface.
-const { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, safeStorage, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
 const { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const updates = require('./update.cjs');
 const features = require('./features.cjs');
+const { pickScreenColor } = require('./picker.cjs');
 
 const HOME = '/dashboard/projects';
 // Modules the desktop edition does not offer. The user is Admin of their own machine, so hiding them is not a security control.
@@ -458,7 +459,7 @@ async function createWindow() {
   win = new BrowserWindow({
     ...last.bounds, show: false, title: 'PMIS',
     // The spell checker would download its dictionaries from Google.
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.cjs') },
   });
   win.once('ready-to-show', () => {
     if (last.maximized) win.maximize();
@@ -472,6 +473,11 @@ async function createWindow() {
   // The mouse's Back button.
   win.on('app-command', (_event, command) => {
     if (command === 'browser-backward' && win.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack();
+  });
+  // The only thing the page may ask of the shell: the colour of the pixel the user clicks. It never sees the screen image.
+  ipcMain.handle('pick-color', (event) => {
+    if (event.sender !== win.webContents || new URL(event.senderFrame.url).origin !== stack?.url) return null;
+    return pickScreenColor({ BrowserWindow, desktopCapturer, ipcMain, screen }, __dirname);
   });
   buildMenu();
   session.defaultSession.setSpellCheckerEnabled(false);

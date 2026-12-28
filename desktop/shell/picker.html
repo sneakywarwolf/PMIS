@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'self'">
+<title>Pick a colour</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; cursor: crosshair; }
+  canvas { width: 100vw; height: 100vh; display: block; }
+  #tag { position: fixed; display: none; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #0b1020; color: #fff;
+         font: 13px system-ui, sans-serif; border: 1px solid #475569; pointer-events: none; white-space: nowrap; }
+  #swatch { width: 18px; height: 18px; border-radius: 4px; border: 1px solid #fff; }
+</style>
+<canvas></canvas>
+<div id="tag"><span id="swatch"></span><span id="hex"></span><span>click to pick, Esc to cancel</span></div>
+<script src="picker.js"></script>

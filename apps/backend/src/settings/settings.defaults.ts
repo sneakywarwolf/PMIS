@@ -47,7 +47,7 @@ export const DEFAULT_SETTINGS = {
   },
   workflow: {
     severityLabels: { Critical: 'Critical', High: 'High', Medium: 'Medium', Low: 'Low', Info: 'Info' },
-    severityColors: { Critical: '#ef4444', High: '#f97316', Medium: '#eab308', Low: '#3b82f6', Info: '#6b7280' },
+    severityColors: { Critical: '#c00000', High: '#ff0000', Medium: '#ffc000', Low: '#ffff00', Info: '#92d050' },
   },
   system: {
     attachmentRetentionDays: 90,
