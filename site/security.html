@@ -79,6 +79,19 @@
     <p>The full list is the <a href="deployment.html#checklist">production checklist</a>.</p>
   </section>
 
+  <section id="desktop">
+    <h2>The desktop edition</h2>
+    <p>Its model differs from the server&rsquo;s. It is meant for one person on their own computer.</p>
+    <ul class="plain">
+      <li><strong>No login screen.</strong> At each start the app gives its one local account a new random password and signs in with it. Anyone using your unlocked computer account can open PMIS, so lock the screen when you leave. There is no inactivity lock.</li>
+      <li><strong>Local only.</strong> The database, API and web interface listen on <code>127.0.0.1</code>. Cyberdigest and the update check connect out to the internet.</li>
+      <li><strong>Data at rest is not encrypted by PMIS.</strong> Use BitLocker, LUKS or FileVault. Backups are encrypted with your passphrase.</li>
+      <li><strong>Unsigned installers.</strong> Operating systems warn about them. In-app updates on Windows are installed only when signed with the maintainer&rsquo;s update key.</li>
+      <li><strong>Malware running as you</strong> can read the data. That is outside what PMIS can protect against.</li>
+      <li><strong>No automatic deletion.</strong> Retention periods do not apply; delete what you no longer need.</li>
+    </ul>
+  </section>
+
   <section id="never">
     <h2>Never do this on a real deployment</h2>
     <ul class="plain">

@@ -44,9 +44,9 @@
 
   <section id="about">
     <h2>What it is</h2>
-    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. The Linux and macOS packages have been tested only by automated builds.</div>
-    <p>It is built from the same code as the Docker product, with a bundled database and local file storage. It includes Projects and findings, Reports and templates, Vulnerabilities, Cyberdigest, Report Contacts, Settings and About. You are the only user and always an Administrator; there is no login screen.</p>
-    <p>It does not include Dashboard, Quiz, Retention, user management, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The storage and database limits stay at 10 GB each.</p>
+    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. Windows is being finished first. The Linux and macOS packages have run only in automated builds, and their test builds predate the newest features.</div>
+    <p>It is built from the same code as the Docker product, with a bundled database and local file storage. It includes Projects and findings, Reports and templates, Vulnerabilities, Cyberdigest, Report Contacts, Settings and About. A <em>Back</em> button replaces the browser&rsquo;s. You are the only user and always an Administrator; there is no login screen.</p>
+    <p>It does not include Dashboard, Quiz, Retention, user management, the Cyberdigest <em>Verification &amp; source health</em> tab, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The storage and database limits stay at 10 GB each.</p>
     <p>Each installation keeps its own data. Nothing is shared between computers or with a PMIS server.</p>
   </section>
 
@@ -91,6 +91,24 @@
   <section id="updates">
     <h2>Updates</h2>
     <p>On Windows, the app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if the release is signed with the maintainer's update key, and copies the database first. On Linux and macOS, install the newer package over the old one; the database is copied first.</p>
+    <p><strong>Without internet (Windows):</strong> copy the installer, <code>PMIS-update.json</code> and <code>PMIS-update.json.sig</code> from a release into one folder and choose <em>File &gt; Install update from file</em>. The same checks apply.</p>
+    <p>A build made before the maintainer creates the update key cannot update itself: run the newer installer instead.</p>
+  </section>
+
+  <section id="troubleshooting">
+    <h2>Troubleshooting</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Problem</th><th>What to do</th></tr></thead>
+      <tbody>
+        <tr><td>The installer says there is not enough space, or fails while unpacking</td><td>Free at least 3&nbsp;GB on the system drive and run it again.</td></tr>
+        <tr><td>&ldquo;Port &hellip; is already in use&rdquo;</td><td>PMIS uses ports 45100 to 45102 on your computer. Close the program using that port.</td></tr>
+        <tr><td>No secure credential storage (Linux)</td><td>Install and unlock GNOME Keyring or KWallet.</td></tr>
+        <tr><td>Uploads or reports are refused for disk space</td><td>Free at least 500&nbsp;MB.</td></tr>
+        <tr><td>Cyberdigest stays empty, or updates cannot be checked</td><td>Check the internet connection. A network that needs a proxy may block them.</td></tr>
+        <tr><td>Files are missing or the app will not start</td><td>Run the installer again. It repairs the program and keeps your data.</td></tr>
+        <tr><td>Anything else</td><td><em>Help &gt; Export diagnostic log</em>, read it, then attach it to a <a href="https://github.com/sneakywarwolf/PMIS/issues">GitHub issue</a>. Report security problems <a href="security.html#reporting">privately</a>.</td></tr>
+      </tbody>
+    </table></div>
   </section>
 
   <section id="platforms">
@@ -110,6 +128,11 @@
       <li>it needs a new server component, or a new Redis or queue feature. The desktop stand-ins need work, and a gap may only show when that code runs.</li>
     </ul>
     <p>A new module or page appears on desktop unless it is excluded. Installed systems do not update by themselves: Docker needs a rebuild or new images, and desktop users need a new installer or a signed release.</p>
+  </section>
+
+  <section id="releasing">
+    <h2>For maintainers</h2>
+    <p>Building, the update key and releasing are described in <a href="https://github.com/sneakywarwolf/PMIS/blob/master/desktop/README.md"><code>desktop/README.md</code></a>.</p>
   </section>
 
 </main>

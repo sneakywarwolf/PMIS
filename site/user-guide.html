@@ -42,6 +42,8 @@
 
 <main class="wrap">
 
+  <p class="note">This guide describes the server product. The <a href="desktop.html">desktop edition</a> has one user and leaves some of it out.</p>
+
   <section id="roles">
     <h2>Roles and what they can do</h2>
     <p>Every user has one role. Testers belong to a Team Lead, and Team Leads report to a manager (an AVP). This hierarchy decides which projects each person sees.</p>
@@ -80,7 +82,7 @@
     <h2>Projects</h2>
     <ol class="plain">
       <li>Open <em>Projects</em> and choose <em>New project</em>.</li>
-      <li>Choose the compliance category (VAPT, PCI, CERT-In or ASV) and the testing type: Web, API, Mobile, Thick Client, Network or SCR.</li>
+      <li>Choose the compliance category (VAPT, PCI, CERT-In or NPCI) and the testing type: Web, API, Mobile, Thick Client, Network or SCR.</li>
       <li>Fill in client, scope, dates, testing environment and the report details. These are entered once and reused in every report. Client SPOC fields appear for CERT-In projects. SHA-1 is asked for Mobile, Thick Client and SCR projects.</li>
       <li>SCR projects also ask for the Code Location and the Scanning System Username and Hostname (printed as <code>{Code Location}</code>, <code>{system username}</code> and <code>{system hostname}</code>), and do not ask for Testing Approach or Types of Login System.</li>
     </ol>
@@ -144,7 +146,7 @@
     <ul class="plain">
       <li>The project's Details page shows the imported Site Map below Tools Used.</li>
       <li>Fortify findings belong to that project only and are not added to the shared vulnerability library. <em>Delete All Fortify Findings</em> removes them together.</li>
-      <li>For PCI and VAPT, upload the template with SCR as its Activity Type. For Cert-In, upload a template with SCR as its Activity Type; an SCR project never falls back to the Application template.</li>
+      <li>Upload the template with SCR as its Activity Type under the project&rsquo;s compliance category.</li>
       <li>SCR reports leave the CVSS score and vector placeholders empty.</li>
     </ul>
   </section>
@@ -183,7 +185,7 @@
       <li><strong>Daily digest:</strong> the day&rsquo;s summary: confirmed zero-day alerts, new KEV additions, new or updated CVEs, news (the same incident under several headlines is grouped, with every source link kept), PortSwigger and Cloudflare research, corrections to earlier items, and a closing list of what the digest could not cover (failing sources, items still awaiting verification). A day with nothing that qualifies says so. Items are ordered by a published policy (confirmed zero-day, then KEV, then analyst-verified, then provider severity, then recency); no numeric score is calculated.</li>
       <li><strong>News</strong> and <strong>CVEs:</strong> everything ingested, with filters (search, category, state and dates for news; vendor, provider severity, KEV and NVD status for CVEs). A CVE&rsquo;s official record status, NVD enrichment and KEV listing are separate badges. Every CVSS score is shown with the provider that assigned it. Missing values stay <em>unknown</em>.</li>
       <li><strong>Zero-days:</strong> confirmed alerts, known-exploited vulnerabilities whose zero-day status is unconfirmed, and a review queue for reports that lack evidence.</li>
-      <li><strong>Verification &amp; source health:</strong> per-source status and last successful check, items waiting for verification or in conflict, rejections and corrections. The page never says everything is healthy while an enabled source is failing.</li>
+      <li><strong>Verification &amp; source health:</strong> per-source status and last successful check, items waiting for verification or in conflict, rejections and corrections. The page never says everything is healthy while an enabled source is failing. The desktop edition does not have this tab.</li>
     </ul>
     <h3>How an item gets its label</h3>
     <ul>
