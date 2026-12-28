@@ -103,7 +103,7 @@ export async function runScenario(API, adminPassword) {
   }
 
   await api('POST', '/auth/login', { json: { username: 'admin', password: adminPassword } });
-  await api('POST', '/auth/change-password', { json: { newPassword: `Zz9!${randomBytes(32).toString('hex')}`.slice(0, 32) } });
+  await api('POST', '/auth/change-password', { json: { currentPassword: adminPassword, newPassword: `Zz9!${randomBytes(32).toString('hex')}`.slice(0, 32) } });
 
   async function template(file, fileName, fields) {
     const form = new FormData();

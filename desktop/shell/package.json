@@ -1,0 +1,27 @@
+{
+  "name": "pmis-desktop",
+  "productName": "PMIS",
+  "version": "1.1.7",
+  "private": true,
+  "description": "PMIS desktop edition",
+  "author": "Sneakywarwolf",
+  "license": "MIT",
+  "main": "main.cjs",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.sneakywarwolf.pmis",
+    "files": ["main.cjs", "package.json"],
+    "afterPack": "./after-pack.cjs",
+    "directories": { "output": "../.build/dist" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "PMIS-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

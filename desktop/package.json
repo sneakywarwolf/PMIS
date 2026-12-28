@@ -5,6 +5,7 @@
   "description": "PMIS desktop edition (proof of concept). Builds from a copy of ../apps and never edits it.",
   "scripts": {
     "assemble": "node scripts/assemble.mjs",
+    "stage": "node scripts/stage.mjs",
     "test": "node --test test/shims.test.mjs test/storage-name.test.mjs",
     "smoke": "node test/smoke.mjs"
   },

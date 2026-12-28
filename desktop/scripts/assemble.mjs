@@ -57,9 +57,5 @@ if (process.argv.includes('--test')) {
 }
 
 // Swapped after the compile, so the sources are still type-checked against the real libraries.
-for (const [pkg, shim] of [['ioredis', 'ioredis'], ['bullmq', 'bullmq'], ['@nestjs/bullmq', 'nestjs-bullmq']]) {
-  const target = path.join(backend, 'node_modules', pkg);
-  rmSync(target, { recursive: true, force: true });
-  cpSync(path.join(desktop, 'shims', shim), target, { recursive: true });
-}
+run(`node "${path.join(desktop, 'scripts', 'swap-shims.mjs')}"`);
 console.log('Assembled desktop/.build/apps/backend');

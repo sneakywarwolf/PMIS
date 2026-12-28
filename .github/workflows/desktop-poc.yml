@@ -1,4 +1,4 @@
-name: Desktop proof of concept
+name: Desktop build
 
 on:
   workflow_dispatch:
@@ -42,6 +42,64 @@ jobs:
           path: ${{ runner.temp }}/desktop-${{ matrix.runner }}.json
           if-no-files-found: error
 
+  # The Windows installer: build it, install it silently, open the app, then run the report scenario against the installed files.
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - working-directory: desktop/shell
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Install and open the app
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem desktop/.build/dist/PMIS-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter PMIS.exe | Select-Object -First 1
+          if (-not $exe) { throw 'PMIS.exe was not installed' }
+          "PMIS_RESOURCES=$($exe.DirectoryName)\resources\pmis" >> $env:GITHUB_ENV
+          $out = "$env:RUNNER_TEMP\selftest"
+          $app = Start-Process $exe.FullName -ArgumentList "--self-test=$out" -PassThru
+          if (-not $app.WaitForExit(600000)) { $app.Kill(); throw 'The app did not finish its self test' }
+          if ($app.ExitCode -ne 0) {
+            Get-Content "$out\error.txt", "$out\result.json" -ErrorAction SilentlyContinue
+            Get-Content "$env:LOCALAPPDATA\PMIS\logs\*.log", "$env:LOCALAPPDATA\PMIS\pgdata.log" -Tail 60 -ErrorAction SilentlyContinue
+            throw "Self test failed with exit code $($app.ExitCode)"
+          }
+      - name: Report scenario on the installed files
+        shell: pwsh
+        run: node desktop/test/installed.mjs "$env:PMIS_RESOURCES" "$env:RUNNER_TEMP\desktop-installed.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-desktop-installed
+          path: ${{ runner.temp }}/desktop-installed.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: selftest-screenshot
+          path: ${{ runner.temp }}/selftest
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PMIS-Setup-windows-x64
+          path: desktop/.build/dist/PMIS-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
   # The reference: the real product, built from the same commit with its own docker-compose.yml.
   server:
     runs-on: ubuntu-latest
@@ -78,7 +136,7 @@ jobs:
 
   # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
   parity:
-    needs: [desktop, server]
+    needs: [desktop, installer, server]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -91,3 +149,4 @@ jobs:
       - run: |
           node desktop/test/compare.mjs parity/server.json parity/desktop-windows-latest.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-ubuntu-latest.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-installed.json
