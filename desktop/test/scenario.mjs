@@ -9,6 +9,12 @@ import JSZip from 'jszip';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const p = (t) => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
+// PMIS fills the yellow-highlighted cells of the table that names the three contacts.
+const yellow = (t) => `<w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t>${t}</w:t></w:r>`;
+const contactTable = () => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>${
+  ['AVP', 'Team Lead', 'Tester'].map((role) => `<w:tr>${[`${role} Name`, 'Title', 'Contact Number', 'Email id']
+    .map((c) => `<w:tc><w:p>${yellow(c)}</w:p></w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
+
 const table = (rows) => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>${
   rows.map((r) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>${p(c)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
 
@@ -32,7 +38,7 @@ async function wordTemplate() {
       ['POC Reproduction Steps', '{Steps}'],
       ['POC Snapshot', '{POC Snapshot}'],
     ]),
-  ].join('');
+  ].join('') + p('Contacts') + contactTable();
   zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W}"><w:body>${body}<w:sectPr/></w:body></w:document>`);
   return zip.generateAsync({ type: 'nodebuffer' });
 }

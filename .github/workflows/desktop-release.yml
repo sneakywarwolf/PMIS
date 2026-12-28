@@ -1,0 +1,55 @@
+name: Publish desktop installer
+
+# Runs on the same release tags as the Docker images. Installed apps only accept a release whose PMIS-update.json is signed
+# with the maintainer's key (see desktop/README.md). Without the signature the installer can still be downloaded by hand.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble -- --test
+      - working-directory: desktop
+        run: npm test
+      - working-directory: desktop
+        run: npm run smoke
+      - working-directory: desktop
+        run: npm run stage
+      - name: Build the installer
+        working-directory: desktop/shell
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like v1.2.3"; exit 1; }
+          npm ci --no-audit --no-fund
+          npm pkg set version="${TAG#v}"
+          npx electron-builder --win --publish never
+      - name: Describe, sign and attach to the release
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          DESKTOP_UPDATE_KEY: ${{ secrets.DESKTOP_UPDATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          installer="desktop/.build/dist/PMIS-Setup-${TAG#v}.exe"
+          node desktop/scripts/update-manifest.mjs "$installer"
+          (cd desktop/.build/dist && sha256sum "PMIS-Setup-${TAG#v}.exe" > SHA256SUMS.txt)
+          files=("$installer" desktop/.build/dist/PMIS-update.json desktop/.build/dist/SHA256SUMS.txt)
+          if [ -f desktop/.build/dist/PMIS-update.json.sig ]; then files+=(desktop/.build/dist/PMIS-update.json.sig); fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "PMIS $TAG" --generate-notes
+          gh release upload "$TAG" "${files[@]}" --clobber

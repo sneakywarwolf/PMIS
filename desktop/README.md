@@ -38,10 +38,40 @@ Keep the desktop API in `TZ=UTC`, as the containers are: report dates follow the
 | `shims/` | Stand-ins for `ioredis`, `bullmq` and `@nestjs/bullmq`, swapped in after compiling |
 | `runtime/loopback.cjs` | Makes the API listen on 127.0.0.1 only |
 | `runtime/stack.mjs` | Starts database, API and web interface for the app |
-| `shell/` | Electron window and installer configuration |
+| `shell/` | Electron window, updater and installer configuration |
 | `runtime/postgres.mjs` | Starts and stops the bundled PostgreSQL |
 
 After reviewing an upstream change to a replaced file, run `npm run assemble -- --update-lock`.
+
+## Contacts on reports
+
+Reports print three contacts. **Tester** is you (your Profile). Add the **Team Lead** and **AVP** under Users: the newest
+active Team Lead is used automatically, and the AVP is that Team Lead's Manager. These entries are contact details only;
+they cannot sign in. Your own email address is edited under Users (it starts as `admin@vapt.local`). The rules are in
+`runtime/contacts.cjs`.
+
+## Releases and updates
+
+Pushing a tag `vX.Y.Z` builds the installer and attaches it to the GitHub release (`desktop-release.yml`). An installed app
+offers an update at start-up and from **About > Check for updates**, and installs it only if it is signed with your key.
+
+Set up once, on your own machine:
+
+```bash
+cd desktop
+node scripts/update-keygen.mjs ~/pmis-update.key
+git add shell/update-key.pub
+```
+
+Commit the public key before the first release: apps built without it never update themselves.
+
+Then, for each release, either:
+
+- **Sign yourself (recommended).** Download the installer from the release, run
+  `node scripts/update-manifest.mjs PMIS-Setup-X.Y.Z.exe ~/pmis-update.key`, and upload `PMIS-update.json` and
+  `PMIS-update.json.sig` to the release. A compromised GitHub account cannot then push code to installed apps.
+- **Let CI sign.** Store the private key as the repository secret `DESKTOP_UPDATE_KEY`. Nothing to do per release, but anyone
+  who can change workflows in the repository can sign.
 
 ## Data
 
@@ -50,8 +80,8 @@ encrypted with the Windows credential store; the database and files themselves a
 
 ## Not done yet
 
-Installing updates from the About page (it only reports them), publishing releases, backup and restore, a back-up before
-upgrade migrations, the Linux package, and an application icon. The unused modules are hidden but still present in the API.
+Backup and restore from the app, the Linux package, an application icon, and a native ARM64 build (Windows on ARM runs the
+x64 app under emulation). Before an upgrade the database is copied to `%LOCALAPPDATA%\\PMIS\\backups`; restoring it is manual. The unused modules are hidden but still present in the API.
 
 PostgreSQL comes from the third-party `@embedded-postgres` npm packages (labelled beta). Decide before a release whether to
 keep them or ship the official binaries with a verified checksum.

@@ -2,7 +2,7 @@
 // administrator, the API and the web interface. Used by the Electron shell and by the packaged-install test.
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { startPostgres } from './postgres.mjs';
@@ -18,6 +18,14 @@ const assertFree = (port) => new Promise((resolve, reject) => {
     .once('listening', () => server.close(resolve))
     .listen(port, '127.0.0.1');
 });
+
+// A newer version may migrate the database, which an older version cannot read back. Copy it first; keep the last two.
+function backupBeforeUpgrade(dataDir, previous) {
+  const backups = path.join(dataDir, 'backups');
+  cpSync(path.join(dataDir, 'pgdata'), path.join(backups, `before-upgrade-from-${previous}-${Date.now()}`), { recursive: true });
+  const old = readdirSync(backups).map((n) => path.join(backups, n)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs).slice(2);
+  for (const dir of old) rmSync(dir, { recursive: true, force: true });
+}
 
 /**
  * @param root       staged application folder (read only)
@@ -90,11 +98,19 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
 
   try {
     onStatus('Starting the database');
-    stopPostgres = await startPostgres({ dataDir: path.join(dataDir, 'pgdata'), port: PORTS.db, password: dbPassword });
+    const versionFile = path.join(dataDir, 'version');
+    const previous = existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : null;
+    stopPostgres = await startPostgres({
+      dataDir: path.join(dataDir, 'pgdata'),
+      port: PORTS.db,
+      password: dbPassword,
+      beforeStart: previous && previous !== version ? () => backupBeforeUpgrade(dataDir, previous.replace(/[^0-9A-Za-z.-]/g, '')) : undefined,
+    });
     onStatus('Preparing the database');
     run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
     run(['node_modules/ts-node/dist/bin.js', '--transpile-only', 'prisma/seed.ts']);
     run([path.join(root, 'runtime', 'prepare-admin.cjs')]);
+    writeFileSync(versionFile, version);
     onStatus('Starting PMIS');
     await serve('api', backend, ['--require', path.join(root, 'runtime', 'loopback.cjs'), 'dist/src/main'], {}, `http://127.0.0.1:${PORTS.api}/settings/public-theme`);
     await serve('web', web, ['--require', path.join(web, 'forwarded-for.js'), 'server.js'],

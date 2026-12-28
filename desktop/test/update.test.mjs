@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { mkdtempSync, existsSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const { findUpdate, download, isNewer } = createRequire(import.meta.url)('../shell/update.cjs');
+const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+const other = generateKeyPairSync('ed25519');
+const installer = Buffer.from('installer bytes');
+
+function releases({ version = '1.2.0', key = privateKey, tamper = false, served = installer } = {}) {
+  const manifest = Buffer.from(JSON.stringify({ version, file: `PMIS-Setup-${version}.exe`, size: installer.length, sha256: createHash('sha256').update(installer).digest('hex') }));
+  const files = {
+    'PMIS-update.json': tamper ? Buffer.from(manifest.toString().replace(/"size":\d+/, '"size":1')) : manifest,
+    'PMIS-update.json.sig': Buffer.from(sign(null, manifest, key).toString('base64')),
+    [`PMIS-Setup-${version}.exe`]: served,
+  };
+  const api = [
+    { tag_name: 'v9.0.0', assets: [] }, // newer, but without a desktop installer
+    { tag_name: `v${version}`, assets: Object.keys(files).map((name) => ({ name, browser_download_url: `https://example.test/${name}` })) },
+  ];
+  return async (url) => new Response(url.includes('releases') ? JSON.stringify(api) : files[url.split('/').pop()]);
+}
+const find = (fetchImpl, current = '1.1.7') => findUpdate({ current, publicKey, fetchImpl });
+
+test('versions compare numerically', () => {
+  assert.ok(isNewer('v1.10.0', '1.9.9'));
+  assert.ok(!isNewer('1.1.7', '1.1.7'));
+  assert.ok(!isNewer('latest', '1.0.0'));
+});
+
+test('a signed newer release is offered and downloaded', async () => {
+  const fetchImpl = releases();
+  const update = await find(fetchImpl);
+  assert.equal(update.version, '1.2.0');
+  const dir = mkdtempSync(path.join(tmpdir(), 'pmis-up-'));
+  await download(update, path.join(dir, update.file), { fetchImpl });
+  assert.ok(existsSync(path.join(dir, update.file)));
+  rmSync(dir, { recursive: true });
+});
+
+test('a wrong key, an edited description and a swapped installer are refused', async () => {
+  await assert.rejects(find(releases({ key: other.privateKey })), /not signed/);
+  await assert.rejects(find(releases({ tamper: true })), /not signed/);
+  const swapped = releases({ served: Buffer.from('something else!') });
+  const update = await find(swapped);
+  await assert.rejects(download(update, path.join(tmpdir(), 'never.exe'), { fetchImpl: swapped }), /does not match/);
+});
+
+test('nothing is offered to an up-to-date app, and plain HTTP is refused', async () => {
+  assert.equal(await find(releases(), '9.0.0'), null);
+  await assert.rejects(findUpdate({ current: '1.0.0', publicKey, fetchImpl: releases(), api: 'http://example.test/releases' }), /non-HTTPS/);
+});

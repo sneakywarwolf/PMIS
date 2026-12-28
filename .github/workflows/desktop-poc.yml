@@ -42,10 +42,11 @@ jobs:
           path: ${{ runner.temp }}/desktop-${{ matrix.runner }}.json
           if-no-files-found: error
 
-  # The Windows installer: build it, install it silently, open the app, then run the report scenario against the installed files.
+  # The Windows installer: install it silently, open the app, run the report scenario on the installed files, then upgrade it
+  # through its own updater. The installers used for testing trust a throwaway key; the one offered for download does not.
   installer:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -57,19 +58,33 @@ jobs:
         run: npm run assemble
       - working-directory: desktop
         run: npm run stage
-      - working-directory: desktop/shell
+      - name: Build test installers (this version and a newer one)
+        shell: pwsh
+        working-directory: desktop/shell
         run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           npm ci --no-audit --no-fund
-          npx electron-builder --win --publish never
+          node ../scripts/update-keygen.mjs "$env:RUNNER_TEMP\test-update.key"
+          npx electron-builder --win --publish never "--config.directories.output=../.build/dist-test"
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $v = [version]$version
+          $next = "$($v.Major).$($v.Minor).$($v.Build + 1)"
+          npm pkg set version=$next
+          npx electron-builder --win --publish never "--config.directories.output=../.build/dist-next"
+          node ../scripts/update-manifest.mjs "../.build/dist-next/PMIS-Setup-$next.exe" "$env:RUNNER_TEMP\test-update.key"
+          "NEXT_VERSION=$next" >> $env:GITHUB_ENV
+          git checkout -- package.json
+          git clean -f update-key.pub
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Install and open the app
         shell: pwsh
         run: |
-          $setup = Get-ChildItem desktop/.build/dist/PMIS-Setup-*.exe
+          $setup = Get-ChildItem desktop/.build/dist-test/PMIS-Setup-*.exe
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter PMIS.exe | Select-Object -First 1
           if (-not $exe) { throw 'PMIS.exe was not installed' }
+          "PMIS_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
           "PMIS_RESOURCES=$($exe.DirectoryName)\resources\pmis" >> $env:GITHUB_ENV
           $out = "$env:RUNNER_TEMP\selftest"
           $app = Start-Process $exe.FullName -ArgumentList "--self-test=$out" -PassThru
@@ -82,6 +97,32 @@ jobs:
       - name: Report scenario on the installed files
         shell: pwsh
         run: node desktop/test/installed.mjs "$env:PMIS_RESOURCES" "$env:RUNNER_TEMP\desktop-installed.json"
+      - name: Upgrade through the app's own updater
+        shell: pwsh
+        run: |
+          $server = Start-Process node -ArgumentList 'desktop/test/fake-releases.mjs', 'desktop/.build/dist-next', '45200' -PassThru
+          $env:PMIS_UPDATE_API = 'http://127.0.0.1:45200/releases'
+          Start-Process $env:PMIS_EXE -ArgumentList '--apply-update'
+          $data = "$env:LOCALAPPDATA\PMIS"
+          $done = $false
+          for ($i = 0; $i -lt 120 -and -not $done; $i++) {
+            Start-Sleep 5
+            if (Test-Path "$data\update-error.txt") { break }
+            $done = (Get-Content "$data\version" -ErrorAction SilentlyContinue) -eq $env:NEXT_VERSION
+          }
+          Stop-Process -Id $server.Id
+          if (-not $done) {
+            Get-Content "$data\update-error.txt", "$data\logs\*.log" -Tail 60 -ErrorAction SilentlyContinue
+            throw "The app did not come back as version $env:NEXT_VERSION"
+          }
+          if (-not (Get-ChildItem "$data\backups")) { throw 'No database backup was made before the upgrade' }
+          Write-Host "Upgraded to $env:NEXT_VERSION and restarted, with a backup"
+          Get-Process PMIS -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Build the installer to download
+        working-directory: desktop/shell
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: parity-desktop-installed
@@ -99,6 +140,45 @@ jobs:
           path: desktop/.build/dist/PMIS-Setup-*.exe
           if-no-files-found: error
           retention-days: 14
+
+  # Windows on ARM: there is no native build (no ARM64 PostgreSQL), so the x64 installer is tested under emulation.
+  arm64:
+    needs: installer
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: PMIS-Setup-windows-x64
+          path: installer
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: Install, open and run the report scenario
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer/PMIS-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter PMIS.exe | Select-Object -First 1
+          if (-not $exe) { throw 'PMIS.exe was not installed' }
+          $out = "$env:RUNNER_TEMP\selftest"
+          $app = Start-Process $exe.FullName -ArgumentList "--self-test=$out" -PassThru
+          if (-not $app.WaitForExit(900000)) { $app.Kill(); throw 'The app did not finish its self test' }
+          if ($app.ExitCode -ne 0) {
+            Get-Content "$out\error.txt", "$env:LOCALAPPDATA\PMIS\logs\*.log" -Tail 60 -ErrorAction SilentlyContinue
+            throw "Self test failed with exit code $($app.ExitCode)"
+          }
+          $res = "$($exe.DirectoryName)\resources\pmis"
+          & "$res\node.exe" desktop/test/installed.mjs $res "$env:RUNNER_TEMP\desktop-arm64.json"
+          if ($LASTEXITCODE -ne 0) { throw 'The report scenario failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-desktop-arm64
+          path: ${{ runner.temp }}/desktop-arm64.json
+          if-no-files-found: error
 
   # The reference: the real product, built from the same commit with its own docker-compose.yml.
   server:
@@ -136,7 +216,7 @@ jobs:
 
   # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
   parity:
-    needs: [desktop, installer, server]
+    needs: [desktop, installer, arm64, server]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -150,3 +230,4 @@ jobs:
           node desktop/test/compare.mjs parity/server.json parity/desktop-windows-latest.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-ubuntu-latest.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-installed.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-arm64.json

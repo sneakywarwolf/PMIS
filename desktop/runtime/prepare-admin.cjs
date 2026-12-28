@@ -7,6 +7,7 @@ const path = require('path');
 const need = createRequire(path.join(process.cwd(), 'package.json'));
 const { PrismaClient } = need('@prisma/client');
 const argon2 = need('argon2');
+const contactRules = require('./contacts.cjs');
 
 (async () => {
   const prisma = new PrismaClient();
@@ -16,6 +17,7 @@ const argon2 = need('argon2');
       where: { username: 'admin' },
       data: { passwordHash, role: 'ADMIN', isActive: true, deletedAt: null, isForcePasswordChange: false },
     });
+    for (const statement of contactRules) await prisma.$executeRawUnsafe(statement);
   } finally {
     await prisma.$disconnect();
   }

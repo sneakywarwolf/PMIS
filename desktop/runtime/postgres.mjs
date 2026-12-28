@@ -9,7 +9,8 @@ export async function binaries() {
   return import(`@embedded-postgres/${pkg}`);
 }
 
-export async function startPostgres({ dataDir, port, password }) {
+/** @param beforeStart  runs on an existing database while the server is stopped (the upgrade backup) */
+export async function startPostgres({ dataDir, port, password, beforeStart }) {
   const bin = await binaries();
   // stdio is ignored because on Windows the server inherits the pipe and the call would never return; the log file has it all.
   const pgCtl = (...args) => execFileSync(bin.pg_ctl, ['-D', dataDir, ...args], { stdio: 'ignore', windowsHide: true });
@@ -26,6 +27,7 @@ export async function startPostgres({ dataDir, port, password }) {
   } else {
     // A server left running by an earlier crash would make the start below fail.
     try { stop(); } catch { /* it was not running */ }
+    beforeStart?.();
   }
   const socket = process.platform === 'win32' ? '' : " -c unix_socket_directories=''";
   pgCtl('-l', `${dataDir}.log`, '-o', `-p ${port} -c listen_addresses=127.0.0.1${socket}`, '-w', 'start');

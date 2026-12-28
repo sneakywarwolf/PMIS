@@ -1,6 +1,7 @@
 // node test/installed.mjs <pmis resources folder> <artifacts.json>
 // Starts the services from an installed (or staged) app and runs the report scenario against them, through the web server.
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import JSZip from 'jszip';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import assert from 'node:assert/strict';
@@ -21,15 +22,53 @@ const reachable = (host, port) => new Promise((resolve) => {
 });
 
 let stack;
+// The desktop's own rules: a Team Lead and AVP added under Users appear on the reports of the single user.
+async function contacts(stack) {
+  const cookie = [];
+  const api = async (method, url, json) => {
+    const res = await fetch(`${stack.url}/api${url}`, { method, headers: { cookie: cookie.join('; '), ...(json && { 'content-type': 'application/json' }) }, body: json && JSON.stringify(json) });
+    for (const c of res.headers.getSetCookie()) cookie.push(c.split(';')[0]);
+    assert.ok(res.ok, `${method} ${url} -> ${res.status} ${await res.clone().text()}`);
+    return res;
+  };
+  const json = async (...a) => (await api(...a)).json();
+  await api('POST', '/auth/login', { username: 'admin', password: stack.password });
+  const existing = (await json('GET', '/projects'));
+  const web = (existing.data ?? existing.projects ?? existing).find((p) => p.name === 'Parity WEB');
+  const idOf = (r) => r.user?.id ?? r.id;
+  const avp = idOf(await json('POST', '/users', { username: 'avp.contact', email: 'avp@example.com', role: 'AVP', fullName: 'Asha Verma', designation: 'AVP Security', phone: '+91 9000000001' }));
+  const lead = idOf(await json('POST', '/users', { username: 'lead.contact', email: 'lead@example.com', role: 'TEAM_LEAD', fullName: 'Ravi Menon', designation: 'Team Lead', phone: '+91 9000000002', managerId: avp }));
+
+  assert.equal((await json('GET', `/projects/${web.id}`)).tlId, lead, 'existing project did not take the Team Lead');
+  const fresh = await json('POST', '/projects', { name: 'After lead', clientName: 'C', startDate: '2026-01-05', complianceType: 'VAPT', category: 'VAPT', subType: 'WEB' });
+  assert.equal(fresh.tlId, lead, 'new project did not take the Team Lead');
+
+  const queued = await json('POST', '/reports/generate', { projectId: web.id });
+  let status;
+  for (let i = 0; i < 60; i++) {
+    status = await json('GET', `/reports/generate/${queued.reportId}/status`);
+    if (status.status !== 'PENDING') break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  assert.equal(status.status, 'COMPLETED', status.error);
+  const docx = await JSZip.loadAsync(Buffer.from(await (await api('GET', status.docxUrl.replace(/^\/api/, ''))).arrayBuffer()));
+  const xml = await docx.file('word/document.xml').async('string');
+  for (const expected of ['Asha Verma', 'AVP Security', 'Ravi Menon', 'lead@example.com']) assert.ok(xml.includes(expected), `report lacks ${expected}`);
+}
+
 try {
-  // Twice: the second start uses the existing database.
+  // Twice: the second start uses the existing database, as a newer version, so it must back it up first.
   for (const round of [1, 2]) {
-    stack = await startStack({ root, dataDir, protector, version: '1.1.7' });
+    stack = await startStack({ root, dataDir, protector, version: round === 1 ? '1.1.7' : '1.1.8' });
     for (const nic of Object.values(networkInterfaces()).flat()) {
       if (nic.internal || nic.family !== 'IPv4') continue;
       for (const port of Object.values(PORTS)) assert.ok(!(await reachable(nic.address, port)), `port ${port} answers on ${nic.address}`);
     }
     if (round === 1) writeFileSync(outFile, JSON.stringify(await runScenario(`${stack.url}/api`, stack.password), null, 2));
+    if (round === 2) {
+      assert.equal(readdirSync(path.join(dataDir, 'backups')).length, 1, 'no backup before the upgrade');
+      await contacts(stack);
+    }
     await stack.stop();
   }
   console.log('INSTALLED APP TEST PASSED');

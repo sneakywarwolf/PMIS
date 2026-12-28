@@ -1,14 +1,23 @@
 'use strict';
 // The desktop window: starts the local services, signs in as the local Admin and shows the PMIS web interface.
 const { app, BrowserWindow, dialog, safeStorage, session, shell } = require('electron');
-const { mkdirSync, writeFileSync } = require('fs');
+const { spawn } = require('child_process');
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const updates = require('./update.cjs');
 
 const HOME = '/dashboard/projects';
 // Modules the desktop edition does not offer. The user is Admin of their own machine, so hiding them is not a security control.
-const HIDDEN = ['/dashboard/quiz', '/dashboard/retention', '/dashboard/users'];
+const HIDDEN = ['/dashboard/quiz', '/dashboard/retention'];
 const HIDE_CSS = [...HIDDEN, '/dashboard'].map((href) => `nav a[href="${href}"], aside a[href="${href}"]`).join(',') + '{display:none!important}';
+
+// Only present in builds made after the maintainer created an update key (see README).
+const keyFile = path.join(__dirname, 'update-key.pub');
+const updateKey = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : null;
+// For CI: another releases address, and installing without asking. Neither gets past the signature check.
+const updateApi = process.env.PMIS_UPDATE_API;
+const applyUpdate = process.argv.includes('--apply-update');
 
 // --self-test=<folder>: open, sign in, save a screenshot of Projects there and quit. Used by CI on the installed app.
 const selfTest = process.argv.find((a) => a.startsWith('--self-test='))?.slice('--self-test='.length);
@@ -51,6 +60,43 @@ async function guard(url) {
   else if (pathname === '/dashboard' || HIDDEN.some((p) => pathname.startsWith(p))) await goHome();
 }
 
+let checking = false;
+/** Looks for a newer signed release; installs it if the user agrees. */
+async function checkForUpdate() {
+  if (!updateKey || checking) return;
+  checking = true;
+  try {
+    const options = { fetchImpl: fetch, allowInsecure: Boolean(updateApi) };
+    const update = await updates.findUpdate({ ...options, current: app.getVersion(), publicKey: updateKey, ...(updateApi && { api: updateApi }) });
+    if (!update) return;
+    if (!applyUpdate) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'info', buttons: ['Install and restart', 'Later'], defaultId: 0, cancelId: 1,
+        message: `PMIS ${update.version} is available`,
+        detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
+      });
+      if (response !== 0) return;
+    }
+    win.setTitle(`PMIS: downloading ${update.version}`);
+    const installer = path.join(app.getPath('temp'), update.file);
+    await updates.download(update, installer, options);
+    // The installer replaces files the services are using, so they stop first.
+    const running = stack;
+    stack = undefined;
+    await running.stop();
+    spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    app.exit(0);
+  } finally {
+    checking = false;
+  }
+}
+
+const reportUpdateError = (error) => {
+  console.error(error);
+  if (applyUpdate) writeFileSync(path.join(dataDir, 'update-error.txt'), String(error.stack || error));
+  win?.setTitle('PMIS');
+};
+
 async function createWindow() {
   win = new BrowserWindow({
     width: 1400, height: 900, show: false, autoHideMenuBar: true, title: 'PMIS',
@@ -80,6 +126,9 @@ async function createWindow() {
   contents.on('did-navigate', (event, url) => { contents.insertCSS(HIDE_CSS); onNavigate(event, url); });
   contents.on('did-navigate-in-page', onNavigate);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'clipboard-sanitized-write'));
+
+  // "Check for updates" on the About page also offers the desktop installer.
+  session.defaultSession.webRequest.onCompleted({ urls: [`${stack.url}/api/update/check`] }, () => checkForUpdate().catch(reportUpdateError));
 
   await signIn();
   await goHome();
@@ -111,7 +160,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     mkdirSync(dataDir, { recursive: true });
     await createWindow();
-    if (selfTest) { await runSelfTest(); await quit(0); }
+    if (selfTest) { await runSelfTest(); await quit(0); return; }
+    await checkForUpdate().catch(reportUpdateError);
   }).catch(async (error) => {
     if (selfTest) {
       mkdirSync(selfTest, { recursive: true });
