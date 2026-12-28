@@ -43,14 +43,16 @@ export function DesktopShortcuts() {
   const router = useRouter();
 
   useEffect(() => {
+    // Asks first when something typed on the page is not saved.
+    const leave = (go: () => void) => ((window as any).pmisLeave ?? ((g: () => void) => g()))(go);
     const over = (event: DragEvent) => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); };
     const key = (event: KeyboardEvent) => {
       const name = event.key.toLowerCase();
-      if (event.altKey && name === 'arrowleft') { event.preventDefault(); router.back(); return; }
+      if (event.altKey && name === 'arrowleft') { event.preventDefault(); leave(() => router.back()); return; }
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      if (name === 'n' && event.shiftKey) router.push('/dashboard/projects/new');
+      if (name === 'n' && event.shiftKey) leave(() => router.push('/dashboard/projects/new'));
       else if (name === 's' && !event.shiftKey) save();
-      else if (name === 'r' && !event.shiftKey) router.push('/dashboard/reports');
+      else if (name === 'r' && !event.shiftKey) leave(() => router.push('/dashboard/reports'));
       else if (name === 'f' && !event.shiftKey) {
         const search = Array.from(document.querySelectorAll<HTMLInputElement>('input[type=search], input[placeholder*="earch"]')).find(visible);
         if (!search) return;

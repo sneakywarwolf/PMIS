@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
+import { RecentProjects } from '@/components/recent-projects';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -209,6 +210,8 @@ function ProjectsPageContent() {
           </Link>
         )}
       </div>
+
+      <RecentProjects />
 
       {/* Filters + Toggle */}
       <div className="flex gap-4 items-center">

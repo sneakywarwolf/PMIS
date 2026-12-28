@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile, UploadedFiles, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Req, Query, UseGuards, UseInterceptors, UploadedFile, UploadedFiles, BadRequestException } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AttachmentSizeGuard, assertAttachmentSize, attachmentMulterLimits } from '../common/attachment-upload';
@@ -197,6 +197,14 @@ export class FindingsController {
     const ipAddress = request.ip || 'unknown';
     const userAgent = request.headers['user-agent'] || 'unknown';
     return this.projectFindings.importFindings(projectId, files, user, ipAddress, userAgent, exclude as number[], severities);
+  }
+
+  // Declared before ':id' so "search" isn't treated as a finding id.
+  @Get('search')
+  @Permission('findings.view')
+  @ApiOperation({ summary: 'Findings matching a text, in projects the caller may open' })
+  async search(@Query('q') q: string, @CurrentUser() user: User) {
+    return this.findingsService.search(q, user);
   }
 
   @Get('project/:projectId')

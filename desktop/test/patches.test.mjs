@@ -16,6 +16,9 @@ test('every patch still matches PMIS, and changes it', () => {
   // Only the forced password change screen, which the desktop never shows, still signs out.
   assert.equal(layout.split("await logout()").length - 1, 1);
   assert.ok(layout.includes('useIdleTimer(false)'));
+  assert.ok(layout.includes('<DesktopUnsaved />') && layout.includes('<DesktopSaved />'));
+  assert.ok(files['apps/frontend/src/app/dashboard/projects/page.tsx'].includes('<DesktopSetup />'));
+  assert.ok(files['apps/frontend/src/components/command-palette.tsx'].includes('pmisLeave'));
   assert.doesNotMatch(files['apps/backend/src/app.module.ts'], /^ {4}RetentionModule,/m);
 });
 

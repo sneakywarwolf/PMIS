@@ -21,7 +21,7 @@ export function DesktopBackButton() {
   return (
     <button
       type="button"
-      onClick={() => router.back()}
+      onClick={() => ((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.back())}
       disabled={!canGoBack}
       aria-label="Back to the previous page"
       className="mr-auto flex items-center gap-2 rounded-lg border border-gray-700 px-3 py-1.5 text-sm text-gray-400 transition-all hover:bg-white/5 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent"

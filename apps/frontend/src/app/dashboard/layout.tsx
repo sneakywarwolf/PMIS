@@ -33,6 +33,7 @@ import { CommandPalette } from '@/components/command-palette';
 import { UpdateGate } from '@/components/update-gate';
 import { useAuth, api } from '@/contexts/auth-context';
 import { useBranding } from '@/contexts/branding-context';
+import { recordRecent } from '@/lib/recent-projects';
 import { useIdleTimer } from '@/hooks/use-idle-timer';
 import { usePresenceHeartbeat } from '@/lib/live-users';
 import { ThemeSelector } from '@/components/theme-selector';
@@ -97,6 +98,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const prevPathnameRef = useRef(pathname);
   const transitionKind = classifyTransition(prevPathnameRef.current, pathname);
   const idleTimer = useIdleTimer(!!user);
+  useEffect(() => {
+    const id = pathname.match(/^\/dashboard\/projects\/([^/]+)/)?.[1];
+    if (user && id && id !== 'new') recordRecent(user.id, id);
+  }, [pathname, user?.id]);
   usePresenceHeartbeat(!!user && !user.isForcePasswordChange);
 
   useEffect(() => {
@@ -261,7 +266,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </button>
           <button
             onClick={() => setPaletteOpen(true)}
-            aria-label="Search pages and projects (Ctrl+K)"
+            aria-label="Search pages, projects and findings (Ctrl+K)"
             className="flex items-center gap-2 rounded-lg border border-gray-700 px-3 py-1.5 text-sm text-gray-400 transition-all hover:bg-white/5 hover:text-white"
           >
             <Search className="w-4 h-4" />

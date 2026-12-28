@@ -4,6 +4,8 @@ const settingsTab = (id) => ({ file: 'apps/frontend/src/app/dashboard/settings/p
 
 const LAYOUT = 'apps/frontend/src/app/dashboard/layout.tsx';
 const SETTINGS = 'apps/frontend/src/app/dashboard/settings/page.tsx';
+const PALETTE = 'apps/frontend/src/components/command-palette.tsx';
+const PROJECTS = 'apps/frontend/src/app/dashboard/projects/page.tsx';
 const CYBERDIGEST = 'apps/frontend/src/app/dashboard/cyberdigest/page.tsx';
 const TOAST = 'apps/frontend/src/components/toast-provider.tsx';
 
@@ -40,8 +42,8 @@ export const PATCHES = [
   ...['Dashboard', 'Quiz', 'Retention'].map((label) => ({ file: LAYOUT, find: new RegExp(`^  \\{ label: '${label}', href: .*\\n`, 'm'), replace: '' })),
 
   // A desktop window has no browser toolbar, so it gets a Back button.
-  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { DesktopShortcuts } from '@/components/desktop-shortcuts';\nimport { useEffect" },
-  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n          <DesktopShortcuts />\n' },
+  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { DesktopShortcuts } from '@/components/desktop-shortcuts';\nimport { DesktopSaved } from '@/components/desktop-saved';\nimport { DesktopUnsaved } from '@/components/desktop-unsaved';\nimport { useEffect" },
+  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n          <DesktopShortcuts />\n          <DesktopUnsaved />\n          <DesktopSaved />\n' },
 
   // Cyberdigest without the Verification & source health tab.
   {
@@ -93,6 +95,12 @@ export const PATCHES = [
   { file: LAYOUT, find: /            <button\n              onClick=\{async \(\) => \{ await logout\(\); router\.push\('\/login'\); \}\}\n[\s\S]*?<\/button>\n/, replace: '' },
   { file: LAYOUT, find: /              <motion\.div initial=\{\{ opacity: 0, y: -4 \}\} animate=\{\{ opacity: 1, y: 0 \}\} transition=\{\{ delay: 0\.12 \}\}>\n                <button\n                  onClick=\{async \(\) => \{ await logout\(\);[\s\S]*?<\/motion\.div>\n/, replace: '' },
   { file: LAYOUT, find: 'const idleTimer = useIdleTimer(!!user);', replace: 'const idleTimer = useIdleTimer(false);' },
+
+  // Ctrl+K also asks before leaving unsaved work.
+  { file: PALETTE, find: 'router.push(item.href);', replace: '((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.push(item.href));' },
+  // A new installation is shown what it still needs.
+  { file: PROJECTS, find: "import { RecentProjects }", replace: "import { DesktopSetup } from '@/components/desktop-setup';\nimport { RecentProjects }" },
+  { file: PROJECTS, find: '      <RecentProjects />\n', replace: '      <DesktopSetup />\n      <RecentProjects />\n' },
 ];
 
 export function applyPatches(patches, read, write) {

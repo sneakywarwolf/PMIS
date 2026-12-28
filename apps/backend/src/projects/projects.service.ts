@@ -11,6 +11,7 @@ import { parseNmapScan, mergePortRecords, portIds, withPortIds } from '../common
 import { updatePortResults } from '../common/port-results.store';
 import { SiteMapImportService } from './site-map/site-map-import.service';
 import { assertValidClassification, eligibleForProject } from '../reports/template-subtypes';
+import { projectAccessWhere } from '../common/project-access';
 
 /**
  * Derives the legacy single-line {Tools Used} value from the structured
@@ -90,19 +91,10 @@ export class ProjectsService {
     throw new ForbiddenException('Access denied to this project');
   }
 
-  /** Which projects a user may open — mirrors checkProjectAccess, and is shared by the list and Ctrl+K search. */
-  private accessWhere(user: User): any {
-    if (user.role === UserRole.TESTER) return { testerId: user.id };
-    if (user.role === UserRole.TEAM_LEAD || user.role === UserRole.AVP) {
-      return { OR: [{ tlId: user.id }, { tester: { assignedTlId: user.id } }] };
-    }
-    return {};
-  }
-
   /** Minimal project rows for the Ctrl+K palette: only projects the caller can open, and only the fields it displays. */
   async searchProjects(user: User) {
     return this.prisma.project.findMany({
-      where: this.accessWhere(user),
+      where: projectAccessWhere(user),
       select: { id: true, name: true, clientName: true, scope: true },
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -110,7 +102,7 @@ export class ProjectsService {
   }
 
   async findAll(user: User) {
-    const where = this.accessWhere(user);
+    const where = projectAccessWhere(user);
 
     return this.prisma.project.findMany({
       where,

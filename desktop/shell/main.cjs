@@ -284,6 +284,13 @@ let closing = false;
 
 async function requestQuit() {
   if (closing || busy) return;
+  if (await win.webContents.executeJavaScript('Boolean(window.pmisUnsaved?.())').catch(() => false)) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Keep PMIS open', 'Close without saving'], defaultId: 0, cancelId: 0,
+      message: 'There are unsaved changes', detail: 'What you typed on this page will be lost.',
+    });
+    if (response !== 1) return;
+  }
   if (working()) {
     const { response } = await dialog.showMessageBox(win, {
       type: 'warning', buttons: ['Keep PMIS open', 'Close anyway'], defaultId: 0, cancelId: 0,
@@ -306,10 +313,15 @@ async function requestQuit() {
 
 // ---- Downloads and disk space -------------------------------------------------------------------------------------------
 
+let lastSaved = '';
 function onDownload(_event, item) {
   const { downloadDir, openAfterDownload } = preferences();
   if (downloadDir && existsSync(downloadDir)) item.setSavePath(features.uniquePath(downloadDir, item.getFilename()));
   item.once('done', (_e, state) => {
+    if (state === 'completed') {
+      lastSaved = item.getSavePath();
+      win.webContents.send('saved', path.basename(lastSaved));
+    }
     if (state === 'completed' && openAfterDownload && /\.(docx|xlsx)$/i.test(item.getSavePath())) shell.openPath(item.getSavePath());
   });
 }
@@ -387,7 +399,7 @@ async function exportDiagnostics() {
 // ---- Menu ----------------------------------------------------------------------------------------------------------------
 
 
-const SHORTCUTS = ['Ctrl+K  Search pages and projects', 'Ctrl+F  Find on this page', 'Ctrl+S  Save', 'Ctrl+Shift+N  New project',
+const SHORTCUTS = ['Ctrl+K  Search pages, projects and findings', 'Ctrl+F  Find on this page', 'Ctrl+S  Save', 'Ctrl+Shift+N  New project',
   'Ctrl+R  Reports', 'Alt+Left  Back', 'Ctrl++ / Ctrl+- / Ctrl+0  Zoom', '', 'You can also drag files onto a page that uploads them.'].join('\n');
 
 function buildMenu() {
@@ -474,11 +486,17 @@ async function createWindow() {
   win.on('app-command', (_event, command) => {
     if (command === 'browser-backward' && win.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack();
   });
-  // The only thing the page may ask of the shell: the colour of the pixel the user clicks. It never sees the screen image.
-  ipcMain.handle('pick-color', (event) => {
+  // What the page may ask of the shell, and only the PMIS page in this window.
+  const fromPmis = (channel, work) => ipcMain.handle(channel, (event) => {
     if (event.sender !== win.webContents || new URL(event.senderFrame.url).origin !== stack?.url) return null;
-    return pickScreenColor({ BrowserWindow, desktopCapturer, ipcMain, screen }, __dirname);
+    return work();
   });
+  // The colour of the pixel the user clicks. The page never sees the screen image.
+  fromPmis('pick-color', () => pickScreenColor({ BrowserWindow, desktopCapturer, ipcMain, screen }, __dirname));
+  fromPmis('show-saved', () => { if (lastSaved && existsSync(lastSaved)) shell.showItemInFolder(lastSaved); });
+  fromPmis('backup-status', () => preferences().autoBackup.frequency !== 'off');
+  // The same dialogs as Preferences > Automatic backup: nothing is chosen by the page.
+  fromPmis('set-up-backup', () => chooseFrequency('daily'));
   buildMenu();
   session.defaultSession.setSpellCheckerEnabled(false);
   await waitingPage('Starting PMIS…');
