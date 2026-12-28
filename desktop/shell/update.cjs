@@ -4,6 +4,7 @@
 // the size and SHA-256 that file states. The version must be newer, so an old signed release cannot be replayed.
 const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 
 const RELEASES = 'https://api.github.com/repos/sneakywarwolf/PMIS/releases?per_page=10';
 const MANIFEST = 'PMIS-update.json';
@@ -63,4 +64,17 @@ async function download(update, target, { fetchImpl, allowInsecure = false }) {
   fs.writeFileSync(target, bytes);
 }
 
-module.exports = { isNewer, verifyManifest, findUpdate, download };
+/** An update copied to this computer by hand: PMIS-update.json, its .sig and the installer in one folder. Same checks. */
+function readLocalUpdate(manifestPath, { current, publicKey }) {
+  const bytes = fs.readFileSync(manifestPath);
+  const manifest = verifyManifest(bytes, fs.readFileSync(`${manifestPath}.sig`, 'utf8'), publicKey);
+  if (!isNewer(manifest.version, current)) throw new Error(`That update (${manifest.version}) is not newer than this version (${current}).`);
+  const installer = path.join(path.dirname(manifestPath), manifest.file);
+  const data = fs.readFileSync(installer);
+  if (data.length !== manifest.size || crypto.createHash('sha256').update(data).digest('hex') !== manifest.sha256) {
+    throw new Error('The installer does not match the signed update.');
+  }
+  return { ...manifest, installer };
+}
+
+module.exports = { isNewer, verifyManifest, findUpdate, download, readLocalUpdate };

@@ -1,11 +1,12 @@
 'use strict';
 // The desktop window: starts the local services, signs in as the local Admin and shows the PMIS web interface.
-const { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
-const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('fs');
+const { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const updates = require('./update.cjs');
+const features = require('./features.cjs');
 
 const HOME = '/dashboard/projects';
 // Modules the desktop edition does not offer. The user is Admin of their own machine, so hiding them is not a security control.
@@ -37,6 +38,14 @@ const dataDir = process.env.PMIS_DATA_DIR || defaultDataDir();
 if (process.platform === 'linux' && !/kde/i.test(process.env.XDG_CURRENT_DESKTOP || '') && !app.commandLine.hasSwitch('password-store')) {
   app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
 }
+const preferencesFile = path.join(dataDir, 'preferences.json');
+const windowFile = path.join(dataDir, 'window.json');
+const preferences = () => features.loadPreferences(preferencesFile);
+const change = (patch) => { features.savePreferences(preferencesFile, { ...preferences(), ...patch }); buildMenu(); };
+// Free space needed to install, and to safely write a report or an import.
+const INSTALL_BYTES = 3 * 1024 ** 3;
+const WORK_BYTES = 500 * 1024 ** 2;
+
 const root = app.isPackaged ? path.join(process.resourcesPath, 'pmis') : path.join(__dirname, '..', '.build', 'stage');
 
 let stack;
@@ -94,18 +103,46 @@ async function checkForUpdate() {
       });
       if (response !== 0) return;
     }
+    await assertSpace(app.getPath('temp'), INSTALL_BYTES, 'install the update');
     win.setTitle(`PMIS: downloading ${update.version}`);
     const installer = path.join(app.getPath('temp'), update.file);
     await updates.download(update, installer, options);
-    // The installer replaces files the services are using, so they stop first.
-    const running = stack;
-    stack = undefined;
-    await running.stop();
-    spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-    app.exit(0);
+    await runInstaller(installer);
   } finally {
     checking = false;
   }
+}
+
+async function assertSpace(folder, needed, what) {
+  const free = await features.freeBytes(folder);
+  if (free < needed) throw new Error(`Not enough disk space to ${what}: ${features.size(free)} free, ${features.size(needed)} needed.`);
+}
+
+async function runInstaller(installer) {
+  // The installer replaces files the services are using, so they stop first.
+  const running = stack;
+  stack = undefined;
+  await running.stop();
+  spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+  app.exit(0);
+}
+
+/** For a computer without internet: the three release files copied over by hand, checked like a downloaded update. */
+async function installFromFile() {
+  if (busy || !stack) return;
+  if (!updateKey) {
+    await dialog.showMessageBox(win, { type: 'info', message: 'Updates from a file are not available in this build', detail: 'It was built without the update key. Run the newer installer instead.' });
+    return;
+  }
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Choose PMIS-update.json', filters: [{ name: 'PMIS update', extensions: ['json'] }], properties: ['openFile'] });
+  if (canceled) return;
+  const update = updates.readLocalUpdate(filePaths[0], { current: app.getVersion(), publicKey: updateKey });
+  await assertSpace(app.getPath('temp'), INSTALL_BYTES, 'install the update');
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'info', buttons: ['Install and restart', 'Cancel'], defaultId: 0, cancelId: 1,
+    message: `Install PMIS ${update.version}?`, detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
+  });
+  if (response === 0) await runInstaller(update.installer);
 }
 
 const reportUpdateError = (error) => {
@@ -177,6 +214,7 @@ async function backUp() {
     title: 'Back up PMIS', filters: fileFilters, defaultPath: path.join(app.getPath('documents'), `PMIS-${new Date().toISOString().slice(0, 10)}.pmisbackup`),
   });
   if (canceled) return;
+  await assertSpace(path.dirname(filePath), await features.folderBytes(path.join(dataDir, 'pgdata')), 'back up');
   await offline('Backing up…', ({ createBackup }) => createBackup({ dataDir, target: filePath, passphrase, protector, version: app.getVersion() }));
   await dialog.showMessageBox(win, { type: 'info', message: 'Backup saved', detail: filePath });
 }
@@ -199,7 +237,160 @@ async function restore() {
 
 const run = (action) => () => action().catch((error) => dialog.showErrorBox('PMIS', String(error.message || error)));
 
+// ---- Automatic backup: runs when PMIS is closed and the chosen interval has passed -------------------------------------
+
+async function setUpAutoBackup() {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Folder for automatic backups', properties: ['openDirectory', 'createDirectory'] });
+  if (canceled) return false;
+  const passphrase = await askPassphrase(true);
+  if (passphrase === null) return false;
+  const auto = preferences().autoBackup;
+  // Kept so backups can run unattended, encrypted by the operating system for this user.
+  change({ autoBackup: { ...auto, folder: filePaths[0], passphrase: protector.encrypt(passphrase).toString('base64') } });
+  return true;
+}
+
+async function chooseFrequency(frequency) {
+  const { autoBackup } = preferences();
+  if (frequency !== 'off' && (!autoBackup.folder || !autoBackup.passphrase) && !(await setUpAutoBackup())) return buildMenu();
+  change({ autoBackup: { ...preferences().autoBackup, frequency } });
+  if (frequency !== 'off') {
+    await dialog.showMessageBox(win, { type: 'info', message: `Automatic backup is ${frequency}`, detail: `It runs when you close PMIS. The newest 7 are kept in ${preferences().autoBackup.folder}` });
+  }
+}
+
+/** Called with the services stopped. A failure is shown, and never keeps PMIS from closing. */
+async function autoBackup() {
+  const auto = preferences().autoBackup;
+  try {
+    if (!existsSync(auto.folder)) throw new Error(`The backup folder ${auto.folder} is not available.`);
+    await assertSpace(auto.folder, await features.folderBytes(path.join(dataDir, 'pgdata')), 'back up');
+    const { createBackup } = await import(pathToFileURL(path.join(root, 'runtime', 'backup.mjs')).href);
+    const passphrase = protector.decrypt(Buffer.from(auto.passphrase, 'base64'));
+    await createBackup({ dataDir, target: path.join(auto.folder, features.autoBackupName()), passphrase, protector, version: app.getVersion() });
+    features.pruneBackups(auto.folder);
+    change({ autoBackup: { ...auto, last: new Date().toISOString() } });
+  } catch (error) {
+    dialog.showErrorBox('Automatic backup failed', String(error.message || error));
+  }
+}
+
+// ---- Closing ------------------------------------------------------------------------------------------------------------
+
+const pendingUploads = new Set();
+const working = () => pendingUploads.size > 0 || Boolean(stack?.busyJobs());
+let closing = false;
+
+async function requestQuit() {
+  if (closing || busy) return;
+  if (working()) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Keep PMIS open', 'Close anyway'], defaultId: 0, cancelId: 0,
+      message: 'A report or import is still running', detail: 'Closing now interrupts it, and you will have to start it again.',
+    });
+    if (response !== 1) return;
+  }
+  closing = true;
+  const running = stack;
+  stack = undefined;
+  if (running && preferences().autoBackup.frequency !== 'off' && features.backupDue(preferences().autoBackup)) {
+    await waitingPage('Backing up before closing…');
+    await running.stop();
+    await autoBackup();
+  } else {
+    await running?.stop();
+  }
+  app.exit(0);
+}
+
+// ---- Downloads and disk space -------------------------------------------------------------------------------------------
+
+function onDownload(_event, item) {
+  const { downloadDir, openAfterDownload } = preferences();
+  if (downloadDir && existsSync(downloadDir)) item.setSavePath(features.uniquePath(downloadDir, item.getFilename()));
+  item.once('done', (_e, state) => {
+    if (state === 'completed' && openAfterDownload && /\.(docx|xlsx)$/i.test(item.getSavePath())) shell.openPath(item.getSavePath());
+  });
+}
+
+// Requests that write reports, templates, evidence or imported data.
+const WRITES = /^\/api\/(reports\/(generate|templates)|findings\/|projects\/[^/]+\/(nmap-import|site-map)|vulnerabilities\/bulk-upload)/;
+let spaceWarned = 0;
+
+function watchRequests() {
+  const urls = [`${stack.url}/api/*`];
+  const { webRequest } = session.defaultSession;
+  webRequest.onBeforeRequest({ urls }, (details, done) => {
+    if (details.method !== 'POST' || !WRITES.test(new URL(details.url).pathname)) return done({});
+    features.freeBytes(dataDir).then((free) => {
+      if (free >= WORK_BYTES) {
+        pendingUploads.add(details.id);
+        return done({});
+      }
+      done({ cancel: true });
+      if (Date.now() - spaceWarned > 5000) {
+        spaceWarned = Date.now();
+        dialog.showErrorBox('Disk space is low', `Only ${features.size(free)} is free. Free at least ${features.size(WORK_BYTES)}, then try again.`);
+      }
+    }, () => done({}));
+  });
+  webRequest.onCompleted({ urls }, (details) => {
+    pendingUploads.delete(details.id);
+    // "Check for updates" on the About page also offers the desktop installer.
+    if (new URL(details.url).pathname === '/api/update/check') checkForUpdate().catch(reportUpdateError);
+  });
+  webRequest.onErrorOccurred({ urls }, (details) => pendingUploads.delete(details.id));
+}
+
+// ---- Health, storage and diagnostics ------------------------------------------------------------------------------------
+
+async function showHealth() {
+  if (busy || !stack) return;
+  const health = stack.health();
+  const [files, backups, database, free] = await Promise.all([
+    features.folderBytes(path.join(dataDir, 'files')), features.folderBytes(path.join(dataDir, 'backups')),
+    features.folderBytes(path.join(dataDir, 'pgdata')), features.freeBytes(dataDir),
+  ]);
+  const problems = [...health.problems, ...(free < INSTALL_BYTES ? [`Less than ${features.size(INSTALL_BYTES)} of disk space is free.`] : [])];
+  await dialog.showMessageBox(win, {
+    type: problems.length ? 'warning' : 'info',
+    message: problems.length ? `${problems.length} problem(s) found` : 'No problems found',
+    detail: [
+      ...problems, ...(problems.length ? [''] : []),
+      `Checked: ${health.tables} tables, ${health.rows} rows, ${health.files} stored files`,
+      `Database: ${features.size(database)}`, `Reports, templates and evidence: ${features.size(files)}`,
+      `Safety copies (backups folder): ${features.size(backups)}`, `Free disk space: ${features.size(free)}`, `Location: ${dataDir}`,
+    ].join('\n'),
+  });
+}
+
+async function exportDiagnostics() {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'Export diagnostic log', defaultPath: path.join(app.getPath('documents'), `PMIS-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`),
+  });
+  if (canceled) return;
+  const logs = path.join(dataDir, 'logs');
+  const sources = [...(existsSync(logs) ? readdirSync(logs).map((n) => path.join(logs, n)) : []), path.join(dataDir, 'pgdata.log')];
+  const parts = [`PMIS ${app.getVersion()} on ${process.platform} ${process.arch}, ${process.getSystemVersion()}`,
+    `Free disk space: ${features.size(await features.freeBytes(dataDir))}`];
+  for (const file of sources) {
+    if (!existsSync(file)) continue;
+    // The end of each log is where a failure is.
+    const data = readFileSync(file);
+    parts.push(`\n===== ${path.basename(file)} (${statSync(file).mtime.toISOString()}) =====`, data.subarray(Math.max(0, data.length - 300 * 1024)).toString('utf8'));
+  }
+  writeFileSync(filePath, features.redact(parts.join('\n'), app.getPath('home')));
+  await dialog.showMessageBox(win, { type: 'info', message: 'Diagnostic log saved', detail: `${filePath}\n\nE-mail addresses, passwords and tokens were removed. Client names may remain: read it before you send it.` });
+}
+
+// ---- Menu ----------------------------------------------------------------------------------------------------------------
+
+
+const SHORTCUTS = ['Ctrl+K  Search pages and projects', 'Ctrl+F  Find on this page', 'Ctrl+S  Save', 'Ctrl+Shift+N  New project',
+  'Ctrl+R  Reports', 'Alt+Left  Back', 'Ctrl++ / Ctrl+- / Ctrl+0  Zoom', '', 'You can also drag files onto a page that uploads them.'].join('\n');
+
 function buildMenu() {
+  const { autoBackup: auto, downloadDir, openAfterDownload } = preferences();
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     // On macOS the first menu belongs to the application.
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
@@ -209,21 +400,75 @@ function buildMenu() {
         { id: 'backup', label: 'Back up…', click: run(backUp) },
         { id: 'restore', label: 'Restore…', click: run(restore) },
         { type: 'separator' },
+        ...(process.platform === 'win32' ? [{ id: 'offline-update', label: 'Install update from file…', click: run(installFromFile) }] : []),
         { role: 'quit' },
       ],
     },
+    {
+      label: 'Preferences',
+      submenu: [
+        {
+          label: 'Automatic backup',
+          submenu: [['off', 'Off (back up by hand)'], ['daily', 'Daily'], ['weekly', 'Weekly']].map(([id, label]) => (
+            { id: `auto-${id}`, label, type: 'radio', checked: auto.frequency === id, click: run(() => chooseFrequency(id)) })),
+        },
+        { label: 'Automatic backup folder and passphrase…', click: run(setUpAutoBackup) },
+        { type: 'separator' },
+        {
+          label: 'Save downloads to',
+          submenu: [
+            { label: 'Ask each time', type: 'radio', checked: !downloadDir, click: () => change({ downloadDir: '' }) },
+            {
+              id: 'download-folder', label: downloadDir || 'Choose a folder…', type: 'radio', checked: Boolean(downloadDir),
+              click: run(async () => {
+                const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+                if (canceled) return buildMenu();
+                change({ downloadDir: filePaths[0] });
+              }),
+            },
+          ],
+        },
+        { id: 'open-after', label: 'Open reports after saving', type: 'checkbox', checked: openAfterDownload, click: (item) => change({ openAfterDownload: item.checked }) },
+      ],
+    },
     { role: 'editMenu' },
-    { role: 'viewMenu' },
+    // No Reload here: it would drop what is typed into a form.
+    { label: 'View', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    {
+      label: 'Help',
+      submenu: [
+        { id: 'health', label: 'Database health and storage…', click: run(showHealth) },
+        { id: 'diagnostics', label: 'Export diagnostic log…', click: run(exportDiagnostics) },
+        { label: 'Keyboard shortcuts', click: () => dialog.showMessageBox(win, { type: 'info', message: 'Keyboard shortcuts', detail: SHORTCUTS }) },
+        { label: 'Repair PMIS…', click: () => dialog.showMessageBox(win, { type: 'info', message: 'Repairing PMIS', detail: 'Close PMIS and run its installer again. Damaged or missing program files are replaced. Your data is not touched.' }) },
+      ],
+    },
   ]));
 }
 
+function restoredWindow() {
+  let saved;
+  try { saved = JSON.parse(readFileSync(windowFile, 'utf8')); } catch { return { bounds: { width: 1400, height: 900 }, maximized: false }; }
+  const usable = features.onScreen(saved.bounds, screen.getAllDisplays());
+  return { bounds: usable ? saved.bounds : { width: 1400, height: 900 }, maximized: Boolean(saved.maximized) };
+}
+
 async function createWindow() {
+  const last = restoredWindow();
   win = new BrowserWindow({
-    width: 1400, height: 900, show: false, title: 'PMIS',
+    ...last.bounds, show: false, title: 'PMIS',
     // The spell checker would download its dictionaries from Google.
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false },
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    if (last.maximized) win.maximize();
+    win.show();
+  });
+  win.on('close', (event) => {
+    writeFileSync(windowFile, JSON.stringify({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }));
+    event.preventDefault();
+    run(requestQuit)();
+  });
   // The mouse's Back button.
   win.on('app-command', (_event, command) => {
     if (command === 'browser-backward' && win.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack();
@@ -250,8 +495,8 @@ async function createWindow() {
   contents.on('did-navigate-in-page', onNavigate);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'clipboard-sanitized-write'));
 
-  // "Check for updates" on the About page also offers the desktop installer.
-  session.defaultSession.webRequest.onCompleted({ urls: [`${stack.url}/api/update/check`] }, () => checkForUpdate().catch(reportUpdateError));
+  session.defaultSession.on('will-download', onDownload);
+  watchRequests();
 
   await signIn();
   await goHome();
@@ -278,8 +523,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.on('window-all-closed', () => { if (!busy) quit(0); });
-  app.on('before-quit', (event) => { if (busy || stack) { event.preventDefault(); if (!busy) quit(0); } });
+  app.on('window-all-closed', () => { if (!busy && !closing) quit(0); });
+  app.on('before-quit', (event) => { if (busy || stack) { event.preventDefault(); run(requestQuit)(); } });
   app.whenReady().then(async () => {
     mkdirSync(dataDir, { recursive: true });
     await createWindow();

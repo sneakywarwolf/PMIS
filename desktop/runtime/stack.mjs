@@ -66,6 +66,7 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
   };
 
   const children = [];
+  let busyJobs = 0;
   let stopPostgres;
   const stop = async () => {
     await Promise.all(children.map((child) => new Promise((resolve) => {
@@ -88,6 +89,10 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
     const child = spawn(node, args, { cwd, env: { ...env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     child.stdout.pipe(log, { end: false });
     child.stderr.pipe(log, { end: false });
+    child.stdout.on('data', (chunk) => {
+      const reported = [...String(chunk).matchAll(/^PMIS_BUSY (\d+)$/gm)].at(-1);
+      if (reported) busyJobs = Number(reported[1]);
+    });
     children.push(child);
     for (let i = 0; i < 120 && child.exitCode === null; i++) {
       if (await fetch(url).then((r) => r.ok, () => false)) return;
@@ -119,5 +124,13 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
     await stop();
     throw error;
   }
-  return { url: `http://127.0.0.1:${PORTS.web}`, username: 'admin', password: adminPassword, stop };
+  return {
+    url: `http://127.0.0.1:${PORTS.web}`,
+    username: 'admin',
+    password: adminPassword,
+    stop,
+    busyJobs: () => busyJobs,
+    /** Reads every table and checks that stored files exist. The services keep running. */
+    health: () => JSON.parse(execFileSync(node, [path.join(root, 'runtime', 'health.cjs')], { cwd: backend, env, windowsHide: true }).toString()),
+  };
 }

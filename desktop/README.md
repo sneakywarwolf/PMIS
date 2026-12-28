@@ -98,6 +98,21 @@ downloaded copy: after dragging PMIS to Applications, open it once, then allow i
 Security. Data is in `~/Library/Application Support/PMIS/data`. There is no in-app update: replace the app with the newer
 one; the database is copied first.
 
+## Everyday features
+
+| Where | What |
+|---|---|
+| Preferences > Automatic backup | Off, daily or weekly. Runs when PMIS is closed; the newest 7 are kept. The passphrase is stored encrypted for your account |
+| Preferences > Save downloads to, Open reports after saving | Download folder, and opening Word or Excel files once saved |
+| Help > Database health and storage | Reads every table, looks for every stored file, shows sizes and free space |
+| Help > Export diagnostic log | Logs with e-mail addresses, passwords, tokens and user names removed. Client names may remain |
+| File > Install update from file | For computers without internet: `PMIS-update.json`, its `.sig` and the installer in one folder |
+| Closing the window | Warns when a report or import is still running |
+| Keyboard, mouse | Ctrl+K search, Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back; drag files onto upload pages |
+
+The installer needs 3 GB free, and PMIS refuses uploads and report generation below 500 MB. To repair a damaged installation,
+run the installer again; data is not touched.
+
 ## Data
 
 Each Windows user's database, files and logs are in `%LOCALAPPDATA%\PMIS`. Uninstalling keeps them. The database password is

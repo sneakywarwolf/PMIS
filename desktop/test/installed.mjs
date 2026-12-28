@@ -106,7 +106,19 @@ try {
       if (nic.internal || nic.family !== 'IPv4') continue;
       for (const port of Object.values(PORTS)) assert.ok(!(await reachable(nic.address, port)), `port ${port} answers on ${nic.address}`);
     }
-    if (round === 1) writeFileSync(outFile, JSON.stringify(await runScenario(`${stack.url}/api`, stack.password), null, 2));
+    if (round === 1) {
+      // The window's "still running" warning depends on the services reporting their queued jobs.
+      let mostBusy = 0;
+      const watch = setInterval(() => { mostBusy = Math.max(mostBusy, stack.busyJobs()); }, 5);
+      writeFileSync(outFile, JSON.stringify(await runScenario(`${stack.url}/api`, stack.password), null, 2));
+      clearInterval(watch);
+      assert.ok(mostBusy > 0, 'report jobs were not reported as running');
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(stack.busyJobs(), 0, 'a finished job is still reported as running');
+      const health = stack.health();
+      assert.deepEqual(health.problems, []);
+      assert.ok(health.tables > 20 && health.files > 0, JSON.stringify(health));
+    }
     if (round === 2) {
       assert.equal(readdirSync(path.join(dataDir, 'backups')).length, 1, 'no backup before the upgrade');
       await contacts(stack);

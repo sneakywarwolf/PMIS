@@ -99,6 +99,15 @@ jobs:
         run: node desktop/test/installed.mjs "$env:PMIS_RESOURCES" "$env:RUNNER_TEMP\desktop-installed.json"
         env:
           PMIS_LIVE_FEEDS: '1'
+      - name: Repair by running the installer again
+        shell: pwsh
+        run: |
+          $broken = "$env:PMIS_RESOURCES\backend\dist\src\main.js"
+          Remove-Item $broken
+          $setup = Get-ChildItem desktop/.build/dist-test/PMIS-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          if (-not (Test-Path $broken)) { throw 'Running the installer again did not restore a missing file' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\PMIS\pgdata\PG_VERSION")) { throw 'The repair removed user data' }
       - name: Upgrade through the app's own updater
         shell: pwsh
         run: |

@@ -39,8 +39,8 @@ export const PATCHES = [
   ...['Dashboard', 'Quiz', 'Retention'].map((label) => ({ file: LAYOUT, find: new RegExp(`^  \\{ label: '${label}', href: .*\\n`, 'm'), replace: '' })),
 
   // A desktop window has no browser toolbar, so it gets a Back button.
-  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { useEffect" },
-  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n' },
+  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { DesktopShortcuts } from '@/components/desktop-shortcuts';\nimport { useEffect" },
+  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n          <DesktopShortcuts />\n' },
 
   // Cyberdigest without the Verification & source health tab.
   {

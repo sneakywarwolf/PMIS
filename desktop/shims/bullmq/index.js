@@ -4,6 +4,8 @@
 const { randomUUID } = require('crypto');
 
 const queues = new Map();
+// The desktop window warns before closing while jobs run; it reads this line from the API's output.
+const reportBusy = () => process.stdout.write(`\nPMIS_BUSY ${[...queues.values()].reduce((n, q) => n + q.jobs.size, 0)}\n`);
 
 class Queue {
   constructor(name) {
@@ -20,6 +22,7 @@ class Queue {
     const job = { id, name, data: structuredClone(data) };
     this.jobs.set(id, job);
     this.waiting.push(job);
+    reportBusy();
     setImmediate(() => this.drain());
     return job;
   }
@@ -38,7 +41,7 @@ class Queue {
       Promise.resolve()
         .then(() => this.handler(job))
         .catch((e) => console.error(`[queue ${this.name}] job ${job.id} failed:`, e))
-        .finally(() => { this.active--; this.jobs.delete(job.id); this.drain(); });
+        .finally(() => { this.active--; this.jobs.delete(job.id); reportBusy(); this.drain(); });
     }
   }
 }
