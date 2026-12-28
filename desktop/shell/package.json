@@ -23,7 +23,11 @@
       "include": "installer.nsh",
       "perMachine": false,
       "artifactName": "PMIS-Setup-${version}.exe",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "PMIS",
+      "runAfterFinish": true
     }
   }
 }

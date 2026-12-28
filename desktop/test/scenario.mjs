@@ -18,7 +18,7 @@ const contactTable = () => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:t
 const table = (rows) => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>${
   rows.map((r) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>${p(c)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
 
-async function wordTemplate() {
+export async function wordTemplate() {
   const zip = new JSZip();
   zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
@@ -170,7 +170,23 @@ export async function runScenario(API, adminPassword) {
   const xml = word.parts['word/document.xml'];
   for (const expected of [/Parity Client/, /Parity High Finding/, /Steps for Parity Low Finding/, /Owner: /]) assert.match(xml, expected);
   assert.deepEqual(xml.match(/\{[#/A-Za-z][^}<]{0,60}\}/g) ?? [], [], 'placeholders were left in the Word report');
+  // Bulk upload: preview a .zip, then import and activate what it holds.
+  const bundle = new JSZip();
+  bundle.file('PCI/Web.docx', await wordTemplate());
+  bundle.file('NPCI API.docx', await wordTemplate());
+  const zipForm = async (url, fields) => {
+    const form = new FormData();
+    form.set('file', new Blob([await bundle.generateAsync({ type: 'nodebuffer' })]), 'templates.zip');
+    for (const [k, v] of Object.entries(fields)) form.set(k, v);
+    return api('POST', url, { form });
+  };
+  const preview = await zipForm('/reports/templates/bulk/preview', {});
+  const items = preview.items.map(({ path, category, subTypes }) => ({ path, category, subTypes }));
+  const imported = await zipForm('/reports/templates/bulk/import', { items: JSON.stringify(items), activate: 'true', effectiveFrom: '2026-01-01' });
+  assert.deepEqual(imported.results.map((r) => r.status), ['activated', 'activated'], JSON.stringify(imported));
+
   return {
+    bulk: { items, results: imported.results },
     templateFields: (Array.isArray(mapping) ? mapping : mapping.fields)
       .map((f) => ({ name: f.name, normalizedName: f.normalizedName, category: f.category, mappedParameter: f.mappedParameter }))
       .sort((a, b) => a.normalizedName.localeCompare(b.normalizedName)),
