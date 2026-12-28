@@ -36,7 +36,7 @@
   <div class="wrap">
     <p class="crumb">PMIS documentation</p>
     <h1>Desktop edition</h1>
-    <p class="tagline">A single-user edition of PMIS for Windows, Linux and macOS that runs entirely on your computer, without Docker.</p>
+    <p class="tagline">A single-user edition of PMIS for Windows and Linux that runs entirely on your computer, without Docker.</p>
   </div>
 </header>
 
@@ -44,7 +44,7 @@
 
   <section id="about">
     <h2>What it is</h2>
-    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. Windows is being finished first. The Linux and macOS packages have run only in automated builds, and their test builds predate the newest features.</div>
+    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. The Linux packages are built and tested by automated builds but have not been run on real machines.</div>
     <p>It is built from the same code as the Docker product, with a bundled database and local file storage. It includes Projects and findings, Reports and templates, Vulnerabilities, Cyberdigest, Report Contacts, Settings and About. A <em>Back</em> button replaces the browser&rsquo;s. You are the only user and always an Administrator; there is no login screen, Logout button or inactivity sign-out.</p>
     <p>It does not include Dashboard, Quiz, Retention, user management, the Cyberdigest <em>Verification &amp; source health</em> tab, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The retention periods under <em>Settings &gt; Workflow</em> are not shown. The storage and database limits stay at 10 GB each.</p>
     <p>Each installation keeps its own data. Nothing is shared between computers or with a PMIS server.</p>
@@ -58,20 +58,18 @@
         <tr><td>Windows x64</td><td><code>PMIS-Setup-X.Y.Z.exe</code></td><td>Also runs on Windows on ARM, under emulation</td></tr>
         <tr><td>Ubuntu 24.04, Debian 12 (x64, ARM64)</td><td><code>.deb</code></td><td>Recommended on Linux</td></tr>
         <tr><td>Other Linux (x64, ARM64)</td><td><code>.AppImage</code></td><td>Needs a sandbox Ubuntu 23.10 and later may refuse; prefer the <code>.deb</code> there</td></tr>
-        <tr><td>macOS (Apple Silicon, Intel)</td><td><code>.dmg</code></td><td>Not notarised</td></tr>
       </tbody>
     </table></div>
     <ul class="plain">
       <li>Keep at least 3&nbsp;GB free for installing.</li>
       <li><strong>Windows:</strong> installs for your account only, without an administrator prompt, and adds desktop and Start Menu shortcuts. It is not signed, so SmartScreen warns: choose <em>More info</em>, then <em>Run anyway</em>.</li>
       <li><strong>Linux:</strong> <code>sudo apt install ./PMIS-X.Y.Z-linux-amd64.deb</code> (or <code>arm64</code>). An unlocked secret store (GNOME Keyring or KWallet) is required.</li>
-      <li><strong>macOS:</strong> drag PMIS to Applications, try to open it once, then allow it under System Settings &gt; Privacy &amp; Security.</li>
     </ul>
   </section>
 
   <section id="data">
     <h2>Data, backup and report contacts</h2>
-    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows), <code>~/.local/share/PMIS</code> (Linux) or <code>~/Library/Application Support/PMIS/data</code> (macOS). Uninstalling keeps them. The files are not encrypted by PMIS, so use disk encryption (BitLocker, LUKS or FileVault).</p>
+    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows) or <code>~/.local/share/PMIS</code> (Linux). Uninstalling keeps them. The files are not encrypted by PMIS, so use disk encryption (BitLocker or LUKS).</p>
     <p><em>File &gt; Back up</em> writes everything to one file, encrypted with a passphrase of at least 12 characters. <em>File &gt; Restore</em> replaces the current data with a backup, on this or another computer. A lost passphrase cannot be recovered.</p>
     <p><em>Report Contacts</em> holds the Tester, Team Lead and Manager printed on reports. The Manager is also the AVP.</p>
   </section>
@@ -84,7 +82,7 @@
       <li><strong>Health and support:</strong> <em>Help</em> has a database health and storage check, and a diagnostic log export with e-mail addresses, passwords and tokens removed. Client names may remain, so read it before sending.</li>
       <li><strong>Keyboard:</strong> Ctrl+K search (pages, projects and findings), Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back. Files can be dragged onto upload pages.</li>
       <li><strong>Safety:</strong> PMIS warns before closing during a report or import, and checks free disk space before installing, importing and generating.</li>
-      <li><strong>Colours from the screen (Windows):</strong> under <em>Settings &gt; Workflow</em>, the eyedropper beside a severity colour takes it from any point on your screens. Click to pick, Esc to cancel.</li>
+      <li><strong>Colours from the screen (Windows and Linux):</strong> under <em>Settings &gt; Workflow</em>, the eyedropper beside a severity colour takes it from any point on your screens. Click to pick, Esc to cancel.</li>
       <li><strong>First run:</strong> the Projects page lists what a first report needs: Report Contacts, templates and a backup folder.</li>
       <li><strong>Unsaved changes:</strong> PMIS asks before you leave a page, or close it, with typed changes that were not saved.</li>
       <li><strong>Saved files:</strong> after saving a report or other file, <em>Show in folder</em> opens where it went.</li>
@@ -95,7 +93,7 @@
 
   <section id="updates">
     <h2>Updates</h2>
-    <p>On Windows, the app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if the release is signed with the maintainer's update key, and copies the database first. On Linux and macOS, install the newer package over the old one; the database is copied first.</p>
+    <p>On Windows, the app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if the release is signed with the maintainer's update key, and copies the database first. On Linux, install the newer package over the old one; the database is copied first.</p>
     <p><strong>Without internet (Windows):</strong> copy the installer, <code>PMIS-update.json</code> and <code>PMIS-update.json.sig</code> from a release into one folder and choose <em>File &gt; Install update from file</em>. The same checks apply.</p>
     <p>A build made before the maintainer creates the update key cannot update itself: run the newer installer instead.</p>
   </section>

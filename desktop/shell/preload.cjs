@@ -3,7 +3,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('pmisDesktop', {
-  pickColor: () => ipcRenderer.invoke('pick-color'),
+  // Not on macOS: capturing the screen there needs a permission an unsigned app cannot rely on, and without it the
+  // picture shows only the wallpaper, so a picked colour could be wrong.
+  ...(process.platform !== 'darwin' && { pickColor: () => ipcRenderer.invoke('pick-color') }),
   onSaved: (show) => {
     const listen = (_event, name) => show(name);
     ipcRenderer.on('saved', listen);

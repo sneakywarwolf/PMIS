@@ -1,6 +1,6 @@
 # PMIS desktop edition
 
-A single-user build of PMIS for Windows, then Linux and macOS. It builds from a copy of `../apps` and never edits it.
+A single-user build of PMIS for Windows and Linux. It builds from a copy of `../apps` and never edits it.
 
 `shell/` is the Windows app: it starts the bundled services, signs in as the local Administrator and shows PMIS. The
 installer is per-user and **unsigned**, so Windows SmartScreen warns on first run ("More info", then "Run anyway").
@@ -98,10 +98,7 @@ Older releases with OpenSSL 1.1 (for example Ubuntu 20.04) are not supported.
 
 ## macOS
 
-A `.dmg` for Apple Silicon and for Intel. It is not signed with an Apple Developer ID or notarised, so Gatekeeper blocks a
-downloaded copy: after dragging PMIS to Applications, open it once, then allow it under System Settings > Privacy &
-Security. Data is in `~/Library/Application Support/PMIS/data`. There is no in-app update: replace the app with the newer
-one; the database is copied first.
+Not released. The CI and release jobs are kept but switched off (`if: false`).
 
 ## Everyday features
 
@@ -116,7 +113,7 @@ one; the database is copied first.
 | Leaving a page | Asks first if something typed was not saved |
 | After saving a file | Show in folder |
 | Projects page, new installation | Lists Report Contacts, templates and automatic backup until each is done |
-| Settings > Workflow (Windows) | Picks a severity colour from anywhere on the screen. A picture of each display is shown; the page receives only the clicked colour |
+| Settings > Workflow | Picks a severity colour from anywhere on the screen. A picture of each display is shown; the page receives only the clicked colour |
 | Keyboard, mouse | Ctrl+K search, Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back; drag files onto upload pages |
 
 The installer needs 3 GB free, and PMIS refuses uploads and report generation below 500 MB. To repair a damaged installation,

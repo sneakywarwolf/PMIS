@@ -2,7 +2,7 @@
 
 ## 1.1.8 (Unreleased)
 
-- New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) and macOS packages can be built but are held until the Windows edition is approved.
+- New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) packages are built and tested in CI. macOS is not released.
   - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out, including Logout, the inactivity sign-out and the retention periods; nothing is deleted by age.
   - Manual or automatic (daily, weekly) encrypted backup and restore; database health and storage check; diagnostic log export with addresses, passwords and tokens removed.
   - Signed in-app updates and updates from a file (Windows), database copy before an upgrade, repair by running the installer again.
@@ -18,7 +18,7 @@
 - New: Ctrl+K also searches findings (name, CVE, CWE, notes), only in projects you may open.
 - New: pinned and recently opened projects are listed above the project list and first in Ctrl+K. They are remembered in each browser.
 - Change: default severity colours are now Critical `#C00000`, High `#FF0000`, Medium `#FFC000`, Low `#FFFF00`, Informational `#92D050` (badges, charts and the Severity cell in reports). Colours an Admin has saved in Settings > Workflow are kept.
-- New (desktop, Windows): a button beside each severity colour picks a colour from anywhere on the screen.
+- New (desktop, Windows and Linux): a button beside each severity colour picks a colour from anywhere on the screen.
 - Change: default date formats. `{Report Date}` (also used in report and Issue Log file names) is now DD-MM-YYYY instead of YYYY-MM-DD, and `{End Date}` is now "October 29, 2026" instead of DD-MM-YYYY. A format an Admin has saved in Settings > Formatting is kept.
 
 ## 1.1.7 (Unreleased)

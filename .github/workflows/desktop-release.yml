@@ -97,6 +97,8 @@ jobs:
           gh release upload "$TAG" *.deb *.AppImage "SHA256SUMS-linux-${{ matrix.arch }}.txt" --clobber
 
   macos:
+    # macOS is not being released. The job is kept, switched off.
+    if: false
     needs: windows # which creates the release
     strategy:
       fail-fast: false
