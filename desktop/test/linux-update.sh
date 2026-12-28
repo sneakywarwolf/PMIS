@@ -42,7 +42,7 @@ exec dbus-run-session -- sh -c '
       fi
     done
     echo "The app did not come back as version $next"
-    # The updater's own error first and apart: the service logs are long.
+    # The error from the updater first and apart: the service logs are long.
     echo "--- update error"; head -n 20 "$data/update-error.txt" 2>/dev/null
     echo "--- app"; grep -v "bus\|NODE_OPTIONs\|safeStorage" "$HOME/app.log" 2>/dev/null | tail -n 30
     echo "--- services"; tail -q -n 10 "$data"/logs/*.log 2>/dev/null

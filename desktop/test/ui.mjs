@@ -209,6 +209,8 @@ const passphraseFor = async (id) => {
   const opened = app.waitForEvent('window', { predicate: (w) => w.url().includes('prompt.html') });
   await menu(id);
   const prompt = await opened;
+  // Its script sets the text and takes over the form: typing before that would submit the bare page.
+  await prompt.waitForFunction(() => document.getElementById('message')?.textContent);
   await prompt.locator('#one').fill('a long backup passphrase');
   if (await prompt.locator('#two').isVisible()) await prompt.locator('#two').fill('a long backup passphrase');
   await prompt.getByRole('button', { name: 'Continue' }).click().catch(() => {});
