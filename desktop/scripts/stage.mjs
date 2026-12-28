@@ -1,6 +1,6 @@
 // After `npm run assemble`: builds the web interface and lays out .build/stage, the folder the installed app runs from.
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,4 +53,15 @@ if (process.platform === 'win32') {
     copy(path.join(process.env.SystemRoot, 'System32', dll), `node_modules/${pg}/native/bin/${dll}`);
   }
 }
-console.log('Staged desktop/.build/stage');
+// Source maps and type declarations are never read by the running app, and they are a third of its files: slower to
+// install and to scan. TypeScript's own library files stay, because the seed still runs through it.
+let removed = 0;
+const prune = (folder) => {
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const full = path.join(folder, entry.name);
+    if (entry.isDirectory()) { if (!full.endsWith(path.join('typescript', 'lib'))) prune(full); }
+    else if (entry.isFile() && /\.(map|d\.[cm]?ts)$/.test(entry.name)) { rmSync(full); removed++; }
+  }
+};
+prune(stage);
+console.log(`Staged desktop/.build/stage (${removed} files the app never reads were left out)`);

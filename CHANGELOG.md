@@ -11,6 +11,7 @@
 - Fix: **upgrading a database created before 1.1.3** (including 1.1.2 and earlier releases) was refused. The older migrations are shipped again, applied automatically, and the upgrade check compares against the baseline schema instead of the newest one.
 - Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
 - Change: error pop-ups stay on screen longer.
+- Change (desktop): about 7,000 files the app never reads are left out of the installer, and only the English Electron language pack is shipped, so it is smaller and quicker to install.
 - New (desktop): asks before leaving a page or closing with typed changes that were not saved; offers "Show in folder" after saving a file; a new installation shows what it needs before its first report.
 - New: **export and import a project**, to hand an engagement with its findings and PoC images to another PMIS. The `.pmisproject` file can be encrypted with a passphrase. The importer becomes the tester; vulnerabilities that differ from the local Vulnerability DB are copied into the project, never into the DB. Generated reports and change history are not included.
 - New: Ctrl+K also searches findings (name, CVE, CWE, notes), only in projects you may open.
