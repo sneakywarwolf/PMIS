@@ -97,6 +97,8 @@ jobs:
       - name: Report scenario on the installed files
         shell: pwsh
         run: node desktop/test/installed.mjs "$env:PMIS_RESOURCES" "$env:RUNNER_TEMP\desktop-installed.json"
+        env:
+          PMIS_LIVE_FEEDS: '1'
       - name: Upgrade through the app's own updater
         shell: pwsh
         run: |

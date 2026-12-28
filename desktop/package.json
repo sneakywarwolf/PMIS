@@ -6,7 +6,7 @@
   "scripts": {
     "assemble": "node scripts/assemble.mjs",
     "stage": "node scripts/stage.mjs",
-    "test": "node --test test/shims.test.mjs test/storage-name.test.mjs test/update.test.mjs test/backup.test.mjs",
+    "test": "node --test test/shims.test.mjs test/storage-name.test.mjs test/update.test.mjs test/backup.test.mjs test/patches.test.mjs",
     "smoke": "node test/smoke.mjs"
   },
   "dependencies": {

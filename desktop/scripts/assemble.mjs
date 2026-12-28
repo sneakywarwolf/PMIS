@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PATCHES, applyPatches } from '../patches.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const upstream = path.resolve(desktop, '..', 'apps');
@@ -44,7 +45,8 @@ for (const file of execSync('git ls-files -z', { cwd: repo, encoding: 'utf8' }).
   cpSync(path.join(repo, file), path.join(build, file));
 }
 const backend = path.join(build, 'apps', 'backend');
-cpSync(path.join(overlay, 'backend'), backend, { recursive: true });
+cpSync(overlay, path.join(build, 'apps'), { recursive: true });
+applyPatches(PATCHES, (f) => readFileSync(path.join(build, f), 'utf8'), (f, text) => writeFileSync(path.join(build, f), text));
 
 const run = (cmd) => execSync(cmd, { cwd: backend, stdio: 'inherit' });
 run('npm ci --no-audit --no-fund');

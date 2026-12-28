@@ -9,7 +9,7 @@ const updates = require('./update.cjs');
 
 const HOME = '/dashboard/projects';
 // Modules the desktop edition does not offer. The user is Admin of their own machine, so hiding them is not a security control.
-const HIDDEN = ['/dashboard/quiz', '/dashboard/retention'];
+const HIDDEN = ['/dashboard/quiz', '/dashboard/retention', '/dashboard/users', '/dashboard/profile'];
 const HIDE_CSS = [...HIDDEN, '/dashboard'].map((href) => `nav a[href="${href}"], aside a[href="${href}"]`).join(',') + '{display:none!important}';
 
 // Only present in builds made after the maintainer created an update key (see README).
@@ -99,7 +99,11 @@ const reportUpdateError = (error) => {
 
 const launch = async () => {
   const { startStack } = await import(pathToFileURL(path.join(root, 'runtime', 'stack.mjs')).href);
-  stack = await startStack({ root, dataDir, protector, version: app.getVersion(), onStatus: (s) => win.setTitle(`PMIS: ${s}`) });
+  stack = await startStack({ root, dataDir, protector, version: app.getVersion(), onStatus: (s) => {
+    win.setTitle(`PMIS: ${s}`);
+    // Shown on the waiting page: the first start creates the database and takes the longest.
+    win.webContents.executeJavaScript(`document.body.textContent = ${JSON.stringify(`${s}…`)}`).catch(() => {});
+  } });
   win.setTitle('PMIS');
 };
 const waitingPage = (text) => win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(

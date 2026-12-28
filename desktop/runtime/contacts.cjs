@@ -1,7 +1,7 @@
 'use strict';
 // Desktop-only database rules, applied at every start; PMIS itself is unchanged.
 // Reports print Tester, Team Lead and AVP contact details. The single user is the Tester. PMIS only lets a Tester be given a
-// Team Lead, so here the newest active Team Lead added under Users is assigned to the local Admin. The AVP is that Team Lead's
+// Team Lead, so here the newest active Team Lead saved under Report Contacts is assigned to the local Admin. The AVP is that Team Lead's
 // Manager, exactly as in PMIS.
 module.exports = [
   // The local account is found by this name at every start, so it cannot be renamed or demoted.

@@ -18,7 +18,9 @@
     "directories": { "output": "../.build/dist" },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": false,
+      "include": "installer.nsh",
       "perMachine": false,
       "artifactName": "PMIS-Setup-${version}.exe",
       "deleteAppDataOnUninstall": false

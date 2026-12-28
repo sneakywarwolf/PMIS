@@ -33,6 +33,9 @@ async function contacts(stack) {
   };
   const json = async (...a) => (await api(...a)).json();
   await api('POST', '/auth/login', { username: 'admin', password: stack.password });
+  // The removed retention job must not be running, and the new contacts page must be served.
+  assert.equal((await fetch(`${stack.url}/api/retention`, { headers: { cookie: cookie.join('; ') } })).status, 404);
+  assert.equal((await fetch(`${stack.url}/dashboard/contacts`)).status, 200);
   const existing = (await json('GET', '/projects'));
   const web = (existing.data ?? existing.projects ?? existing).find((p) => p.name === 'Parity WEB');
   const idOf = (r) => r.user?.id ?? r.id;
@@ -54,6 +57,23 @@ async function contacts(stack) {
   const docx = await JSZip.loadAsync(Buffer.from(await (await api('GET', status.docxUrl.replace(/^\/api/, ''))).arrayBuffer()));
   const xml = await docx.file('word/document.xml').async('string');
   for (const expected of ['Asha Verma', 'AVP Security', 'Ravi Menon', 'lead@example.com']) assert.ok(xml.includes(expected), `report lacks ${expected}`);
+  if (process.env.PMIS_LIVE_FEEDS) await cyberdigest(json);
+}
+
+// Against the real feeds, so it needs the internet: every source is polled, and stories must come out.
+async function cyberdigest(json) {
+  const news = ['thehackernews', 'bleepingcomputer', 'cybersecuritynews', 'portswigger-blog', 'portswigger-research', 'cloudflare-blog'];
+  const results = [];
+  for (const slug of [...news, 'cisa-kev']) {
+    const r = await json('POST', `/cyberdigest/sources/${slug}/poll`);
+    results.push(r);
+    console.log(`cyberdigest ${slug}: ${r.ok ? `ok, ${r.fetched} fetched, ${r.created} new` : `FAILED ${r.error}`}`);
+  }
+  const { total } = await json('GET', '/cyberdigest/stories');
+  console.log(`cyberdigest stories: ${total}`);
+  assert.ok(results.some((r) => r.ok && news.includes(r.slug)), 'no news feed could be read');
+  assert.ok(results.find((r) => r.slug === 'cisa-kev').ok, 'CISA KEV could not be read');
+  assert.ok(total > 0, 'no stories after polling');
 }
 
 // Back up the used installation, restore it into an empty one (another computer), and read the data there.

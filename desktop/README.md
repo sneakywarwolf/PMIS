@@ -34,6 +34,7 @@ Keep the desktop API in `TZ=UTC`, as the containers are: report dates follow the
 | Path | Purpose |
 |---|---|
 | `overlay/` | Files added to, or replacing files in, the copy. Today: local-disk storage |
+| `patches.mjs` | One or two line edits to the copy; the build stops if PMIS changes that code |
 | `overlay.lock.json` | Hash of each upstream file the overlay replaces. The build stops if one changes |
 | `shims/` | Stand-ins for `ioredis`, `bullmq` and `@nestjs/bullmq`, swapped in after compiling |
 | `runtime/loopback.cjs` | Makes the API listen on 127.0.0.1 only |
@@ -45,10 +46,13 @@ After reviewing an upstream change to a replaced file, run `npm run assemble -- 
 
 ## Contacts on reports
 
-Reports print three contacts. **Tester** is you (your Profile). Add the **Team Lead** and **AVP** under Users: the newest
-active Team Lead is used automatically, and the AVP is that Team Lead's Manager. These entries are contact details only;
-they cannot sign in. Your own email address is edited under Users (it starts as `admin@vapt.local`). The rules are in
-`runtime/contacts.cjs`.
+**Report Contacts** holds the Tester (you), the Team Lead and the Manager. In PMIS the Manager and AVP are the same person,
+so one entry fills both placeholders. These entries are contact details only; they cannot sign in.
+
+## What differs from the server product
+
+`patches.mjs` removes the Notifications, RBAC, System and Easter Egg settings tabs and the retention job (nothing is deleted
+by age), polls Cyberdigest at start-up, and adjusts the About page. Storage and database quotas stay at the 10 GB defaults.
 
 ## Releases and updates
 
