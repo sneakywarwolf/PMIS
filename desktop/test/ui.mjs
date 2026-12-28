@@ -249,6 +249,8 @@ await check('backup, then restore', async () => {
     console.log(`      restore ${round} of 3 took ${Math.round((Date.now() - started) / 1000)} s`);
     await win.waitForURL(/dashboard\/projects/);
   }
+  const retried = readFileSync(path.join(dataDir, 'pgdata.log'), 'utf8').split('\n').filter((l) => /^PMIS:|icacls|:\((I|OI|CI|F|M|R)/.test(l.trim()));
+  if (retried.length) console.log(`      the database needed more than one start:\n      ${retried.join('\n      ')}`);
   const kept = await win.evaluate((id) => fetch(`/api/projects/${id}`, { credentials: 'include' }).then((r) => r.status), project);
   expect(kept === 200, 'the project is not there after the restore');
 });
