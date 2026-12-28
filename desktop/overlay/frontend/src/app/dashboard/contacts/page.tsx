@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { PhoneInput } from '@/components/phone-input';
 import { api } from '@/contexts/auth-context';
+import { useToast } from '@/components/toast-provider';
 
 type Person = { id?: string; fullName: string; designation: string; phone: string; email: string };
 type Stored = Partial<Person> & { id: string; username?: string; role: string; managerId?: string | null; isActive: boolean; createdAt: string };
@@ -52,6 +53,7 @@ async function save(role: 'AVP' | 'TEAM_LEAD', p: Person, managerId?: string): P
 }
 
 export default function ReportContactsPage() {
+  const toast = useToast();
   const [contacts, setContacts] = useState<Contacts | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -73,8 +75,10 @@ export default function ReportContactsPage() {
       await save('TEAM_LEAD', contacts.lead, managerId);
       setContacts(await load());
       setMessage({ ok: true, text: 'Saved. New reports use these details.' });
-    } catch (e) {
+      toast('Report contacts saved');
+    } catch (e: any) {
       fail(e);
+      toast([e.response?.data?.message ?? e.message].flat().join(' '), 'error');
       // Show what was saved before the failure, so a retry updates it instead of adding it again.
       load().then((stored) => setContacts((c) => c && { tester: c.tester, lead: { ...c.lead, id: stored.lead.id }, manager: { ...c.manager, id: stored.manager.id } }), () => {});
     } finally {

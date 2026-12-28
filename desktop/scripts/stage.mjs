@@ -38,6 +38,8 @@ run(backend, 'npx prisma generate');
 run(desktop, 'node scripts/swap-shims.mjs');
 for (const item of ['dist', 'node_modules', 'prisma', 'package.json', 'tsconfig.json']) copy(path.join(backend, item), `backend/${item}`);
 
+// The About page's change log when GitHub cannot be reached.
+copy(path.join(build, 'CHANGELOG.md'), 'backend/CHANGELOG.md');
 copy(path.join(desktop, 'runtime'), 'runtime');
 const pg = postgresPackage();
 const pgDir = path.dirname(path.dirname(createRequire(import.meta.url).resolve(pg)));

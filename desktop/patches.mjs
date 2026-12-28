@@ -2,6 +2,10 @@
 // `find` must occur exactly once: when PMIS changes that code, the build stops here instead of silently doing nothing.
 const settingsTab = (id) => ({ file: 'apps/frontend/src/app/dashboard/settings/page.tsx', find: new RegExp(`^  \\{ id: '${id}', label: .*\\n`, 'm'), replace: '' });
 
+const LAYOUT = 'apps/frontend/src/app/dashboard/layout.tsx';
+const CYBERDIGEST = 'apps/frontend/src/app/dashboard/cyberdigest/page.tsx';
+const TOAST = 'apps/frontend/src/components/toast-provider.tsx';
+
 export const PATCHES = [
   // Settings tabs that have no meaning for one local user.
   settingsTab('notifications'),
@@ -24,16 +28,49 @@ export const PATCHES = [
   { file: 'apps/frontend/src/app/dashboard/layout.tsx', find: /^ {2}\{ label: 'Users', href: '\/dashboard\/users', .*$/m, replace: "  { label: 'Report Contacts', href: '/dashboard/contacts', icon: Users }," },
   { file: 'apps/frontend/src/app/dashboard/layout.tsx', find: 'href="/dashboard/profile"', replace: 'href="/dashboard/contacts"' },
 
-  // About: a build can be newer than the newest published release, and there is no server-side updater to schedule.
-  {
-    file: 'apps/frontend/src/app/dashboard/about/page.tsx',
-    find: "{latest.available ? '— update available' : '— you are up to date'}",
-    replace: "{latest.available ? '— update available' : latest.version === status.version ? '— you are up to date' : '— your version is newer than the latest published release'}",
-  },
+  // About: there is no server-side updater to schedule.
   {
     file: 'apps/frontend/src/app/dashboard/about/page.tsx',
     find: /\{isAdmin && \((?=\s*<div className="space-y-3 rounded-lg border border-gray-800 p-4">\s*<h2[^>]*>Schedule update)/,
     replace: '{isAdmin && status.updaterConfigured && (',
+  },
+
+  // Pages the desktop edition does not offer: out of the menu and the Ctrl+K search.
+  ...['Dashboard', 'Quiz', 'Retention'].map((label) => ({ file: LAYOUT, find: new RegExp(`^  \\{ label: '${label}', href: .*\\n`, 'm'), replace: '' })),
+
+  // A desktop window has no browser toolbar, so it gets a Back button.
+  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { useEffect" },
+  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n' },
+
+  // Cyberdigest without the Verification & source health tab.
+  {
+    file: CYBERDIGEST,
+    find: "const tabs = admin ? TABS : TABS.filter((t) => t !== 'Verification & source health' && t !== 'Administration');",
+    replace: "const tabs = (admin ? TABS : TABS.filter((t) => t !== 'Administration')).filter((t) => t !== 'Verification & source health');",
+  },
+
+  // The themed pop-up everywhere the desktop user acts: in place of the browser's plain alert boxes and confirm box, and for
+  // actions that only showed a line of text inside the page.
+  { file: TOAST, find: "import { createContext, useCallback, useContext, useState } from 'react';", replace: "import { createContext, useCallback, useContext, useEffect, useState } from 'react';" },
+  {
+    file: TOAST,
+    find: '  return (\n    <ToastContext.Provider',
+    replace: "  useEffect(() => {\n    (window as any).pmisToast = showToast;\n    window.alert = (message?: unknown) => showToast(String(message ?? ''), 'error');\n  }, [showToast]);\n\n  return (\n    <ToastContext.Provider",
+  },
+  {
+    file: 'apps/frontend/src/app/dashboard/reports/page.tsx',
+    find: "if (!confirm(`Activate \"${template.name}\"? The current active ${template.category}/${template.subType} template will be permanently deleted (file, metadata, and mappings removed).`)) return;",
+    replace: "if (!(await confirmDialog({ title: `Activate \"${template.name}\"?`, message: `The current active ${template.category}/${template.subType} template will be permanently deleted (file, metadata, and mappings removed).` }))) return;",
+  },
+  { file: CYBERDIGEST, find: 'setDraft({}); setMsg(ok); } catch (e) { setMsg(errMsg(e)); }', replace: "setDraft({}); setMsg(ok); toast(ok); } catch (e) { setMsg(errMsg(e)); toast(errMsg(e), 'error'); }" },
+  { file: CYBERDIGEST, find: 'await fn(); setMsg(ok); } catch (e) { setMsg(errMsg(e)); }', replace: "await fn(); setMsg(ok); toast(ok); } catch (e) { setMsg(errMsg(e)); toast(errMsg(e), 'error'); }" },
+  { file: CYBERDIGEST, find: 'await fn(); await loadList(); loadOne(); } catch (e) { setErr(errMsg(e)); }', replace: "await fn(); await loadList(); loadOne(); toast('Done'); } catch (e) { setErr(errMsg(e)); toast(errMsg(e), 'error'); }" },
+  { file: CYBERDIGEST, find: "      await onSubmit(reason);\n      setOpen(false);", replace: "      await onSubmit(reason);\n      toast(`${label}: done`);\n      setOpen(false);" },
+  { file: CYBERDIGEST, find: "const TABS = [", replace: "const toast = (message: string, type?: string) => (window as any).pmisToast?.(message, type);\nconst TABS = [" },
+  {
+    file: 'apps/frontend/src/app/dashboard/about/page.tsx',
+    find: "if (kind === 'check') await load('check');",
+    replace: "if (kind === 'check') { await load('check'); (window as any).pmisToast?.('Checked for updates', 'info'); }",
   },
 ];
 

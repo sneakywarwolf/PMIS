@@ -63,7 +63,11 @@ async function signIn() {
   if (!response.ok) throw new Error(`Local sign-in failed (${response.status})`);
 }
 
-const goHome = () => win.loadURL(stack.url + HOME);
+// History starts at Projects, so Back never returns to the waiting or sign-in pages.
+const goHome = async () => {
+  await win.loadURL(stack.url + HOME);
+  win.webContents.navigationHistory.clear();
+};
 
 async function guard(url) {
   const { origin, pathname } = new URL(url);
@@ -220,6 +224,10 @@ async function createWindow() {
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false },
   });
   win.once('ready-to-show', () => win.show());
+  // The mouse's Back button.
+  win.on('app-command', (_event, command) => {
+    if (command === 'browser-backward' && win.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack();
+  });
   buildMenu();
   session.defaultSession.setSpellCheckerEnabled(false);
   await waitingPage('Starting PMIS…');

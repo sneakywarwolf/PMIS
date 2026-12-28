@@ -2,6 +2,8 @@
 
 ## 1.1.7 (Unreleased)
 
+- Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
+- Change: bulk template upload shows its progress and reports what was imported and what failed, with the reason; error pop-ups stay longer.
 - New: **Desktop edition** (single user, no Docker) for Windows, Linux (.deb, AppImage) and macOS. See the Desktop page of the documentation.
 - New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated.
 - Change: ASV removed from all selectors and rejected by the server for now (enum value kept).

@@ -30,6 +30,7 @@ export function BulkTemplateUpload() {
   const [activate, setActivate] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(toDateInputValue(new Date()));
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
 
   const send = async (url: string, fields: Record<string, string>, zip: File) => {
     const data = new FormData();
@@ -39,7 +40,9 @@ export function BulkTemplateUpload() {
     try {
       return (await api.post(url, data, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
     } catch (error: any) {
-      toast([error.response?.data?.message || 'Bulk upload failed'].flat().join(' '), 'error');
+      const reason = [error.response?.data?.message || error.message || 'Bulk upload failed'].flat().join(' ');
+      setStatus(`Failed: ${reason}`);
+      toast(reason, 'error');
       return null;
     } finally {
       setBusy(false);
@@ -51,9 +54,12 @@ export function BulkTemplateUpload() {
     setItems([]);
     setResults([]);
     setIgnored([]);
+    setStatus('');
     if (!zip) return;
+    setStatus('Reading the .zip…');
     const preview = await send('/reports/templates/bulk/preview', {}, zip);
-    if (preview) setIgnored(preview.ignored);
+    if (preview) { setIgnored(preview.ignored); setStatus(''); }
+    if (preview) toast(`${preview.items.length} template(s) found. Check the types, then import.`, 'info');
     if (preview) setItems(preview.items.map((i: any) => ({ ...i, include: Boolean(i.category && i.subTypes.length) })));
   };
 
@@ -66,11 +72,23 @@ export function BulkTemplateUpload() {
   const run = async () => {
     if (!file || blocked) return;
     const chosen = selected.map(({ path, category, subTypes }) => ({ path, category, subTypes }));
+    setStatus(`Importing ${chosen.length} template(s). Each one is checked, so this can take a while…`);
+    toast(`Importing ${chosen.length} template(s)…`, 'info');
     const done = await send('/reports/templates/bulk/import', { items: JSON.stringify(chosen), activate: String(activate), effectiveFrom }, file);
     if (!done) return;
-    setResults(done.results);
+    const list: Result[] = done.results;
+    const failed = list.filter((r) => r.status === 'failed');
+    // Uploaded, but not activated although that was asked for: the message says why.
+    const held = list.filter((r) => r.status !== 'failed' && r.message);
+    const imported = list.length - failed.length;
+    setResults(list);
     setItems([]);
-    toast(`${done.results.filter((r: Result) => r.status !== 'failed').length} of ${done.results.length} templates imported`);
+    const summary = `${imported} of ${list.length} template(s) imported successfully${activate ? `, ${list.filter((r) => r.status === 'activated').length} activated` : ''}.`;
+    setStatus(summary);
+    if (imported) toast(summary, held.length ? 'info' : 'success');
+    for (const r of failed.slice(0, 3)) toast(`${r.path} failed: ${r.message}`, 'error');
+    if (failed.length > 3) toast(`${failed.length - 3} more template(s) failed. See the list below.`, 'error');
+    if (held.length) toast(`${held.length} template(s) were uploaded but not activated. See the list below.`, 'info');
   };
 
   return (
@@ -84,7 +102,11 @@ export function BulkTemplateUpload() {
         </p>
       </div>
       <input type="file" accept=".zip" disabled={busy} onChange={(e) => choose(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-400" />
-      {busy && <p className="flex items-center gap-2 text-sm text-gray-400"><Loader2 className="w-4 h-4 animate-spin" /> Working…</p>}
+      {(busy || status) && (
+        <p role="status" className={`flex items-center gap-2 text-sm ${status.startsWith('Failed') ? 'text-red-400' : 'text-gray-300'}`}>
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />}{status || 'Working…'}
+        </p>
+      )}
 
       {ignored.length > 0 && items.length > 0 && (
         <p className="text-xs text-gray-500 break-all">Not imported (Issue Log samples and other files): {ignored.join(', ')}</p>
