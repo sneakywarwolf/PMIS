@@ -46,7 +46,7 @@
     <h2>What it is</h2>
     <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. Windows is being finished first. The Linux and macOS packages have run only in automated builds, and their test builds predate the newest features.</div>
     <p>It is built from the same code as the Docker product, with a bundled database and local file storage. It includes Projects and findings, Reports and templates, Vulnerabilities, Cyberdigest, Report Contacts, Settings and About. A <em>Back</em> button replaces the browser&rsquo;s. You are the only user and always an Administrator; there is no login screen, Logout button or inactivity sign-out.</p>
-    <p>It does not include Dashboard, Quiz, Retention, user management, the Cyberdigest <em>Verification &amp; source health</em> tab, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The storage and database limits stay at 10 GB each.</p>
+    <p>It does not include Dashboard, Quiz, Retention, user management, the Cyberdigest <em>Verification &amp; source health</em> tab, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The retention periods under <em>Settings &gt; Workflow</em> are not shown. The storage and database limits stay at 10 GB each.</p>
     <p>Each installation keeps its own data. Nothing is shared between computers or with a PMIS server.</p>
   </section>
 
@@ -82,12 +82,13 @@
       <li><strong>Automatic backup:</strong> off, daily or weekly (<em>Preferences</em>). It runs when you close PMIS and keeps the newest seven.</li>
       <li><strong>Downloads:</strong> choose a folder, and open reports once saved (<em>Preferences</em>).</li>
       <li><strong>Health and support:</strong> <em>Help</em> has a database health and storage check, and a diagnostic log export with e-mail addresses, passwords and tokens removed. Client names may remain, so read it before sending.</li>
-      <li><strong>Keyboard:</strong> Ctrl+K search, Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back. Files can be dragged onto upload pages.</li>
+      <li><strong>Keyboard:</strong> Ctrl+K search (pages, projects and findings), Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back. Files can be dragged onto upload pages.</li>
       <li><strong>Safety:</strong> PMIS warns before closing during a report or import, and checks free disk space before installing, importing and generating.</li>
       <li><strong>Colours from the screen (Windows):</strong> under <em>Settings &gt; Workflow</em>, the eyedropper beside a severity colour takes it from any point on your screens. Click to pick, Esc to cancel.</li>
       <li><strong>First run:</strong> the Projects page lists what a first report needs: Report Contacts, templates and a backup folder.</li>
       <li><strong>Unsaved changes:</strong> PMIS asks before you leave a page, or close it, with typed changes that were not saved.</li>
       <li><strong>Saved files:</strong> after saving a report or other file, <em>Show in folder</em> opens where it went.</li>
+      <li><strong>Project handover:</strong> <em>Export</em> and <em>Import</em> move one project between installations, including a PMIS server (see the <a href="user-guide.html#projects">User guide</a>).</li>
       <li><strong>Repair:</strong> run the installer again. Your data is not touched.</li>
     </ul>
   </section>

@@ -76,7 +76,6 @@
     </table></div>
     <p>"Within scope" means projects the user leads, or projects whose tester belongs to the user's team. Permissions are enforced by the server, not just hidden in the interface.</p>
     <p><strong>The table shows the defaults.</strong> An Admin can change them under <em>Settings &gt; RBAC</em>, which lists every feature covered by access control (63, in 10 groups: Dashboard, Projects, Findings, Vulnerability Database, Reports, Report Templates, Quiz, Users, Retention, Updates) with a switch per role for AVP, Team Lead and Tester. Admins always have every feature, and the switch for Admin is locked on. The Settings panel is not a feature: it is only ever available to Admins. A switch decides whether a role may use a feature at all; the scope rules above (own projects, own team) still apply on top of it. Changes apply to everyone as soon as they are saved, and a menu item or button disappears for a role that has lost the feature. <em>Reset to defaults</em> restores the table above.</p>
-    <p><strong>Hand a project over:</strong> <em>Export</em> on a project saves its details, findings and PoC images as a <code>.pmisproject</code> file; <em>Import</em> on the Projects page creates a project from it. Set a passphrase: without one, anyone holding the file can read the findings. Generated reports and change history are not included.</p>
   </section>
 
   <section id="projects">
@@ -91,8 +90,17 @@
       <li><strong>Status</strong> updates automatically: <em>Not started</em> when created, <em>In progress</em> when the first finding is added, and <em>Completed</em> when a report is generated.</li>
       <li><strong>Compliance status</strong> (Compliant, Non-Compliant, In-Progress) is set by you and printed in reports.</li>
       <li><strong>Completed projects stay editable</strong> by authorized users. Every field change is recorded, and Team Leads, AVPs and Admins can see the change history on the project page.</li>
-      <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search projects you can open.</li>
+      <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search pages, projects and findings (vulnerability name, CVE, CWE, tester notes, or an exact affected instance). Only projects you can open are searched.</li>
+      <li><strong>Pinned and recent</strong> projects are listed above the project list and first in <kbd>Ctrl</kbd>+<kbd>K</kbd>. Pin one with the pin beside its name. This is remembered in each browser.</li>
       <li>Hover tips throughout PMIS appear after one second.</li>
+    </ul>
+    <h3>Handing a project to another PMIS</h3>
+    <p><em>Export</em> on a project saves its details, findings and PoC images as a <code>.pmisproject</code> file. <em>Import</em> on the Projects page creates a new project from it. Exporting needs the right to generate reports; importing needs the rights to create projects and add findings.</p>
+    <ul class="plain">
+      <li>Set a passphrase of at least 8 characters. It encrypts the file; without one, anyone holding the file can read the findings. A lost passphrase cannot be recovered.</li>
+      <li>The person importing becomes the project&rsquo;s tester.</li>
+      <li>A finding whose vulnerability is not the same in the importer&rsquo;s library is copied into the project. The library itself is never changed.</li>
+      <li>Generated reports, the report template and the change history are not included. The importer&rsquo;s active template for the testing type is used.</li>
     </ul>
   </section>
 
@@ -246,7 +254,7 @@
       <li><strong>Deleting a user</strong> deactivates the account immediately. Reactivating within 24 hours restores it with its data. After 24 hours, the data and files of projects the user owns are purged permanently.</li>
       <li><strong>Templates</strong>: see <a href="reports.html#templates">Reports</a>.</li>
       <li><strong>Temporarily locked accounts</strong> (Admin only, at the top of <em>User Management</em>): accounts locked after too many failed sign-ins, with name, email, role, the reason, when the lock started, when it ends and a live countdown. <em>Unlock User</em> asks for confirmation, removes the lock at once and records who did it in the activity log. The person still needs their password. Locks end by themselves; the list updates without a refresh. How many failures lock an account (3 to 20) and for how long (1 to 240 minutes) is set under <em>Settings &gt; Security</em>; a change applies to later locks, and accounts that are already locked keep their unlock time.</li>
-      <li><strong>Settings</strong>: application name, logo and favicon (browser tab, sidebar, login page), colours, table density, rows per page, severity names and colours (also printed in reports), session timeout, password policy, retention periods, storage and database size quotas (enforced: uploads are refused at the storage quota; creating or changing data is refused with HTTP 507 at the database quota, while viewing, deleting and Settings keep working), the largest file allowed for each accepted upload format (<em>Attachments</em>), which roles get which notifications, which roles may use each feature (<em>RBAC</em>), Issue Log columns, and date, time and number formats. Every setting takes effect for everyone once saved. Every change is recorded, with the person&rsquo;s name and role, in the settings history.</li>
+      <li><strong>Settings</strong>: application name, logo and favicon (browser tab, sidebar, login page), colours, table density, rows per page, severity names and colours (also printed in reports; the defaults are Critical <code>#C00000</code>, High <code>#FF0000</code>, Medium <code>#FFC000</code>, Low <code>#FFFF00</code> and Informational <code>#92D050</code>), session timeout, password policy, retention periods, storage and database size quotas (enforced: uploads are refused at the storage quota; creating or changing data is refused with HTTP 507 at the database quota, while viewing, deleting and Settings keep working), the largest file allowed for each accepted upload format (<em>Attachments</em>), which roles get which notifications, which roles may use each feature (<em>RBAC</em>), Issue Log columns, and date, time and number formats. Every setting takes effect for everyone once saved. Every change is recorded, with the person&rsquo;s name and role, in the settings history.</li>
       <li><strong>Updates</strong>: the <em>About</em> page shows the running version and newer releases. On a Docker installation, update by following <a href="deployment.html#upgrade">Upgrading</a>.</li>
     </ul>
   </section>

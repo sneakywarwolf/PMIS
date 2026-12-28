@@ -3,15 +3,16 @@
 ## 1.1.8 (Unreleased)
 
 - New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) and macOS packages can be built but are held until the Windows edition is approved.
-  - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out; nothing is deleted by age.
+  - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out, including Logout, the inactivity sign-out and the retention periods; nothing is deleted by age.
   - Manual or automatic (daily, weekly) encrypted backup and restore; database health and storage check; diagnostic log export with addresses, passwords and tokens removed.
   - Signed in-app updates and updates from a file (Windows), database copy before an upgrade, repair by running the installer again.
   - Download folder, open reports after saving, remembered window size, Back button, keyboard shortcuts, drag-and-drop, warning before closing during a report or import, disk space checks.
 - New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated. The page shows progress and says what was imported and what failed, with the reason.
+- Database: one new migration (project export and import audit events), applied automatically.
 - Fix: **upgrading a database created before 1.1.3** (including 1.1.2 and earlier releases) was refused. The older migrations are shipped again, applied automatically, and the upgrade check compares against the baseline schema instead of the newest one.
 - Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
 - Change: error pop-ups stay on screen longer.
-- Change (desktop): about 7,000 files the app never reads are left out of the installer, and only the English Electron language pack is shipped, so it is smaller and quicker to install.
+- Change (desktop): about 7,000 files the app never reads are left out of the installer, and only the English Electron language pack is shipped, so it is smaller (the Windows installer went from about 262 MB to 243 MB) and quicker to install.
 - New (desktop): asks before leaving a page or closing with typed changes that were not saved; offers "Show in folder" after saving a file; a new installation shows what it needs before its first report.
 - New: **export and import a project**, to hand an engagement with its findings and PoC images to another PMIS. The `.pmisproject` file can be encrypted with a passphrase. The importer becomes the tester; vulnerabilities that differ from the local Vulnerability DB are copied into the project, never into the DB. Generated reports and change history are not included.
 - New: Ctrl+K also searches findings (name, CVE, CWE, notes), only in projects you may open.

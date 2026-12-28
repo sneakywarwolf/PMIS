@@ -1,6 +1,6 @@
 # PMIS desktop edition
 
-A single-user build of PMIS for Windows, then Linux. It builds from a copy of `../apps` and never edits it.
+A single-user build of PMIS for Windows, then Linux and macOS. It builds from a copy of `../apps` and never edits it.
 
 `shell/` is the Windows app: it starts the bundled services, signs in as the local Administrator and shows PMIS. The
 installer is per-user and **unsigned**, so Windows SmartScreen warns on first run ("More info", then "Run anyway").
@@ -33,14 +33,16 @@ Keep the desktop API in `TZ=UTC`, as the containers are: report dates follow the
 
 | Path | Purpose |
 |---|---|
-| `overlay/` | Files added to, or replacing files in, the copy. Today: local-disk storage |
-| `patches.mjs` | One or two line edits to the copy; the build stops if PMIS changes that code |
+| `overlay/` | Files added to, or replacing files in, the copy: local-disk storage, Report Contacts and the desktop-only components |
+| `patches.mjs` | Small edits to the copy; the build stops if PMIS changes that code |
 | `overlay.lock.json` | Hash of each upstream file the overlay replaces. The build stops if one changes |
 | `shims/` | Stand-ins for `ioredis`, `bullmq` and `@nestjs/bullmq`, swapped in after compiling |
 | `runtime/loopback.cjs` | Makes the API listen on 127.0.0.1 only |
 | `runtime/stack.mjs` | Starts database, API and web interface for the app |
 | `shell/` | Electron window, updater and installer configuration |
 | `runtime/postgres.mjs` | Starts and stops the bundled PostgreSQL |
+
+The main window's only bridge to the shell is `shell/preload.cjs`; no file path or screen image crosses it.
 
 After reviewing an upstream change to a replaced file, run `npm run assemble -- --update-lock`.
 
@@ -52,7 +54,8 @@ so one entry fills both placeholders. These entries are contact details only; th
 ## What differs from the server product
 
 `patches.mjs` removes the Notifications, RBAC, System and Easter Egg settings tabs and the retention job (nothing is deleted
-by age), polls Cyberdigest at start-up, and adjusts the About page. Storage and database quotas stay at the 10 GB defaults.
+by age) and the retention periods, the Cyberdigest Verification & source health tab, Logout and the inactivity sign-out. It polls
+Cyberdigest at start-up and adjusts the About page. Storage and database quotas stay at the 10 GB defaults.
 
 ## Releases and updates
 
@@ -67,7 +70,9 @@ node scripts/update-keygen.mjs ~/pmis-update.key
 git add shell/update-key.pub
 ```
 
-Commit the public key before the first release: apps built without it never update themselves.
+The public key in `shell/update-key.pub` is committed. Run the above only to replace it: installed apps accept only updates signed
+with the key they were built with, so after a change they need a manual reinstall. Keep the private key backed up and out of Git.
+CI signs its upgrade test with a throwaway key and restores the committed one before building the installer offered for download.
 
 Then, for each release, either:
 
@@ -107,7 +112,11 @@ one; the database is copied first.
 | Help > Database health and storage | Reads every table, looks for every stored file, shows sizes and free space |
 | Help > Export diagnostic log | Logs with e-mail addresses, passwords, tokens and user names removed. Client names may remain |
 | File > Install update from file | For computers without internet: `PMIS-update.json`, its `.sig` and the installer in one folder |
-| Closing the window | Warns when a report or import is still running |
+| Closing the window | Warns about unsaved typing, and when a report or import is still running |
+| Leaving a page | Asks first if something typed was not saved |
+| After saving a file | Show in folder |
+| Projects page, new installation | Lists Report Contacts, templates and automatic backup until each is done |
+| Settings > Workflow (Windows) | Picks a severity colour from anywhere on the screen. A picture of each display is shown; the page receives only the clicked colour |
 | Keyboard, mouse | Ctrl+K search, Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back; drag files onto upload pages |
 
 The installer needs 3 GB free, and PMIS refuses uploads and report generation below 500 MB. To repair a damaged installation,
@@ -117,6 +126,11 @@ run the installer again; data is not touched.
 
 Each Windows user's database, files and logs are in `%LOCALAPPDATA%\PMIS`. Uninstalling keeps them. The database password is
 encrypted with the Windows credential store; the database and files themselves are not encrypted, so use BitLocker.
+
+## Installer contents
+
+`scripts/stage.mjs` leaves out source maps and type declarations (not TypeScript's own library files, which the seed needs), and
+`electron-builder` ships only the `en-US` language pack.
 
 ## Not done yet
 
