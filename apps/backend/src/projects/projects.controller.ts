@@ -1,7 +1,10 @@
-import { Controller, Get, Post, HttpCode, Put, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, HttpCode, Put, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile, BadRequestException, Res } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AttachmentSizeGuard, assertAttachmentSize, attachmentMulterLimits } from '../common/attachment-upload';
 import { ApiTags, ApiOperation, ApiConsumes } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { ProjectTransferService } from './transfer/project-transfer.service';
+import { PACKAGE_MAX_BYTES } from './transfer/project-package';
 import { ProjectsService } from './projects.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
@@ -14,7 +17,7 @@ import { Permission } from '../common/permissions';
 @ApiTags('Projects')
 @Controller('projects')
 export class ProjectsController {
-  constructor(private readonly projectsService: ProjectsService, private readonly siteMapImports: SiteMapImportService) {}
+  constructor(private readonly projectsService: ProjectsService, private readonly siteMapImports: SiteMapImportService, private readonly transfer: ProjectTransferService) {}
 
   @Get()
   @Permission('projects.view')
@@ -68,6 +71,27 @@ export class ProjectsController {
     const ipAddress = request.ip || 'unknown';
     const userAgent = request.headers['user-agent'] || 'unknown';
     return this.projectsService.update(id, dto, user, ipAddress, userAgent);
+  }
+
+  // Declared before the ':id' routes so "import" is never read as a project id.
+  @Post('import')
+  @Permission('projects.create')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PACKAGE_MAX_BYTES, files: 1 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Create a project from a .pmisproject file' })
+  async importProject(@UploadedFile() file: Express.Multer.File, @Body('passphrase') passphrase: string, @CurrentUser() user: User, @Req() request: any) {
+    return this.transfer.import(file?.buffer, passphrase, user, { ipAddress: request.ip || 'unknown', userAgent: request.headers['user-agent'] || 'unknown' });
+  }
+
+  @Post(':id/export')
+  @HttpCode(200)
+  @Permission('reports.generate')
+  @ApiOperation({ summary: 'Download a project with its findings and PoC images, optionally encrypted' })
+  async exportProject(@Param('id') id: string, @Body('passphrase') passphrase: string, @CurrentUser() user: User, @Req() request: any, @Res() response: Response) {
+    const { file, fileName } = await this.transfer.export(id, passphrase, user, { ipAddress: request.ip || 'unknown', userAgent: request.headers['user-agent'] || 'unknown' });
+    response.setHeader('Content-Type', 'application/octet-stream');
+    response.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    response.send(file);
   }
 
   @Post(':id/reassign')

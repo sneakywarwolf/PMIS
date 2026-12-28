@@ -12,6 +12,7 @@
 - Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
 - Change: error pop-ups stay on screen longer.
 - New (desktop): asks before leaving a page or closing with typed changes that were not saved; offers "Show in folder" after saving a file; a new installation shows what it needs before its first report.
+- New: **export and import a project**, to hand an engagement with its findings and PoC images to another PMIS. The `.pmisproject` file can be encrypted with a passphrase. The importer becomes the tester; vulnerabilities that differ from the local Vulnerability DB are copied into the project, never into the DB. Generated reports and change history are not included.
 - New: Ctrl+K also searches findings (name, CVE, CWE, notes), only in projects you may open.
 - New: pinned and recently opened projects are listed above the project list and first in Ctrl+K. They are remembered in each browser.
 - Change: default severity colours are now Critical `#C00000`, High `#FF0000`, Medium `#FFC000`, Low `#FFFF00`, Informational `#92D050` (badges, charts and the Severity cell in reports). Colours an Admin has saved in Settings > Workflow are kept.

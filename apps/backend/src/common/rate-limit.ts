@@ -9,7 +9,8 @@ const WINDOW_MS = 60_000;
 // Expensive endpoints (file imports, template/report generation) get an extra, much smaller per-user budget.
 const HEAVY = [
   /^POST \/findings\/((nessus|fortify)\/(preview|import)|import(\/preview)?|upload-poc-image)$/,
-  /^POST \/projects\/[^/]+\/(nmap-import|site-map)$/,
+  /^POST \/projects\/[^/]+\/(nmap-import|site-map|export)$/,
+  /^POST \/projects\/import$/,
   /^POST \/reports\/(generate|templates(\/bulk\/(preview|import))?)$/,
   /^GET \/reports\/issue-log\/[^/]+$/,
   /^GET \/vulnerabilities\/export$/,

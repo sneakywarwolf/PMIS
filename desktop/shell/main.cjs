@@ -327,7 +327,7 @@ function onDownload(_event, item) {
 }
 
 // Requests that write reports, templates, evidence or imported data.
-const WRITES = /^\/api\/(reports\/(generate|templates)|findings\/|projects\/[^/]+\/(nmap-import|site-map)|vulnerabilities\/bulk-upload)/;
+const WRITES = /^\/api\/(reports\/(generate|templates)|findings\/|projects\/import|projects\/[^/]+\/(nmap-import|site-map)|vulnerabilities\/bulk-upload)/;
 let spaceWarned = 0;
 
 function watchRequests() {

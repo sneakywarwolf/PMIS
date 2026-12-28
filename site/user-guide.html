@@ -76,6 +76,7 @@
     </table></div>
     <p>"Within scope" means projects the user leads, or projects whose tester belongs to the user's team. Permissions are enforced by the server, not just hidden in the interface.</p>
     <p><strong>The table shows the defaults.</strong> An Admin can change them under <em>Settings &gt; RBAC</em>, which lists every feature covered by access control (63, in 10 groups: Dashboard, Projects, Findings, Vulnerability Database, Reports, Report Templates, Quiz, Users, Retention, Updates) with a switch per role for AVP, Team Lead and Tester. Admins always have every feature, and the switch for Admin is locked on. The Settings panel is not a feature: it is only ever available to Admins. A switch decides whether a role may use a feature at all; the scope rules above (own projects, own team) still apply on top of it. Changes apply to everyone as soon as they are saved, and a menu item or button disappears for a role that has lost the feature. <em>Reset to defaults</em> restores the table above.</p>
+    <p><strong>Hand a project over:</strong> <em>Export</em> on a project saves its details, findings and PoC images as a <code>.pmisproject</code> file; <em>Import</em> on the Projects page creates a project from it. Set a passphrase: without one, anyone holding the file can read the findings. Generated reports and change history are not included.</p>
   </section>
 
   <section id="projects">

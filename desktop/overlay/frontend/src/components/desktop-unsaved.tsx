@@ -9,13 +9,13 @@ import { api } from '@/contexts/auth-context';
 // What was typed into since the last save. An element that has left the page (dialog closed, page changed) no longer counts.
 const edited = new Set<Element>();
 // Requests that are not a save.
-const NOT_A_SAVE = /presence|auth\/|preview|parse/;
+const NOT_A_SAVE = /presence|auth\/|preview|parse|export/;
 
 export const unsaved = () => Array.from(edited).some((el) => el.isConnected);
 
 /** Whether typing here is work that could be lost, as opposed to searching or filtering. */
 function counts(el: Element) {
-  if (el.matches('[type=search], [type=file], [role=combobox], input[placeholder*="earch"]')) return false;
+  if (el.matches('[data-no-dirty], [type=search], [type=file], [role=combobox], input[placeholder*="earch"]')) return false;
   if (el.matches('select, [type=checkbox], [type=radio]')) {
     return Boolean(el.closest('form, [role=dialog], .fixed.inset-0')) || window.location.pathname.startsWith('/dashboard/settings');
   }
