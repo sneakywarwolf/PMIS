@@ -1,7 +1,7 @@
 // node test/ui.mjs <installed PMIS program> <empty folder> [extra arguments]
 // Drives the installed app through the desktop features. The same list runs on every system the edition ships for, so a
 // feature that works on one and not on another fails the build there.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { _electron } from 'playwright-core';
 
@@ -20,6 +20,20 @@ const pageErrors = [];
 win.on('pageerror', (e) => pageErrors.push(e.message.slice(0, 200)));
 win.setDefaultTimeout(30_000);
 
+/** Where the app is when a step fails: what its window says, and the end of its logs. */
+async function diagnose() {
+  const window = await Promise.race([
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => `${w.getTitle()} | ${w.webContents.getURL().slice(0, 80)}`)),
+    new Promise((r) => setTimeout(() => r('the main process did not answer in 10 s'), 10_000)),
+  ]).catch((e) => e.message);
+  console.log('      windows:', JSON.stringify(window));
+  const logs = [path.join(dataDir, 'pgdata.log'), path.join(dataDir, 'logs', 'api.log'), path.join(dataDir, 'logs', 'web.log')];
+  for (const file of logs.filter((f) => existsSync(f))) {
+    console.log(`      --- ${path.basename(file)}\n${readFileSync(file, 'utf8').split('\n').slice(-12).join('\n')}`);
+  }
+  console.log('      data folder:', readdirSync(dataDir).join(' '));
+}
+
 const failed = [];
 async function check(name, work) {
   try {
@@ -28,7 +42,8 @@ async function check(name, work) {
   } catch (error) {
     failed.push(name);
     console.log(`FAIL  ${name}: ${error.message.split('\n')[0].slice(0, 300)}`);
-    await win.screenshot({ path: path.join(shots, `${failed.length}.png`) }).catch(() => {});
+    await diagnose().catch((e) => console.log('      no diagnostics:', e.message));
+    await win.screenshot({ path: path.join(shots, `${failed.length}.png`), timeout: 10_000 }).catch(() => {});
     await win.keyboard.press('Escape').catch(() => {});
   }
 }
@@ -225,9 +240,15 @@ await check('backup, then restore', async () => {
   await passphraseFor('backup');
   await until(async () => (await said()).includes('Backup saved'), `it said ${JSON.stringify(await said())}`, 180);
   expect(existsSync(file), 'no backup file');
-  await passphraseFor('restore');
-  await until(async () => (await said()).includes('Backup restored'), `it said ${JSON.stringify(await said())}`, 180);
-  await win.waitForURL(/dashboard\/projects/);
+  // Three times over: a stall here has been seen once on Windows, not every time.
+  for (let round = 1; round <= 3; round++) {
+    const before = (await said()).filter((m) => m === 'Backup restored').length;
+    const started = Date.now();
+    await passphraseFor('restore');
+    await until(async () => (await said()).filter((m) => m === 'Backup restored').length > before, `restore ${round} of 3 did not finish; it said ${JSON.stringify(await said())}`, 300);
+    console.log(`      restore ${round} of 3 took ${Math.round((Date.now() - started) / 1000)} s`);
+    await win.waitForURL(/dashboard\/projects/);
+  }
   const kept = await win.evaluate((id) => fetch(`/api/projects/${id}`, { credentials: 'include' }).then((r) => r.status), project);
   expect(kept === 200, 'the project is not there after the restore');
 });
