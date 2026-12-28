@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Desktop edition - PMIS-Project Management for Information Security</title>
-  <meta name="description" content="The single-user Windows edition of PMIS: what it includes, installing, data and backup, updates, and which changes reach Docker and desktop.">
+  <meta name="description" content="The single-user desktop edition of PMIS: what it includes, installing, data and backup, updates, and which changes reach Docker and desktop.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PMIS documentation">
   <meta name="theme-color" content="#12302a">
@@ -36,7 +36,7 @@
   <div class="wrap">
     <p class="crumb">PMIS documentation</p>
     <h1>Desktop edition</h1>
-    <p class="tagline">A single-user Windows edition of PMIS that runs entirely on your computer, without Docker.</p>
+    <p class="tagline">A single-user edition of PMIS for Windows, Linux and macOS that runs entirely on your computer, without Docker.</p>
   </div>
 </header>
 
@@ -44,7 +44,7 @@
 
   <section id="about">
     <h2>What it is</h2>
-    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. The Linux package is not built.</div>
+    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. The Linux and macOS packages have been tested only by automated builds.</div>
     <p>It is built from the same code as the Docker product, with a bundled database and local file storage. It includes Projects and findings, Reports and templates, Vulnerabilities, Cyberdigest, Report Contacts, Settings and About. You are the only user and always an Administrator; there is no login screen.</p>
     <p>It does not include Dashboard, Quiz, Retention, user management, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The storage and database limits stay at 10 GB each.</p>
     <p>Each installation keeps its own data. Nothing is shared between computers or with a PMIS server.</p>
@@ -52,32 +52,40 @@
 
   <section id="install">
     <h2>Installing</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>System</th><th>Package</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Windows x64</td><td><code>PMIS-Setup-X.Y.Z.exe</code></td><td>Also runs on Windows on ARM, under emulation</td></tr>
+        <tr><td>Ubuntu 24.04, Debian 12 (x64, ARM64)</td><td><code>.deb</code></td><td>Recommended on Linux</td></tr>
+        <tr><td>Other Linux (x64, ARM64)</td><td><code>.AppImage</code></td><td>Needs a sandbox Ubuntu 23.10 and later may refuse; prefer the <code>.deb</code> there</td></tr>
+        <tr><td>macOS (Apple Silicon, Intel)</td><td><code>.dmg</code></td><td>Not notarised</td></tr>
+      </tbody>
+    </table></div>
     <ul class="plain">
-      <li>Windows, x64. On Windows on ARM it runs under emulation.</li>
-      <li>Keep at least 3&nbsp;GB free on drive C:.</li>
-      <li>Install once. Afterwards open PMIS from the desktop or Start Menu shortcut.</li>
-      <li>It installs for your Windows account only, without an administrator prompt.</li>
-      <li>The installer is not signed, so SmartScreen warns: choose <em>More info</em>, then <em>Run anyway</em>.</li>
+      <li>Keep at least 3&nbsp;GB free for installing.</li>
+      <li><strong>Windows:</strong> installs for your account only, without an administrator prompt, and adds desktop and Start Menu shortcuts. It is not signed, so SmartScreen warns: choose <em>More info</em>, then <em>Run anyway</em>.</li>
+      <li><strong>Linux:</strong> <code>sudo apt install ./PMIS-X.Y.Z-linux-amd64.deb</code> (or <code>arm64</code>). An unlocked secret store (GNOME Keyring or KWallet) is required.</li>
+      <li><strong>macOS:</strong> drag PMIS to Applications, try to open it once, then allow it under System Settings &gt; Privacy &amp; Security.</li>
     </ul>
   </section>
 
   <section id="data">
     <h2>Data, backup and report contacts</h2>
-    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code>. Uninstalling keeps them. The files are not encrypted by PMIS, so use BitLocker.</p>
+    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows), <code>~/.local/share/PMIS</code> (Linux) or <code>~/Library/Application Support/PMIS/data</code> (macOS). Uninstalling keeps them. The files are not encrypted by PMIS, so use disk encryption (BitLocker, LUKS or FileVault).</p>
     <p><em>File &gt; Back up</em> writes everything to one file, encrypted with a passphrase of at least 12 characters. <em>File &gt; Restore</em> replaces the current data with a backup, on this or another computer. A lost passphrase cannot be recovered.</p>
     <p><em>Report Contacts</em> holds the Tester, Team Lead and Manager printed on reports. The Manager is also the AVP.</p>
   </section>
 
   <section id="updates">
     <h2>Updates</h2>
-    <p>The app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if the release is signed with the maintainer's update key, and copies the database first.</p>
+    <p>On Windows, the app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if the release is signed with the maintainer's update key, and copies the database first. On Linux and macOS, install the newer package over the old one; the database is copied first.</p>
   </section>
 
   <section id="platforms">
     <h2>Which changes reach Docker and desktop</h2>
     <p>Features flow one way. A change under <code>apps/</code> reaches both products; a change under <code>desktop/</code> reaches the desktop edition only.</p>
     <div class="table-wrap"><table>
-      <thead><tr><th>Where the change is made</th><th>Docker PMIS</th><th>Windows desktop</th></tr></thead>
+      <thead><tr><th>Where the change is made</th><th>Docker PMIS</th><th>Desktop</th></tr></thead>
       <tbody>
         <tr><td><code>apps/</code> (for example bulk template upload)</td><td>Yes</td><td>Yes, with the exceptions below</td></tr>
         <tr><td><code>desktop/</code> (for example Report Contacts, backup, installer)</td><td>No</td><td>Yes</td></tr>

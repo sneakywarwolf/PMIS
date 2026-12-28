@@ -2,6 +2,7 @@
 
 ## 1.1.7 (Unreleased)
 
+- New: **Desktop edition** (single user, no Docker) for Windows, Linux (.deb, AppImage) and macOS. See the Desktop page of the documentation.
 - New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated.
 - Change: ASV removed from all selectors and rejected by the server for now (enum value kept).
 - New: **NPCI** compliance type, independent of PCI / VAPT / Cert-In, with the same Testing Types (Web, API, Mobile, Thick Client, Network, SCR). Available in project create/edit and template upload. Migration `npci_compliance_type` (additive).
