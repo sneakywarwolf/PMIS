@@ -11,6 +11,7 @@ import { api, useAuth } from '@/contexts/auth-context';
 import { useToast } from '@/components/toast-provider';
 import { useConfirm } from '@/components/confirm-provider';
 import { toDateInputValue } from '@/lib/datetime';
+import { BulkTemplateUpload } from '@/components/bulk-template-upload';
 import { useBranding } from '@/contexts/branding-context';
 
 const subTypeIcons: any = {
@@ -100,6 +101,7 @@ export default function ReportsPage() {
         {activeTab === 'upload' && (
           <motion.div key="upload" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <TemplateUploader />
+            <BulkTemplateUpload />
           </motion.div>
         )}
         {activeTab === 'mapping' && (

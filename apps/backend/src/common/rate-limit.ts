@@ -10,7 +10,7 @@ const WINDOW_MS = 60_000;
 const HEAVY = [
   /^POST \/findings\/((nessus|fortify)\/(preview|import)|import(\/preview)?|upload-poc-image)$/,
   /^POST \/projects\/[^/]+\/(nmap-import|site-map)$/,
-  /^POST \/reports\/(generate|templates)$/,
+  /^POST \/reports\/(generate|templates(\/bulk\/(preview|import))?)$/,
   /^GET \/reports\/issue-log\/[^/]+$/,
   /^GET \/vulnerabilities\/export$/,
   /^POST \/(users|vulnerabilities)\/bulk-upload$/,
