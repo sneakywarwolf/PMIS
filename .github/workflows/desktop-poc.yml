@@ -291,7 +291,9 @@ jobs:
           echo "NEXT_VERSION=$next" >> "$GITHUB_ENV"
       - name: Upgrade the .deb through the app's own updater, with the system's pkexec
         run: |
-          sudo apt-get install -y -qq --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
+          # --reinstall: the package installed above has the same version, and apt would otherwise keep it, with the real key.
+          sudo apt-get install -y -qq --reinstall --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
+          if git show HEAD:desktop/shell/update-key.pub | cmp -s - /opt/PMIS/resources/update-key.pub; then echo "The test package was not installed"; exit 1; fi
           # Stands in for the person typing their password.
           echo 'polkit.addRule(function(action, subject) { if (action.id == "org.freedesktop.policykit.exec" && subject.user == "'"$(id -un)"'") return polkit.Result.YES; });' \
             | sudo tee /etc/polkit-1/rules.d/49-pmis-test.rules >/dev/null
@@ -303,20 +305,22 @@ jobs:
           sudo rm /etc/polkit-1/rules.d/49-pmis-test.rules
       - name: Root refuses a package that was swapped or signed by someone else
         run: |
-          sudo apt-get install -y -qq --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
+          sudo apt-get install -y -qq --reinstall --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
           t=$(mktemp -d)
           cp desktop/.build/dist-next/*.deb desktop/.build/dist-next/PMIS-update-linux-*-deb.json* "$t/"
           manifest=$(ls "$t"/*.json)
           package=$(ls "$t"/*.deb)
+          # Each must be refused for its own reason: any other failure would prove nothing.
           refuse() {
-            if sudo /opt/PMIS/resources/pmis/node /opt/PMIS/resources/update-helper.cjs "$manifest" "$package"; then echo "Accepted: $1"; exit 1; fi
+            if out=$(sudo /opt/PMIS/resources/pmis/node /opt/PMIS/resources/update-helper.cjs "$manifest" "$package" 2>&1); then echo "Accepted: $1"; exit 1; fi
+            echo "$out" | grep -q "$2" || { echo "$out"; echo "Not refused for the reason expected: $1"; exit 1; }
             echo "Refused: $1"
           }
           head -c 64 /dev/urandom | base64 -w0 > "$manifest.sig"
-          refuse "another signature"
+          refuse "another signature" "not signed with the PMIS update key"
           cp desktop/.build/dist-next/PMIS-update-linux-*-deb.json.sig "$t/"
           printf x >> "$package"
-          refuse "a changed package"
+          refuse "a changed package" "does not match the signed update"
       - name: Upgrade the AppImage through the app's own updater
         run: |
           mkdir -p "$RUNNER_TEMP/ai"
