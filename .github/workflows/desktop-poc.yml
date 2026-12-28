@@ -185,6 +185,8 @@ jobs:
   # Linux: build the packages on each architecture, install the .deb on Ubuntu and on a clean Debian, run the report scenario
   # on the installed files and open the app.
   linux:
+    # Off by default: Windows is finished and approved first. A commit message containing [all-platforms] turns it on.
+    if: contains(github.event.head_commit.message, '[all-platforms]')
     strategy:
       fail-fast: false
       matrix:
@@ -252,6 +254,8 @@ jobs:
   # macOS: build the .dmg on each architecture, install the app from it, run the report scenario and open it. The app is
   # ad-hoc signed only, so this does not show what Gatekeeper does with a downloaded copy.
   macos:
+    # Off by default: Windows is finished and approved first. A commit message containing [all-platforms] turns it on.
+    if: contains(github.event.head_commit.message, '[all-platforms]')
     strategy:
       fail-fast: false
       matrix:
@@ -341,6 +345,8 @@ jobs:
   # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
   parity:
     needs: [desktop, installer, arm64, linux, server]
+    # linux may be skipped; anything that failed still stops the comparison.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -355,15 +361,16 @@ jobs:
           node desktop/test/compare.mjs parity/server.json parity/desktop-ubuntu-latest.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-installed.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-arm64.json
-          node desktop/test/compare.mjs parity/server.json parity/desktop-linux-x64.json
-          node desktop/test/compare.mjs parity/server.json parity/desktop-linux-arm64.json
-          node desktop/test/compare.mjs parity/server.json parity/desktop-debian-x64.json
-          node desktop/test/compare.mjs parity/server.json parity/desktop-debian-arm64.json
+          if [ "${{ needs.linux.result }}" = success ]; then
+            for name in linux-x64 linux-arm64 debian-x64 debian-arm64; do
+              node desktop/test/compare.mjs parity/server.json "parity/desktop-$name.json"
+            done
+          fi
 
   # Separate, so that waiting for a macOS runner never holds back the comparison for the other platforms.
   parity-macos:
     needs: [macos, server]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.macos.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:
