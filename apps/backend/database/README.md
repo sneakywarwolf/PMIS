@@ -51,9 +51,9 @@ fail on it ("type already exists"). `baseline-guard.js` handles that automatical
 |---|---|
 | Empty database | nothing; `migrate deploy` builds it from the baseline |
 | Baseline already recorded | nothing |
-| Full old history (last one: `20261106000000_cyberdigest_system_evidence`) **and** the schema equals `schema.prisma` exactly | the baseline is recorded as applied **without running it**; no table is touched |
-| Old history incomplete | refused, with the migration it needs. Upgrade first with the release that still contains the individual migrations, then upgrade again |
-| Old history complete but the schema differs (manual changes) | refused. Compare with `prisma migrate diff` |
+| Full old history (last one: `20261106000000_cyberdigest_system_evidence`) **and** the schema equals the baseline schema exactly | the baseline is recorded as applied **without running it**; no table is touched |
+| Old history incomplete (for example 1.1.2) | the remaining old migrations in `prisma/legacy/` are applied, then it is treated as below. A history holding anything PMIS never shipped is refused |
+| Old history complete but the schema differs (manual changes) | refused. Compared with the baseline schema, `prisma/legacy/schema.prisma`; compare with `prisma migrate diff` |
 | Tables but no history, or a migration recorded as failed | refused, with instructions |
 
 Check without changing anything: `node prisma/baseline-guard.js --check` (or `npm run db:status`).

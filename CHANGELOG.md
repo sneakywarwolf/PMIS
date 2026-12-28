@@ -8,6 +8,7 @@
   - Signed in-app updates and updates from a file (Windows), database copy before an upgrade, repair by running the installer again.
   - Download folder, open reports after saving, remembered window size, Back button, keyboard shortcuts, drag-and-drop, warning before closing during a report or import, disk space checks.
 - New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated. The page shows progress and says what was imported and what failed, with the reason.
+- Fix: **upgrading a database created before 1.1.3** (including 1.1.2 and earlier releases) was refused. The older migrations are shipped again, applied automatically, and the upgrade check compares against the baseline schema instead of the newest one.
 - Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
 - Change: error pop-ups stay on screen longer.
 

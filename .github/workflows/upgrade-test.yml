@@ -1,0 +1,43 @@
+name: Database upgrade
+
+# A database made by an old release must still upgrade through the real containers.
+on:
+  pull_request:
+    paths: ['apps/backend/**', 'docker-compose.yml', '.github/workflows/upgrade-test.yml']
+  push:
+    paths: ['apps/backend/prisma/**', '.github/workflows/upgrade-test.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [v1.0.0, v1.1.2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Make a database as the old release left it, then start this code on it
+        env:
+          FROM: ${{ matrix.from }}
+        run: |
+          for k in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD REDIS_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET; do
+            echo "$k=$(openssl rand -hex 32)" >> .env
+          done
+          mkdir old && git archive "$FROM" apps/backend/prisma | tar x -C old
+          docker compose build backend
+          docker compose run --rm -v "$PWD/old/apps/backend/prisma:/old:ro" backend npx prisma migrate deploy --schema=/old/schema.prisma
+          docker compose up -d --build
+          for i in $(seq 1 90); do
+            curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null && break
+            sleep 2
+          done
+          docker compose logs backend | tee backend.log | tail -n 40
+          curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null
+          grep -q 'recorded as applied' backend.log
+          docker compose exec -T backend npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
