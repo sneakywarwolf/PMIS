@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>PMIS</title>
+<style>
+  body { margin: 0; padding: 20px; background: #0b1020; color: #e2e8f0; font: 14px system-ui, sans-serif; }
+  label { display: block; margin: 12px 0 4px; }
+  input { width: 100%; box-sizing: border-box; padding: 8px; background: #111827; color: inherit; border: 1px solid #334155; border-radius: 6px; }
+  p { margin: 0; color: #94a3b8; }
+  #error { color: #f87171; min-height: 18px; margin-top: 8px; }
+  div.actions { text-align: right; margin-top: 8px; }
+  button { padding: 7px 16px; margin-left: 8px; border: 0; border-radius: 6px; background: #334155; color: inherit; }
+  button[type=submit] { background: #059669; }
+</style>
+<form>
+  <p id="message"></p>
+  <label for="one">Passphrase</label>
+  <input id="one" type="password" autocomplete="off" required autofocus>
+  <div id="again">
+    <label for="two">Repeat the passphrase</label>
+    <input id="two" type="password" autocomplete="off">
+  </div>
+  <p id="error"></p>
+  <div class="actions"><button type="button" id="cancel">Cancel</button><button type="submit">Continue</button></div>
+</form>
+<script src="prompt.js"></script>

@@ -13,7 +13,7 @@
   },
   "build": {
     "appId": "io.github.sneakywarwolf.pmis",
-    "files": ["main.cjs", "update.cjs", "update-key.pub", "package.json"],
+    "files": ["main.cjs", "update.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
     "afterPack": "./after-pack.cjs",
     "directories": { "output": "../.build/dist" },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },

@@ -23,7 +23,7 @@ const assertFree = (port) => new Promise((resolve, reject) => {
 function backupBeforeUpgrade(dataDir, previous) {
   const backups = path.join(dataDir, 'backups');
   cpSync(path.join(dataDir, 'pgdata'), path.join(backups, `before-upgrade-from-${previous}-${Date.now()}`), { recursive: true });
-  const old = readdirSync(backups).map((n) => path.join(backups, n)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs).slice(2);
+  const old = readdirSync(backups).filter((n) => n.startsWith('before-upgrade-')).map((n) => path.join(backups, n)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs).slice(2);
   for (const dir of old) rmSync(dir, { recursive: true, force: true });
 }
 

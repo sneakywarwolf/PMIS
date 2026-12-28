@@ -56,6 +56,28 @@ async function contacts(stack) {
   for (const expected of ['Asha Verma', 'AVP Security', 'Ravi Menon', 'lead@example.com']) assert.ok(xml.includes(expected), `report lacks ${expected}`);
 }
 
+// Back up the used installation, restore it into an empty one (another computer), and read the data there.
+async function backupAndRestore() {
+  const { createBackup, restoreBackup } = await import(pathToFileURL(path.join(root, 'runtime', 'backup.mjs')).href);
+  const other = mkdtempSync(path.join(tmpdir(), 'pmis restored '));
+  const file = path.join(other, 'test.pmisbackup');
+  const passphrase = 'installed test passphrase';
+  await createBackup({ dataDir, target: file, passphrase, protector, version: '1.1.8' });
+  const elsewhere = { encrypt: (s) => Buffer.from(`x${s}`), decrypt: (b) => b.toString().slice(1) };
+  await restoreBackup({ dataDir: other, source: file, passphrase, protector: elsewhere, version: '1.1.8' });
+  const restored = await startStack({ root, dataDir: other, protector: elsewhere, version: '1.1.8' });
+  try {
+    const login = await fetch(`${restored.url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: restored.password }) });
+    const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const projects = await (await fetch(`${restored.url}/api/projects`, { headers: { cookie } })).text();
+    for (const name of ['Parity WEB', 'Parity NETWORK', 'After lead']) assert.ok(projects.includes(name), `restored data lacks ${name}`);
+    assert.ok(readdirSync(path.join(other, 'files', 'reports')).length >= 2, 'reports not restored');
+  } finally {
+    await restored.stop();
+    rmSync(other, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
 try {
   // Twice: the second start uses the existing database, as a newer version, so it must back it up first.
   for (const round of [1, 2]) {
@@ -71,6 +93,7 @@ try {
     }
     await stack.stop();
   }
+  await backupAndRestore();
   console.log('INSTALLED APP TEST PASSED');
 } catch (error) {
   console.error(error);

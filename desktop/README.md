@@ -73,6 +73,13 @@ Then, for each release, either:
 - **Let CI sign.** Store the private key as the repository secret `DESKTOP_UPDATE_KEY`. Nothing to do per release, but anyone
   who can change workflows in the repository can sign.
 
+## Backup and restore
+
+**File > Back up…** writes the database and all stored files to one `.pmisbackup`, encrypted with a passphrase of at least 12
+characters (AES-256-GCM, scrypt). **File > Restore…** replaces the current data with a backup, on this or another computer; a
+backup from a newer version is refused. The data it replaces is kept in `%LOCALAPPDATA%\PMIS\backups\before-restore-…`
+until you delete it. A lost passphrase cannot be recovered.
+
 ## Data
 
 Each Windows user's database, files and logs are in `%LOCALAPPDATA%\PMIS`. Uninstalling keeps them. The database password is
@@ -80,8 +87,8 @@ encrypted with the Windows credential store; the database and files themselves a
 
 ## Not done yet
 
-Backup and restore from the app, the Linux package, an application icon, and a native ARM64 build (Windows on ARM runs the
-x64 app under emulation). Before an upgrade the database is copied to `%LOCALAPPDATA%\\PMIS\\backups`; restoring it is manual. The unused modules are hidden but still present in the API.
+The Linux package, an application icon, and a native ARM64 build (Windows on ARM runs the
+x64 app under emulation). Before an upgrade the database is copied to `%LOCALAPPDATA%\PMIS\backups`; to restore such a copy, replace `pgdata` with it by hand. The unused modules are hidden but still present in the API.
 
 PostgreSQL comes from the third-party `@embedded-postgres` npm packages (labelled beta). Decide before a release whether to
 keep them or ship the official binaries with a verified checksum.
