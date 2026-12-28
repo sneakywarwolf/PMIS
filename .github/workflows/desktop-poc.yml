@@ -95,6 +95,9 @@ jobs:
             Get-Content "$env:LOCALAPPDATA\PMIS\logs\*.log", "$env:LOCALAPPDATA\PMIS\pgdata.log" -Tail 60 -ErrorAction SilentlyContinue
             throw "Self test failed with exit code $($app.ExitCode)"
           }
+      - name: Every desktop feature, on the installed app
+        run: node desktop/test/ui.mjs "$env:PMIS_EXE" "$env:RUNNER_TEMP\ui"
+        shell: pwsh
       - name: Report scenario on the installed files
         shell: pwsh
         run: node desktop/test/installed.mjs "$env:PMIS_RESOURCES" "$env:RUNNER_TEMP\desktop-installed.json"
@@ -194,6 +197,13 @@ jobs:
           $res = "$($exe.DirectoryName)\resources\pmis"
           & "$res\node.exe" desktop/test/installed.mjs $res "$env:RUNNER_TEMP\desktop-arm64.json"
           if ($LASTEXITCODE -ne 0) { throw 'The report scenario failed' }
+      - name: Every desktop feature, on the installed app
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter PMIS.exe | Select-Object -First 1
+          Get-Process PMIS -ErrorAction SilentlyContinue | Stop-Process -Force
+          node desktop/test/ui.mjs $exe.FullName "$env:RUNNER_TEMP\ui"
+          if ($LASTEXITCODE -ne 0) { throw 'A desktop feature failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: parity-desktop-arm64
@@ -240,6 +250,14 @@ jobs:
           sh desktop/test/linux-app.sh /opt/PMIS/pmis "$RUNNER_TEMP/app"
           # The database password must be encrypted with the keyring's key, not Chromium's fixed fallback.
           test "$(head -c 3 "$RUNNER_TEMP/app/.local/share/PMIS/database.key")" = v11
+      - name: Every desktop feature, on the installed .deb
+        run: sh desktop/test/linux-ui.sh /opt/PMIS/pmis "$RUNNER_TEMP/ui-deb"
+      # An AppImage cannot install a sandbox profile, so Ubuntu 23.10 and later refuse Chromium's sandbox for it: the tests
+      # below switch it off, and the last step reports what happens with it on.
+      - name: Every desktop feature, on the AppImage
+        run: |
+          app=$(ls "$PWD"/desktop/.build/dist/*.AppImage)
+          APPIMAGE_EXTRACT_AND_RUN=1 sh desktop/test/linux-ui.sh "$app" "$RUNNER_TEMP/ui-appimage" --no-sandbox
       - name: The same on a clean Debian 12
         run: |
           deb=$(cd desktop && ls .build/dist/*.deb)
@@ -250,6 +268,7 @@ jobs:
           name: parity-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/desktop-*-${{ matrix.arch }}.json
           if-no-files-found: error
+      # Built from the committed update key, and uploaded before the test below builds others with a throwaway one.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: PMIS-linux-${{ matrix.arch }}
@@ -258,9 +277,56 @@ jobs:
             desktop/.build/dist/*.AppImage
           if-no-files-found: error
           retention-days: 14
-      # An AppImage cannot install a sandbox profile, so Ubuntu 23.10 and later refuse Chromium's sandbox for it. Reported here
-      # rather than hidden: the result does not fail the build.
-      - name: Open the AppImage
+      - name: Build test packages (this version and a newer one) with a throwaway update key
+        working-directory: desktop/shell
+        run: |
+          node ../scripts/update-keygen.mjs "$RUNNER_TEMP/test-update.key"
+          version=$(node -p "require('./package.json').version")
+          next=$(node -p "const v='$version'.split('.').map(Number); v[2]++; v.join('.')")
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never --config.directories.output=../.build/dist-test
+          npm pkg set version="$next"
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never --config.directories.output=../.build/dist-next
+          for f in ../.build/dist-next/*.deb ../.build/dist-next/*.AppImage; do node ../scripts/update-manifest.mjs "$f" "$RUNNER_TEMP/test-update.key"; done
+          git checkout -- package.json update-key.pub
+          echo "NEXT_VERSION=$next" >> "$GITHUB_ENV"
+      - name: Upgrade the .deb through the app's own updater, with the system's pkexec
+        run: |
+          sudo apt-get install -y -qq --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
+          # Stands in for the person typing their password.
+          echo 'polkit.addRule(function(action, subject) { if (action.id == "org.freedesktop.policykit.exec" && subject.user == "'"$(id -un)"'") return polkit.Result.YES; });' \
+            | sudo tee /etc/polkit-1/rules.d/49-pmis-test.rules >/dev/null
+          sudo systemctl restart polkit
+          node desktop/test/fake-releases.mjs desktop/.build/dist-next 45200 & server=$!
+          PMIS_UPDATE_API=http://127.0.0.1:45200/releases sh desktop/test/linux-update.sh /opt/PMIS/pmis "$RUNNER_TEMP/up-deb" "$NEXT_VERSION"
+          kill $server
+          test "$(dpkg-query -W -f='${Version}' pmis-desktop)" = "$NEXT_VERSION"
+          sudo rm /etc/polkit-1/rules.d/49-pmis-test.rules
+      - name: Root refuses a package that was swapped or signed by someone else
+        run: |
+          sudo apt-get install -y -qq --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
+          t=$(mktemp -d)
+          cp desktop/.build/dist-next/*.deb desktop/.build/dist-next/PMIS-update-linux-*-deb.json* "$t/"
+          manifest=$(ls "$t"/*.json)
+          package=$(ls "$t"/*.deb)
+          refuse() {
+            if sudo /opt/PMIS/resources/pmis/node /opt/PMIS/resources/update-helper.cjs "$manifest" "$package"; then echo "Accepted: $1"; exit 1; fi
+            echo "Refused: $1"
+          }
+          head -c 64 /dev/urandom | base64 -w0 > "$manifest.sig"
+          refuse "another signature"
+          cp desktop/.build/dist-next/PMIS-update-linux-*-deb.json.sig "$t/"
+          printf x >> "$package"
+          refuse "a changed package"
+      - name: Upgrade the AppImage through the app's own updater
+        run: |
+          mkdir -p "$RUNNER_TEMP/ai"
+          cp desktop/.build/dist-test/*.AppImage "$RUNNER_TEMP/ai/PMIS.AppImage"
+          node desktop/test/fake-releases.mjs desktop/.build/dist-next 45201 & server=$!
+          PMIS_UPDATE_API=http://127.0.0.1:45201/releases APPIMAGE_EXTRACT_AND_RUN=1 \
+            sh desktop/test/linux-update.sh "$RUNNER_TEMP/ai/PMIS.AppImage" "$RUNNER_TEMP/up-ai" "$NEXT_VERSION" --no-sandbox
+          kill $server
+          cmp "$RUNNER_TEMP/ai/PMIS.AppImage" desktop/.build/dist-next/*.AppImage
+      - name: Open the AppImage with the sandbox on
         continue-on-error: true
         run: |
           app=$(ls "$PWD"/desktop/.build/dist/*.AppImage)

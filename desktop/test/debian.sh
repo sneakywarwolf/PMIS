@@ -12,3 +12,4 @@ su tester -c "/opt/PMIS/resources/pmis/node /work/test/installed.mjs /opt/PMIS/r
 cp "$out" "$2"
 # A container has no user namespaces for Chromium's sandbox; the Ubuntu job runs the app with the sandbox on.
 su tester -c "sh /work/test/linux-app.sh /opt/PMIS/pmis /tmp/tester-app --no-sandbox"
+su tester -c "PATH=/opt/PMIS/resources/pmis:\$PATH sh /work/test/linux-ui.sh /opt/PMIS/pmis /tmp/tester-ui --no-sandbox"

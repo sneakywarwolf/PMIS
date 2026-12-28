@@ -86,6 +86,7 @@ jobs:
         working-directory: desktop/shell
         shell: bash
         env:
+          DESKTOP_UPDATE_KEY: ${{ secrets.DESKTOP_UPDATE_KEY }}
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -93,8 +94,10 @@ jobs:
           npm pkg set version="${TAG#v}"
           npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never
           cd ../.build/dist
+          # What installed copies check before updating themselves; signed here only if the key is a repository secret.
+          for f in *.deb *.AppImage; do node ../../scripts/update-manifest.mjs "$f"; done
           sha256sum *.deb *.AppImage > "SHA256SUMS-linux-${{ matrix.arch }}.txt"
-          gh release upload "$TAG" *.deb *.AppImage "SHA256SUMS-linux-${{ matrix.arch }}.txt" --clobber
+          gh release upload "$TAG" *.deb *.AppImage "SHA256SUMS-linux-${{ matrix.arch }}.txt" PMIS-update-linux-* --clobber
 
   macos:
     # macOS is not being released. The job is kept, switched off.

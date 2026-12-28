@@ -77,8 +77,8 @@ CI signs its upgrade test with a throwaway key and restores the committed one be
 Then, for each release, either:
 
 - **Sign yourself (recommended).** Download the installer from the release, run
-  `node scripts/update-manifest.mjs PMIS-Setup-X.Y.Z.exe ~/pmis-update.key`, and upload `PMIS-update.json` and
-  `PMIS-update.json.sig` to the release. A compromised GitHub account cannot then push code to installed apps.
+  `node scripts/update-manifest.mjs <file> ~/pmis-update.key` once for the Windows installer and each `.deb` and AppImage, and
+  upload the `.json` and `.json.sig` it writes. A compromised GitHub account cannot then push code to installed apps.
 - **Let CI sign.** Store the private key as the repository secret `DESKTOP_UPDATE_KEY`. Nothing to do per release, but anyone
   who can change workflows in the repository can sign.
 
@@ -93,7 +93,19 @@ until you delete it. A lost passphrase cannot be recovered.
 
 `.deb` (Ubuntu 24.04 and Debian 12, x64 and ARM64) and an AppImage. Prefer the `.deb`: it installs the sandbox profile that
 Ubuntu 23.10 and later require. The system needs an unlocked secret store (GNOME Keyring or KWallet). Data is in
-`~/.local/share/PMIS`. There is no in-app update: install the newer package over the old one; the database is copied first.
+`~/.local/share/PMIS`.
+
+Linux has the same features as Windows, including in-app updates (`shell/install.cjs`):
+
+- **`.deb`:** `pkexec` runs `resources/update-helper.cjs` as root. The downloaded package sits in a folder the user can write
+  to, so the helper copies it where only root can, checks signature, size and hash again with the key installed in
+  `/opt/PMIS`, and installs that copy. Keep the check in the helper: without it, anything running as the user could swap the
+  file and get root.
+- **AppImage:** the new file is written beside the old one and renamed over it.
+
+`test/ui.mjs` drives the installed app through every desktop feature; CI runs it on Windows x64 and ARM64, the `.deb` and
+AppImage on Ubuntu x64 and ARM64, and the `.deb` on Debian 12.
+
 Older releases with OpenSSL 1.1 (for example Ubuntu 20.04) are not supported.
 
 ## macOS

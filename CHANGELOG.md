@@ -5,7 +5,8 @@
 - New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) packages are built and tested in CI. macOS is not released.
   - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out, including Logout, the inactivity sign-out and the retention periods; nothing is deleted by age.
   - Manual or automatic (daily, weekly) encrypted backup and restore; database health and storage check; diagnostic log export with addresses, passwords and tokens removed.
-  - Signed in-app updates and updates from a file (Windows), database copy before an upgrade, repair by running the installer again.
+  - Signed in-app updates and updates from a file (Windows and Linux; a `.deb` update is verified again as root), database copy before an upgrade, repair by reinstalling.
+  - Fix: closing PMIS while it was still starting could leave its database running, so that the next start failed.
   - Download folder, open reports after saving, remembered window size, Back button, keyboard shortcuts, drag-and-drop, warning before closing during a report or import, disk space checks.
 - New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated. The page shows progress and says what was imported and what failed, with the reason.
 - Database: one new migration (project export and import audit events), applied automatically.

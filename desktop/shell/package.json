@@ -8,13 +8,14 @@
   "homepage": "https://sneakywarwolf.github.io/PMIS/",
   "license": "MIT",
   "main": "main.cjs",
+  "desktopName": "pmis.desktop",
   "devDependencies": {
     "electron": "45.8.2",
     "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "io.github.sneakywarwolf.pmis",
-    "files": ["main.cjs", "update.cjs", "features.cjs", "preload.cjs", "picker.cjs", "picker.html", "picker.js", "picker-preload.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
+    "files": ["main.cjs", "update.cjs", "install.cjs", "features.cjs", "preload.cjs", "picker.cjs", "picker.html", "picker.js", "picker-preload.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
     "afterPack": "./after-pack.cjs",
     "electronLanguages": ["en-US"],
     "publish": null,
@@ -30,13 +31,13 @@
     "linux": {
       "target": ["deb", "AppImage"],
       "category": "Office",
-      "executableName": "pmis",
+      "executableName": "pmis", "syncDesktopName": true,
       "synopsis": "Project Management for Information Security",
       "maintainer": "Sneakywarwolf <sneakywarwolf@users.noreply.github.com>",
       "artifactName": "PMIS-${version}-linux-${arch}.${ext}"
     },
     "deb": {
-      "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0", "libgbm1", "libasound2t64 | libasound2"]
+      "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0", "libgbm1", "libasound2t64 | libasound2", "pkexec | policykit-1"]
     },
     "nsis": {
       "oneClick": false,

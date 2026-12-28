@@ -2,10 +2,11 @@
 // The desktop window: starts the local services, signs in as the local Admin and shows the PMIS web interface.
 const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, safeStorage, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
-const { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } = require('fs');
+const { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const updates = require('./update.cjs');
+const install = require('./install.cjs');
 const features = require('./features.cjs');
 const { pickScreenColor } = require('./picker.cjs');
 
@@ -16,8 +17,9 @@ const HIDE_CSS = [...HIDDEN, '/dashboard'].map((href) => `nav a[href="${href}"],
 
 // Only present in builds made after the maintainer created an update key (see README).
 const keyFile = path.join(__dirname, 'update-key.pub');
-// Windows only: a Linux package is upgraded with the system's package tools.
-const updateKey = process.platform === 'win32' && existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : null;
+// How this copy was installed decides what it is updated with; a copy run from a source folder is not updated.
+const updateTarget = install.updateTarget({ packaged: app.isPackaged });
+const updateKey = updateTarget && existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : null;
 // For CI: another releases address, and installing without asking. Neither gets past the signature check.
 const updateApi = process.env.PMIS_UPDATE_API;
 const applyUpdate = process.argv.includes('--apply-update');
@@ -93,7 +95,7 @@ async function checkForUpdate() {
   if (!updateKey || checking || busy) return;
   checking = true;
   try {
-    const options = { fetchImpl: fetch, allowInsecure: Boolean(updateApi) };
+    const options = { fetchImpl: fetch, allowInsecure: Boolean(updateApi), target: updateTarget };
     const update = await updates.findUpdate({ ...options, current: app.getVersion(), publicKey: updateKey, ...(updateApi && { api: updateApi }) });
     if (!update) return;
     if (!applyUpdate) {
@@ -106,9 +108,15 @@ async function checkForUpdate() {
     }
     await assertSpace(app.getPath('temp'), INSTALL_BYTES, 'install the update');
     win.setTitle(`PMIS: downloading ${update.version}`);
-    const installer = path.join(app.getPath('temp'), update.file);
+    // A folder only this run uses, so nothing left there earlier is picked up.
+    const folder = mkdtempSync(path.join(app.getPath('temp'), 'pmis-update-'));
+    const installer = path.join(folder, update.file);
     await updates.download(update, installer, options);
-    await runInstaller(installer);
+    // A package installed as root is verified again by root, which needs the signed description beside it.
+    const manifest = path.join(folder, updates.TARGETS[updateTarget].manifest);
+    writeFileSync(manifest, update.signed.bytes);
+    writeFileSync(`${manifest}.sig`, update.signed.signature);
+    await runInstaller(installer, manifest);
   } finally {
     checking = false;
   }
@@ -119,12 +127,24 @@ async function assertSpace(folder, needed, what) {
   if (free < needed) throw new Error(`Not enough disk space to ${what}: ${features.size(free)} free, ${features.size(needed)} needed.`);
 }
 
-async function runInstaller(installer) {
+async function runInstaller(installer, manifest) {
   // The installer replaces files the services are using, so they stop first.
   const running = stack;
   stack = undefined;
   await running.stop();
-  spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+  try {
+    await install.apply({
+      target: updateTarget, installer, manifest, args: process.argv.slice(1),
+      elevate: 'pkexec',
+      beforeRestart: () => app.releaseSingleInstanceLock(),
+    });
+  } catch (error) {
+    // Nothing was installed (for example the password prompt was cancelled): carry on with this version.
+    await launch();
+    await signIn();
+    await goHome();
+    throw error;
+  }
   app.exit(0);
 }
 
@@ -132,18 +152,18 @@ async function runInstaller(installer) {
 async function installFromFile() {
   if (busy || !stack) return;
   if (!updateKey) {
-    await dialog.showMessageBox(win, { type: 'info', message: 'Updates from a file are not available in this build', detail: 'It was built without the update key. Run the newer installer instead.' });
+    await dialog.showMessageBox(win, { type: 'info', message: 'Updates from a file are not available in this build', detail: 'It was built without the update key. Install the newer package instead.' });
     return;
   }
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Choose PMIS-update.json', filters: [{ name: 'PMIS update', extensions: ['json'] }], properties: ['openFile'] });
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: `Choose ${updates.TARGETS[updateTarget].manifest}`, filters: [{ name: 'PMIS update', extensions: ['json'] }], properties: ['openFile'] });
   if (canceled) return;
-  const update = updates.readLocalUpdate(filePaths[0], { current: app.getVersion(), publicKey: updateKey });
+  const update = updates.readLocalUpdate(filePaths[0], { current: app.getVersion(), publicKey: updateKey, target: updateTarget });
   await assertSpace(app.getPath('temp'), INSTALL_BYTES, 'install the update');
   const { response } = await dialog.showMessageBox(win, {
     type: 'info', buttons: ['Install and restart', 'Cancel'], defaultId: 0, cancelId: 1,
     message: `Install PMIS ${update.version}?`, detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
   });
-  if (response === 0) await runInstaller(update.installer);
+  if (response === 0) await runInstaller(update.installer, filePaths[0]);
 }
 
 const reportUpdateError = (error) => {
@@ -152,7 +172,10 @@ const reportUpdateError = (error) => {
   win?.setTitle('PMIS');
 };
 
-const launch = async () => {
+// The start in progress: closing waits for it, or the services it starts would be left running with nobody to stop them.
+let launching = null;
+const launch = () => (launching = start().finally(() => { launching = null; }));
+const start = async () => {
   const { startStack } = await import(pathToFileURL(path.join(root, 'runtime', 'stack.mjs')).href);
   stack = await startStack({ root, dataDir, protector, version: app.getVersion(), onStatus: (s) => {
     win.setTitle(`PMIS: ${s}`);
@@ -284,7 +307,7 @@ let closing = false;
 
 async function requestQuit() {
   if (closing || busy) return;
-  if (await win.webContents.executeJavaScript('Boolean(window.pmisUnsaved?.())').catch(() => false)) {
+  if (stack && await win.webContents.executeJavaScript('Boolean(window.pmisUnsaved?.())').catch(() => false)) {
     const { response } = await dialog.showMessageBox(win, {
       type: 'warning', buttons: ['Keep PMIS open', 'Close without saving'], defaultId: 0, cancelId: 0,
       message: 'There are unsaved changes', detail: 'What you typed on this page will be lost.',
@@ -299,6 +322,7 @@ async function requestQuit() {
     if (response !== 1) return;
   }
   closing = true;
+  await launching?.catch(() => {});
   const running = stack;
   stack = undefined;
   if (running && preferences().autoBackup.frequency !== 'off' && features.backupDue(preferences().autoBackup)) {
@@ -413,7 +437,7 @@ function buildMenu() {
         { id: 'backup', label: 'Back up…', click: run(backUp) },
         { id: 'restore', label: 'Restore…', click: run(restore) },
         { type: 'separator' },
-        ...(process.platform === 'win32' ? [{ id: 'offline-update', label: 'Install update from file…', click: run(installFromFile) }] : []),
+        ...(process.platform !== 'darwin' ? [{ id: 'offline-update', label: 'Install update from file…', click: run(installFromFile) }] : []),
         { role: 'quit' },
       ],
     },
@@ -453,7 +477,7 @@ function buildMenu() {
         { id: 'health', label: 'Database health and storage…', click: run(showHealth) },
         { id: 'diagnostics', label: 'Export diagnostic log…', click: run(exportDiagnostics) },
         { label: 'Keyboard shortcuts', click: () => dialog.showMessageBox(win, { type: 'info', message: 'Keyboard shortcuts', detail: SHORTCUTS }) },
-        { label: 'Repair PMIS…', click: () => dialog.showMessageBox(win, { type: 'info', message: 'Repairing PMIS', detail: 'Close PMIS and run its installer again. Damaged or missing program files are replaced. Your data is not touched.' }) },
+        { label: 'Repair PMIS…', click: () => dialog.showMessageBox(win, { type: 'info', message: 'Repairing PMIS', detail: install.repairHelp(updateTarget) }) },
       ],
     },
   ]));
@@ -501,6 +525,7 @@ async function createWindow() {
   session.defaultSession.setSpellCheckerEnabled(false);
   await waitingPage('Starting PMIS…');
   await launch();
+  if (closing) return;
 
   const contents = win.webContents;
   // Only PMIS itself loads in the window; web links open in the user's browser.
@@ -548,13 +573,15 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('window-all-closed', () => { if (!busy && !closing) quit(0); });
-  app.on('before-quit', (event) => { if (busy || stack) { event.preventDefault(); run(requestQuit)(); } });
+  app.on('before-quit', (event) => { if (busy || stack || launching) { event.preventDefault(); run(requestQuit)(); } });
   app.whenReady().then(async () => {
     mkdirSync(dataDir, { recursive: true });
     await createWindow();
+    if (closing) return;
     if (selfTest) { await runSelfTest(); await quit(0); return; }
     await checkForUpdate().catch(reportUpdateError);
   }).catch(async (error) => {
+    if (closing) return; // Closed while starting: requestQuit stops what was started.
     if (selfTest) {
       mkdirSync(selfTest, { recursive: true });
       writeFileSync(path.join(selfTest, 'error.txt'), String(error.stack || error));

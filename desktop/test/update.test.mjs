@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const { findUpdate, download, isNewer } = createRequire(import.meta.url)('../shell/update.cjs');
+const { TARGETS, findUpdate, download, isNewer, verifyManifest } = createRequire(import.meta.url)('../shell/update.cjs');
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const other = generateKeyPairSync('ed25519');
 const installer = Buffer.from('installer bytes');
@@ -53,4 +53,22 @@ test('a wrong key, an edited description and a swapped installer are refused', a
 test('nothing is offered to an up-to-date app, and plain HTTP is refused', async () => {
   assert.equal(await find(releases(), '9.0.0'), null);
   await assert.rejects(findUpdate({ current: '1.0.0', publicKey, fetchImpl: releases(), api: 'http://example.test/releases' }), /non-HTTPS/);
+});
+
+test('each system only accepts its own file, at the version the description states', () => {
+  const signed = (file, version = '1.2.0') => {
+    const bytes = Buffer.from(JSON.stringify({ version, file, size: 1, sha256: 'a'.repeat(64) }));
+    return [bytes, sign(null, bytes, privateKey).toString('base64'), publicKey];
+  };
+  const names = {
+    'win-x64': 'PMIS-Setup-1.2.0.exe', 'linux-x64-deb': 'PMIS-1.2.0-linux-amd64.deb', 'linux-arm64-deb': 'PMIS-1.2.0-linux-arm64.deb',
+    'linux-x64-appimage': 'PMIS-1.2.0-linux-x86_64.AppImage', 'linux-arm64-appimage': 'PMIS-1.2.0-linux-arm64.AppImage',
+  };
+  assert.deepEqual(Object.keys(names).sort(), Object.keys(TARGETS).sort());
+  for (const [target, file] of Object.entries(names)) {
+    assert.equal(verifyManifest(...signed(file), target).file, file);
+    for (const other of Object.keys(names).filter((t) => t !== target)) assert.throws(() => verifyManifest(...signed(file), other), /not valid/);
+    assert.throws(() => verifyManifest(...signed(file, '9.9.9'), target), /not valid/);
+  }
+  assert.throws(() => verifyManifest(...signed('../PMIS-1.2.0-linux-amd64.deb'), 'linux-x64-deb'), /not valid/);
 });
