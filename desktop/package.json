@@ -13,6 +13,8 @@
     "jszip": "3.10.2"
   },
   "optionalDependencies": {
+    "@embedded-postgres/darwin-arm64": "16.14.0-beta.17",
+    "@embedded-postgres/darwin-x64": "16.14.0-beta.17",
     "@embedded-postgres/linux-arm64": "16.14.0-beta.17",
     "@embedded-postgres/linux-x64": "16.14.0-beta.17",
     "@embedded-postgres/windows-x64": "16.14.0-beta.17"

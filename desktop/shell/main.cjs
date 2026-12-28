@@ -24,9 +24,13 @@ const applyUpdate = process.argv.includes('--apply-update');
 const selfTest = process.argv.find((a) => a.startsWith('--self-test='))?.slice('--self-test='.length);
 
 // Linux: ~/.local/share/PMIS, apart from the window's own cache in ~/.config.
-const dataRoot = process.platform === 'win32' ? process.env.LOCALAPPDATA
-  : process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share');
-const dataDir = process.env.PMIS_DATA_DIR || path.join(dataRoot, 'PMIS');
+// macOS: a sub-folder of the app's Application Support folder, apart from the window's cache.
+const defaultDataDir = {
+  win32: () => path.join(process.env.LOCALAPPDATA, 'PMIS'),
+  darwin: () => path.join(app.getPath('userData'), 'data'),
+  linux: () => path.join(process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share'), 'PMIS'),
+}[process.platform];
+const dataDir = process.env.PMIS_DATA_DIR || defaultDataDir();
 
 // Outside KDE, use the Secret Service (GNOME Keyring and compatible). Electron otherwise falls back to a fixed key on desktops
 // it does not recognise, which PMIS refuses.
@@ -193,6 +197,8 @@ const run = (action) => () => action().catch((error) => dialog.showErrorBox('PMI
 
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
+    // On macOS the first menu belongs to the application.
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     {
       label: 'File',
       submenu: [

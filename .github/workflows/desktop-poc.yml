@@ -249,6 +249,61 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 sh desktop/test/linux-app.sh "$app" "$RUNNER_TEMP/appimage" \
             && echo "APPIMAGE: started" || echo "APPIMAGE: did not start with the sandbox on"
 
+  # macOS: build the .dmg on each architecture, install the app from it, run the report scenario and open it. The app is
+  # ad-hoc signed only, so this does not show what Gatekeeper does with a downloaded copy.
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - working-directory: desktop/shell
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+      - name: Install from the .dmg and run the report scenario
+        run: |
+          hdiutil attach desktop/.build/dist/*.dmg -mountpoint /tmp/pmis-dmg -nobrowse
+          cp -R /tmp/pmis-dmg/PMIS.app /Applications/
+          hdiutil detach /tmp/pmis-dmg
+          codesign --verify --deep --strict /Applications/PMIS.app
+          node desktop/test/installed.mjs /Applications/PMIS.app/Contents/Resources/pmis "$RUNNER_TEMP/desktop-macos-${{ matrix.arch }}.json"
+      - name: Open the app
+        timeout-minutes: 12
+        run: |
+          out="$RUNNER_TEMP/selftest"
+          if ! /Applications/PMIS.app/Contents/MacOS/PMIS --self-test="$out"; then
+            data="$HOME/Library/Application Support/PMIS/data"
+            cat "$out/error.txt" "$out/result.json" 2>/dev/null || true
+            tail -n 60 "$data"/logs/*.log "$data/pgdata.log" 2>/dev/null || true
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/desktop-macos-${{ matrix.arch }}.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PMIS-macos-${{ matrix.arch }}
+          path: desktop/.build/dist/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
   # The reference: the real product, built from the same commit with its own docker-compose.yml.
   server:
     runs-on: ubuntu-latest
@@ -285,7 +340,7 @@ jobs:
 
   # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
   parity:
-    needs: [desktop, installer, arm64, linux, server]
+    needs: [desktop, installer, arm64, linux, macos, server]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -304,3 +359,5 @@ jobs:
           node desktop/test/compare.mjs parity/server.json parity/desktop-linux-arm64.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-debian-x64.json
           node desktop/test/compare.mjs parity/server.json parity/desktop-debian-arm64.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-macos-arm64.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-macos-x64.json

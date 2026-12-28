@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-module.exports = async ({ appOutDir }) => {
-  fs.cpSync(path.join(__dirname, '..', '.build', 'stage'), path.join(appOutDir, 'resources', 'pmis'), { recursive: true, verbatimSymlinks: true });
+// The resources folder is inside the .app bundle on macOS. Signing happens after this, so the copied files are covered.
+module.exports = async ({ appOutDir, packager }) => {
+  fs.cpSync(path.join(__dirname, '..', '.build', 'stage'), path.join(packager.getResourcesDir(appOutDir), 'pmis'), { recursive: true, verbatimSymlinks: true });
 };

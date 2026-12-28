@@ -93,3 +93,37 @@ jobs:
           cd ../.build/dist
           sha256sum *.deb *.AppImage > "SHA256SUMS-linux-${{ matrix.arch }}.txt"
           gh release upload "$TAG" *.deb *.AppImage "SHA256SUMS-linux-${{ matrix.arch }}.txt" --clobber
+
+  macos:
+    needs: windows # which creates the release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - name: Build and attach the disk image
+        working-directory: desktop/shell
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm pkg set version="${TAG#v}"
+          npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+          cd ../.build/dist
+          shasum -a 256 *.dmg > "SHA256SUMS-macos-${{ matrix.arch }}.txt"
+          gh release upload "$TAG" *.dmg "SHA256SUMS-macos-${{ matrix.arch }}.txt" --clobber

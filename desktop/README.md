@@ -91,6 +91,13 @@ Ubuntu 23.10 and later require. The system needs an unlocked secret store (GNOME
 `~/.local/share/PMIS`. There is no in-app update: install the newer package over the old one; the database is copied first.
 Older releases with OpenSSL 1.1 (for example Ubuntu 20.04) are not supported.
 
+## macOS
+
+A `.dmg` for Apple Silicon and for Intel. It is not signed with an Apple Developer ID or notarised, so Gatekeeper blocks a
+downloaded copy: after dragging PMIS to Applications, open it once, then allow it under System Settings > Privacy &
+Security. Data is in `~/Library/Application Support/PMIS/data`. There is no in-app update: replace the app with the newer
+one; the database is copied first.
+
 ## Data
 
 Each Windows user's database, files and logs are in `%LOCALAPPDATA%\PMIS`. Uninstalling keeps them. The database password is
