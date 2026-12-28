@@ -24,6 +24,35 @@ describe('bulk template upload', () => {
     expect(classifyTemplatePath(path)).toEqual({ category, subTypes });
   });
 
+  // The team's naming convention: folders per compliance type and report kind, {placeholders} in the file names.
+  const tail = '{Document Version}_{Report Date}_{Compliance Status}';
+  const network = '{External&Internal}_{VAPT}_{Client-Name}_{Document Version}_{Quarter}_{Report Date}_{Compliance Status}';
+  it.each([
+    ['CERT-IN_2026_{External&Internal}_Network-{VAPT}_{Client-Name}_{Application-Name}_{Document-Version}_{Report-Date}_{Compliance Status}.docx', 'CERT_IN', ['NETWORK']],
+    ['CERT-IN_2026_API_{Client-Name}_{Application-Name}_{Document-Version}_{Report-Date}_{Compliance Status}.docx', 'CERT_IN', ['API']],
+    ['CERT-IN_2026_Mobile_{Client-Name}_{Application-Name}_{Document-Version}_{Report-Date}_{Compliance Status}.docx', 'CERT_IN', ['MOBILE']],
+    ['CERT-IN_2026_Thick-Client_{Client-Name}_{Application-Name}_{Document-Version}_{Report-Date}_{Compliance Status}.docx', 'CERT_IN', ['THICK_CLIENT']],
+    ['CERT-IN_2026_Web_{Client-Name}_{Application-Name}_{Document-Version}_{Report-Date}_{Compliance Status}.docx', 'CERT_IN', ['WEB']],
+    [`PMIS-REPORTS_TEMPLATES/PCI_Template/PCI_Network-Report/${network}.docx`, 'PCI', ['NETWORK']],
+    [`PMIS-REPORTS_TEMPLATES/PCI_Template/PCI_Network-Report/${network}.xlsx`, 'PCI', ['NETWORK']],
+    [`PCI_Template/PCI_Appsec-Report/App-Security-Test_{Client-Name}-{Application-Name}_PCI-Thick-Client_${tail}.docx`, 'PCI', ['THICK_CLIENT']],
+    [`PCI_Template/PCI_Appsec-Report/App-Security-Test_{Client-Name}-{Application-Name}_PCI-Web_${tail}.docx`, 'PCI', ['WEB']],
+    [`PCI_Template/PCI_Appsec-Report/PCI_SCR-{Client-Name}_{Application Name}_${tail}.docx`, 'PCI', ['SCR']],
+    [`VAPT_Template/VAPT_Appsec-Report/App-Security-Test_{Client-Name}_{Application-Name}_Mobile_${tail}.docx`, 'VAPT', ['MOBILE']],
+    [`VAPT_Template/VAPT_Appsec-Report/SCR-{Client-Name}_{Application Name}_${tail}.docx`, 'VAPT', ['SCR']],
+    [`VAPT_Template/VAPT_Appsec-Report/App-Security-Test_{Client-Name}_{Application-Name}_API_${tail}.docx`, 'VAPT', ['API']],
+    [`VAPT_Template/VAPT_Network-Report/${network}.docx`, 'VAPT', ['NETWORK']],
+  ])('follows the naming convention: %s', (path, category, subTypes) => {
+    expect(classifyTemplatePath(path)).toEqual({ category, subTypes });
+  });
+
+  it('leaves Issue Log samples out', async () => {
+    const sample = 'PCI_Appsec-Report/Issue-Log_{AppSec-Activity-Type}_{Client-Name}_v0.1_QX_YYYY-MM-DD_Non-Compliant.xlsx';
+    const { entries, ignored } = await readTemplateBundle(await zipOf([sample, 'PCI_Web.docx']));
+    expect(entries.map((e) => e.path)).toEqual(['PCI_Web.docx']);
+    expect(ignored).toEqual([sample]);
+  });
+
   it('lists templates only, ignoring system files', async () => {
     const { entries, ignored } = await readTemplateBundle(await zipOf(['VAPT/Web.docx', 'notes.txt', '__MACOSX/VAPT/._Web.docx', 'VAPT/~$Web.docx']));
     expect(entries.map((e) => [e.path, e.name, e.reportFormat])).toEqual([['VAPT/Web.docx', 'Web', 'WORD']]);

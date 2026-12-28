@@ -28,7 +28,12 @@ const SUB_TYPE_WORDS: [TemplateSubType, RegExp][] = [
   [TemplateSubType.SCR, /\bscr\b|\b(secure|source) code review\b/],
 ];
 
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+// {Placeholders} belong to the name of the report that will be generated, not to the template's type: the "{VAPT}" in a PCI
+// Network template's name must not make it a VAPT one.
+const words = (s: string) => s.replace(/\{[^{}]*\}/g, ' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+
+/** Issue Log samples are kept beside the report templates; the Issue Log is built from Settings, not from a template. */
+export const isIssueLogSample = (fileName: string) => /^issue[ _-]*log/i.test(fileName);
 const matches = <T>(text: string, table: [T, RegExp][]) => table.filter(([, re]) => re.test(words(text))).map(([v]) => v);
 
 /**
@@ -56,7 +61,7 @@ export async function readTemplateBundle(zipBuffer: Buffer): Promise<{ entries: 
   const files = Object.values(zip.files)
     .filter((f) => !f.dir && !f.name.split('/').some((p) => p === '__MACOSX' || p.startsWith('.') || p.startsWith('~$')))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const templates = files.filter((f) => /\.(docx|xlsx)$/i.test(f.name));
+  const templates = files.filter((f) => /\.(docx|xlsx)$/i.test(f.name) && !isIssueLogSample(f.name.split('/').pop()!));
   if (templates.length === 0) throw new BadRequestException('The .zip holds no .docx or .xlsx templates.');
   if (templates.length > BULK_MAX_TEMPLATES) throw new BadRequestException(`A .zip may hold at most ${BULK_MAX_TEMPLATES} templates.`);
   await assertZipInflatesWithin(zip, BULK_MAX_UNPACKED_BYTES, 'The .zip is too large when unpacked.');

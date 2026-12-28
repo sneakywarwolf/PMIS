@@ -26,6 +26,7 @@ export function BulkTemplateUpload() {
   const [file, setFile] = useState<File | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [results, setResults] = useState<Result[]>([]);
+  const [ignored, setIgnored] = useState<string[]>([]);
   const [activate, setActivate] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(toDateInputValue(new Date()));
   const [busy, setBusy] = useState(false);
@@ -49,8 +50,10 @@ export function BulkTemplateUpload() {
     setFile(zip);
     setItems([]);
     setResults([]);
+    setIgnored([]);
     if (!zip) return;
     const preview = await send('/reports/templates/bulk/preview', {}, zip);
+    if (preview) setIgnored(preview.ignored);
     if (preview) setItems(preview.items.map((i: any) => ({ ...i, include: Boolean(i.category && i.subTypes.length) })));
   };
 
@@ -82,6 +85,10 @@ export function BulkTemplateUpload() {
       </div>
       <input type="file" accept=".zip" disabled={busy} onChange={(e) => choose(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-400" />
       {busy && <p className="flex items-center gap-2 text-sm text-gray-400"><Loader2 className="w-4 h-4 animate-spin" /> Working…</p>}
+
+      {ignored.length > 0 && items.length > 0 && (
+        <p className="text-xs text-gray-500 break-all">Not imported (Issue Log samples and other files): {ignored.join(', ')}</p>
+      )}
 
       {items.length > 0 && (
         <>

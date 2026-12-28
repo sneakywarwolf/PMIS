@@ -19,7 +19,7 @@
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": false,
+      "allowToChangeInstallationDirectory": true,
       "include": "installer.nsh",
       "perMachine": false,
       "artifactName": "PMIS-Setup-${version}.exe",
