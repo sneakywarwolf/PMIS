@@ -51,7 +51,9 @@ jobs:
           (cd desktop/.build/dist && sha256sum "PMIS-Setup-${TAG#v}.exe" > SHA256SUMS.txt)
           files=("$installer" desktop/.build/dist/PMIS-update.json desktop/.build/dist/SHA256SUMS.txt)
           if [ -f desktop/.build/dist/PMIS-update.json.sig ]; then files+=(desktop/.build/dist/PMIS-update.json.sig); fi
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "PMIS $TAG" --generate-notes
+          notes="release-notes/$TAG.md"
+          if [ -f "$notes" ]; then from=(--notes-file "$notes"); else from=(--generate-notes); fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "PMIS $TAG" "${from[@]}"
           gh release upload "$TAG" "${files[@]}" --clobber
 
   linux:

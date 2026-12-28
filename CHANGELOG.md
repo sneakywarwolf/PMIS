@@ -1,11 +1,18 @@
 # Changelog
 
+## 1.1.8 (Unreleased)
+
+- New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) and macOS packages can be built but are held until the Windows edition is approved.
+  - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out; nothing is deleted by age.
+  - Manual or automatic (daily, weekly) encrypted backup and restore; database health and storage check; diagnostic log export with addresses, passwords and tokens removed.
+  - Signed in-app updates and updates from a file (Windows), database copy before an upgrade, repair by running the installer again.
+  - Download folder, open reports after saving, remembered window size, Back button, keyboard shortcuts, drag-and-drop, warning before closing during a report or import, disk space checks.
+- New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated. The page shows progress and says what was imported and what failed, with the reason.
+- Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
+- Change: error pop-ups stay on screen longer.
+
 ## 1.1.7 (Unreleased)
 
-- Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
-- Change: bulk template upload shows its progress and reports what was imported and what failed, with the reason; error pop-ups stay longer.
-- New: **Desktop edition** (single user, no Docker) for Windows, Linux (.deb, AppImage) and macOS. See the Desktop page of the documentation.
-- New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated.
 - Change: ASV removed from all selectors and rejected by the server for now (enum value kept).
 - New: **NPCI** compliance type, independent of PCI / VAPT / Cert-In, with the same Testing Types (Web, API, Mobile, Thick Client, Network, SCR). Available in project create/edit and template upload. Migration `npci_compliance_type` (additive).
 - Change: **Cert-In templates are per Testing Type** (Web, API, Mobile, Thick Client, Network, SCR); the generic `Application` umbrella is gone from upload and matching. Existing Cert-In `Application` templates are kept and listed but no longer selected: re-upload them under the right Testing Type (nothing is guessed). Template matching is exact on Compliance Type + Testing Type + format, with no cross-compliance fallback; the server rejects invalid combinations; editing a project's Compliance Type moves its template category with it.
