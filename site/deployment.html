@@ -232,6 +232,7 @@ docker compose up -d</code></pre>
     <h2>Upgrading</h2>
     <ol class="plain">
       <li><a href="#backup">Back up</a>.</li>
+      <li>From v1.1.9 the backend image has no <code>npm</code> or <code>npx</code>. Change any script that runs them inside the container to call <code>prisma</code> or <code>node</code>, for example <code>docker compose exec backend prisma migrate status</code>.</li>
       <li>Get the new version:
 <pre><code># Prebuilt images: set PMIS_VERSION in .env to the new release, then
 docker compose pull

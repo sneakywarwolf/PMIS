@@ -29,13 +29,13 @@ docker compose logs backend | grep "First login"
 
 Open http://localhost:3000, sign in as `admin` with that password, and set a new one when prompted. There is no fixed default password. Before other people use PMIS, put it behind HTTPS and complete the [production checklist](https://sneakywarwolf.github.io/PMIS/deployment.html#checklist).
 
-**Prebuilt images:** instead of building, you can pull `sneakywarwolf/pmis-backend` and `sneakywarwolf/pmis-frontend` from Docker Hub with no source checkout: download `docker-compose.yml` and `.env.example`, set the secrets, then run `docker pull sneakywarwolf/pmis-frontend:latest`, `docker pull sneakywarwolf/pmis-backend:latest`, `docker compose pull` and `docker compose up -d --no-build`. Full commands: [Install from Docker Hub](https://sneakywarwolf.github.io/PMIS/installation.html#dockerhub). The `latest` images were last pushed on 2026-10-08 and predate security improvements in the current code, so build from source, as above, until newer images are published.
+**Prebuilt images:** instead of building, you can pull `sneakywarwolf/pmis-backend` and `sneakywarwolf/pmis-frontend` from Docker Hub with no source checkout: download `docker-compose.yml` and `.env.example`, set the secrets, then run `docker pull sneakywarwolf/pmis-frontend:latest`, `docker pull sneakywarwolf/pmis-backend:latest`, `docker compose pull` and `docker compose up -d --no-build`. Full commands: [Install from Docker Hub](https://sneakywarwolf.github.io/PMIS/installation.html#dockerhub). The `latest` images follow the newest release. Use v1.1.9 or later: earlier images carry dependency advisories that it fixes.
 
 ## Desktop edition
 
 For one person on one computer: no Docker, no login, data kept locally. It is built from the same code as the server product and produces the same reports for the cases CI compares. **Download it from the [releases page](https://github.com/sneakywarwolf/PMIS/releases) (first released in v1.1.8).** The installers are not code-signed. Windows x64 is the primary target. Linux packages (.deb, AppImage; x64 and ARM64) are built and tested in CI but have not been run on real machines. macOS is not released.
 
-It includes encrypted backup and restore, signed updates on Windows and Linux, and project export/import to and from a server installation. What changed in the next version: [release notes](release-notes/v1.1.9.md) and [changelog](CHANGELOG.md).
+It includes encrypted backup and restore, signed updates on Windows and Linux, and project export/import to and from a server installation. Uninstalling keeps your data unless you choose to delete it (Windows). Changes in v1.1.9: [release notes](release-notes/v1.1.9.md) and [changelog](CHANGELOG.md).
 
 See [Desktop edition](https://sneakywarwolf.github.io/PMIS/desktop.html) for users and [desktop/README.md](desktop/README.md) for building, signing updates and releasing.
 
@@ -58,7 +58,7 @@ Reports are filled from your own Word templates (and Excel templates for Network
 
 ## Finding your way around
 
-Ctrl+K searches pages, projects and findings you may open; pinned and recent projects come first. A project can be exported as a `.pmisproject` file (optionally encrypted) and imported into another PMIS: [User Guide](https://sneakywarwolf.github.io/PMIS/user-guide.html#projects).
+Ctrl+K searches pages, projects and findings you may open; pinned and recent projects come first. The project list can be sorted, and *Reports > Browse Templates* can be searched and filtered. A project can be exported as a `.pmisproject` file (optionally encrypted) and imported into another PMIS: [User Guide](https://sneakywarwolf.github.io/PMIS/user-guide.html#projects).
 
 ## Cyberdigest
 

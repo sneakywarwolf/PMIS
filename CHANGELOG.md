@@ -2,19 +2,17 @@
 
 ## 1.1.9 (Unreleased)
 
-- New: project cards show the compliance and testing type and the date range, say why *Report* is unavailable, and keep *Delete* in a menu; the list can be sorted; a project can be opened from the keyboard.
-- New: Browse Templates filters by testing type and by Active or Draft, and titles each template by what it is for, with its name below.
-- Fix: a running bulk template import is still shown after leaving the Reports page and coming back.
-- Change: the project under the pointer on the Projects page is clearly highlighted, in the theme's accent colour, in grid and table view.
-- Fix: the calendar button in date fields was nearly invisible on the dark themes. It is now drawn in each theme's accent colour.
-- New: **search in Reports > Browse Templates**, by name, Compliance Type, Testing Type, Word or Excel, and Active or Draft; it narrows within the chosen category.
+- Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
 - Change: the report generation date (`{Month DD, YYYY}` in templates) is now YYYY-MM-DD by default, like 2026-10-05. A format other than the old default that was chosen in Settings > Formatting stays.
-- Fix: **bulk template import shows live progress**: the upload percentage, then how many templates are done and which one is being checked, and a result that stays on screen when it has finished.
+- New: project cards show the compliance and testing type and the date range, say why *Report* is unavailable, and keep *Delete* in a menu; the list can be sorted; a project can be opened from the keyboard.
+- Change: the project under the pointer on the Projects page is clearly highlighted, in the theme's accent colour, in grid and table view.
+- New: **search and filters in Reports > Browse Templates**: search by name, Compliance Type, Testing Type, Word or Excel, and Active or Draft, and filter by testing type and status. Each template is titled by what it is for, with its name below.
+- Fix: **bulk template import shows live progress**: the upload percentage, how many templates are done and which one is being checked, and a result that stays. It is still shown after leaving the Reports page and coming back.
+- Fix: the calendar button in date fields was nearly invisible on the dark themes. It is now drawn in each theme's accent colour.
+- New (desktop, Windows): uninstalling can also delete all PMIS data, settings included. It asks, keeps the data by default, and never deletes during an update or a repair.
 - Security: updated dependencies with published advisories: `ws`, `engine.io`, `engine.io-client`, `socket.io-adapter`, `axios`, `semver` and Next.js (15.5.31).
 - Security: the backend image no longer contains npm, whose bundled `tar` has published advisories. Inside the container use `prisma` and `node` directly, not `npm` or `npx`.
 - Security: an encrypted project file must carry a full-length authentication tag.
-- New (desktop, Windows): uninstalling can also delete all PMIS data, settings included. It asks, keeps the data by default, and never deletes during an update or a repair.
-- Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
 
 ## 1.1.8 (2026-12-29)
 
