@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.9 (Unreleased)
+## 1.1.9 (2026-12-30)
 
 - Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
 - Change: the report generation date (`{Month DD, YYYY}` in templates) is now YYYY-MM-DD by default, like 2026-10-05. A format other than the old default that was chosen in Settings > Formatting stays.
