@@ -629,7 +629,7 @@ function TemplateUploader() {
                 value={formData.category}
                 onChange={(e) => {
                   const category = e.target.value;
-                  setFormData({ ...formData, category, subTypes: ['WEB'] });
+                  setFormData({ ...formData, category, subTypes: [category === 'ASV' ? 'NETWORK' : 'WEB'] });
                 }}
                 className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700"
               >
@@ -637,6 +637,7 @@ function TemplateUploader() {
                 <option value="VAPT">VAPT</option>
                 <option value="CERT_IN">{categoryLabel('CERT_IN')}</option>
                 <option value="NPCI">NPCI</option>
+                <option value="ASV">ASV (name the file Executive-Report or Technical-Report)</option>
               </select>
             </div>
             <div>

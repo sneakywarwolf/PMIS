@@ -74,6 +74,14 @@ export interface ToolUsedRow {
   licenseType: string;
 }
 
+export interface AsvOptions {
+  /** Part 3a lines; the findings argument holds the detailed blocks. */
+  summary: FindingData[];
+  rowSets: Record<string, string>[][];
+  pass: number;
+  fail: number;
+}
+
 export interface FindingData {
   no: number;
   title: string;
@@ -109,6 +117,8 @@ export interface FindingData {
   /** Set only for a Compliant project: the tester's remark, or the default sentence. Prints a final "Closure Remarks" row. */
   closureRemarks?: string;
   pocSteps: PocStepData[];
+  /** ASV findings only: values for their own `{ASV ...}` placeholders, by exact normalized name. */
+  extra?: Record<string, string>;
 }
 
 export interface TemplateAnalysis {
@@ -277,7 +287,7 @@ export class DocxManipulatorService {
     nmapPorts: NmapPortRecord[] = [],
     toolsUsed: ToolUsedRow[] = [],
     reportName?: string,
-    options?: { splitVaPt?: boolean; activityType?: string | null; complianceStatus?: string | null; projectCategory?: string | null; projectSubType?: string | null; scopeExposure?: string | null; testingApproach?: string | null; aiFeatures?: boolean | null; siteMap?: SiteMapRow[] | null },
+    options?: { splitVaPt?: boolean; activityType?: string | null; complianceStatus?: string | null; projectCategory?: string | null; projectSubType?: string | null; scopeExposure?: string | null; testingApproach?: string | null; aiFeatures?: boolean | null; siteMap?: SiteMapRow[] | null; asv?: AsvOptions },
   ): Promise<Buffer> {
     const zip = await JSZip.loadAsync(templateBuffer);
     const documentXml = await zip.file('word/document.xml')?.async('text');
@@ -330,6 +340,7 @@ export class DocxManipulatorService {
     this.fillNmapPortsTable(doc, nmapPorts);
     this.fillSiteMapTable(doc, options?.siteMap ?? []);
     this.fillToolsUsedTable(doc, toolsUsed);
+    if (options?.asv) this.fillRowSets(doc, options.asv.rowSets);
 
     // Step 3: replace {Parameter} placeholders (project-info / contact / date)
     // using the same rule set and match semantics as before — only the
@@ -355,12 +366,12 @@ export class DocxManipulatorService {
       if (unresolvedFindingParams.size > 0) {
         this.logger.debug(`Unresolved finding-table parameter(s) left as literal: ${[...unresolvedFindingParams].join(', ')}`);
       }
-    } else if (findings.length > 0) {
+    } else if (findings.length > 0 || options?.asv) {
       // Unresolved finding-table {Parameter}s are left as literal text —
       // same as any other unmapped placeholder — never a reason to block
       // generation. Logged for developer diagnostics only.
       const unresolvedFindingParams = new Set<string>();
-      this.fillFindingsTables(doc, findings, imageRegistry, severityColors, unresolvedFindingParams);
+      this.fillFindingsTables(doc, findings, imageRegistry, severityColors, unresolvedFindingParams, undefined, options?.asv?.summary);
       if (unresolvedFindingParams.size > 0) {
         this.logger.debug(`Unresolved finding-table parameter(s) left as literal: ${[...unresolvedFindingParams].join(', ')}`);
       }
@@ -374,6 +385,10 @@ export class DocxManipulatorService {
     );
 
     this.expandLineSeparators(doc);
+    if (options?.asv) {
+      this.shadePassFail(doc);
+      await this.fillPassFailChart(zip, options.asv.pass, options.asv.fail);
+    }
 
     // Step 4.8: TOC entries match the final document (after every insertion and removal above)
     this.refreshTableOfContents(doc);
@@ -1350,6 +1365,7 @@ export class DocxManipulatorService {
     severityColors: Record<string, string>,
     unresolved: Set<string>,
     scope?: Element[],
+    summaryFindings: FindingData[] = findings,
   ): void {
     const body = doc.getElementsByTagNameNS(this.W_NS, 'body').item(0);
     if (!body) return;
@@ -1382,7 +1398,7 @@ export class DocxManipulatorService {
       // Only score-style summaries get the wider S.No column; a multi-column
       // summary (e.g. Cert-In) keeps the template's own column sizing.
       if (hasScore(this.getElementText(summaryTable).toLowerCase())) this.widenFirstColumn(summaryTable);
-      this.fillSummaryTable(doc, summaryTable, findings, severityColors, unresolved);
+      this.fillSummaryTable(doc, summaryTable, summaryFindings, severityColors, unresolved);
     }
 
     // Templates ship with one detailed-findings table PER finding slot
@@ -1916,7 +1932,7 @@ export class DocxManipulatorService {
       registry.likelihood = finding.scrRisk.likelihood;
       registry.impact = finding.scrRisk.impact;
     }
-    return registry[normalizedName];
+    return registry[normalizedName] ?? finding.extra?.[normalizedName];
   }
 
   // ---------------------------------------------------------------------------
@@ -2192,11 +2208,16 @@ export class DocxManipulatorService {
     return { zip, doc };
   }
 
+  /** The run's own text nodes. Not descendants: a run holding a text box would otherwise be rewritten together with the box. */
+  private ownTextNodes(run: Element): Element[] {
+    return (Array.from(run.childNodes) as Element[]).filter((n) => n.localName === 't' && n.namespaceURI === this.W_NS);
+  }
+
   private getRunText(run: Element): string {
-    const textNodes = run.getElementsByTagNameNS(this.W_NS, 't');
+    const textNodes = this.ownTextNodes(run);
     let text = '';
     for (let i = 0; i < textNodes.length; i++) {
-      const node = textNodes.item(i);
+      const node = textNodes[i];
       // Read .data first: xmldom nodeValue is stale after writes
       const v: any = node?.firstChild;
       if (v) text += v.data ?? v.nodeValue ?? '';
@@ -2205,8 +2226,8 @@ export class DocxManipulatorService {
   }
 
   private setRunText(run: Element, text: string): void {
-    const textNodes = run.getElementsByTagNameNS(this.W_NS, 't');
-    const first = textNodes.item(0);
+    const textNodes = this.ownTextNodes(run);
+    const first = textNodes[0];
     if (first) {
       if (first.firstChild) {
         // NOTE: xmldom nodeValue is stale after writes — use .data
@@ -2215,14 +2236,51 @@ export class DocxManipulatorService {
         first.textContent = text;
       }
       for (let i = textNodes.length - 1; i > 0; i--) {
-        const tn = textNodes.item(i);
-        if (tn) run.removeChild(tn);
+        run.removeChild(textNodes[i]);
       }
     } else {
       const doc = run.ownerDocument;
       const t = doc.createElementNS(this.W_NS, 'w:t');
       t.textContent = text;
       run.appendChild(t);
+    }
+  }
+
+  /** ASV: a row holding one of a set's placeholders is repeated once per entry of that set. */
+  private fillRowSets(doc: Document, rowSets: Record<string, string>[][]): void {
+    for (const entries of rowSets) {
+      const names = Object.keys(entries[0] ?? {});
+      const rows = (Array.from(doc.getElementsByTagNameNS(this.W_NS, 'tr')) as Element[]).filter((row) =>
+        (this.getElementText(row).match(/\{[^{}]+\}/g) ?? []).some((m) => names[0] === this.normalizeFieldName(m.slice(1, -1))),
+      );
+      for (const row of rows) {
+        for (const entry of entries) {
+          const clone = row.cloneNode(true) as Element;
+          for (const para of Array.from(clone.getElementsByTagNameNS(this.W_NS, 'p')) as Element[]) {
+            this.replacePlaceholdersInParagraph(para, (n) => entry[n]);
+          }
+          row.parentNode!.insertBefore(clone, row);
+        }
+        row.parentNode!.removeChild(row);
+      }
+    }
+  }
+
+  private shadePassFail(doc: Document): void {
+    for (const cell of Array.from(doc.getElementsByTagNameNS(this.W_NS, 'tc')) as Element[]) {
+      const text = this.getElementText(cell).trim();
+      if (text === 'Pass' || text === 'Fail') this.setCellShading(cell, text === 'Pass' ? '92D050' : 'FF0000');
+    }
+  }
+
+  /** The ASV pie chart: its categories are "Pass" and "Fail" (cached values; Word renders these). */
+  private async fillPassFailChart(zip: any, pass: number, fail: number): Promise<void> {
+    for (const path of Object.keys(zip.files).filter((n) => /^word\/charts\/chart[^/]*\.xml$/.test(n))) {
+      const xml: string = await zip.file(path).async('text');
+      const cats = [...(xml.match(/<c:cat>[\s\S]*?<\/c:cat>/)?.[0] ?? '').matchAll(/<c:pt idx="(\d+)"><c:v>(Pass|Fail)<\/c:v>/g)];
+      if (!cats.length) continue;
+      const points = cats.map((m) => `<c:pt idx="${m[1]}"><c:v>${m[2] === 'Pass' ? pass : fail}</c:v></c:pt>`).join('');
+      zip.file(path, xml.replace(/(<c:val>[\s\S]*?<c:ptCount val="\d+"\/>)[\s\S]*?(<\/c:numCache>)/, `$1${points}$2`));
     }
   }
 

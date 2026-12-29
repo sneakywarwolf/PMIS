@@ -9,14 +9,16 @@ import { useToast } from '@/components/toast-provider';
 import { toDateInputValue } from '@/lib/datetime';
 
 type Item = { path: string; reportFormat: 'WORD' | 'EXCEL'; category: string | null; subTypes: string[]; include: boolean };
-const CATEGORIES: [string, string][] = [['PCI', 'PCI'], ['VAPT', 'VAPT'], ['CERT_IN', 'Cert-In'], ['NPCI', 'NPCI']];
+const CATEGORIES: [string, string][] = [['PCI', 'PCI'], ['VAPT', 'VAPT'], ['CERT_IN', 'Cert-In'], ['NPCI', 'NPCI'], ['ASV', 'ASV']];
+/** ASV keeps one Executive and one Technical template active, so those two do not clash. */
+const asvKind = (i: Item) => (i.category === 'ASV' ? /executive/i.test(i.path) : null);
 const SUB_TYPES: [string, string][] = [['WEB', 'Web'], ['API', 'API'], ['MOBILE', 'Mobile'], ['THICK_CLIENT', 'Thick Client'], ['NETWORK', 'Network'], ['SCR', 'SCR']];
 const select = 'px-2 py-1 rounded-lg bg-gray-800/50 border border-gray-700 text-xs';
 
 const ready = (i: Item) => Boolean(i.category && i.subTypes.length);
 // Selected files that would replace each other if activated (same compliance type, format and a shared Testing Type).
 const conflicts = (items: Item[]) => new Set(items.filter((a) => a.include && ready(a)).filter((a) => items.some(
-  (b) => b !== a && b.include && b.category === a.category && b.reportFormat === a.reportFormat && b.subTypes.some((s) => a.subTypes.includes(s)),
+  (b) => b !== a && b.include && b.category === a.category && b.reportFormat === a.reportFormat && asvKind(b) === asvKind(a) && b.subTypes.some((s) => a.subTypes.includes(s)),
 )).map((a) => a.path));
 
 export function BulkTemplateUpload() {
@@ -88,7 +90,7 @@ export function BulkTemplateUpload() {
       <div>
         <h2 className="text-lg font-semibold text-white">Bulk Upload (.zip)</h2>
         <p className="text-xs text-gray-400 mt-1">
-          Put the .docx and .xlsx templates in one .zip. The Compliance Type (PCI, VAPT, Cert-In, NPCI) and Testing Type (Web, API,
+          Put the .docx and .xlsx templates in one .zip. The Compliance Type (PCI, VAPT, Cert-In, NPCI, ASV) and Testing Type (Web, API,
           Mobile, Thick Client, Network, SCR) are read from each file or folder name, for example <code>VAPT/Web.docx</code> or{' '}
           <code>PCI API report.docx</code>. Check them below before importing.
         </p>

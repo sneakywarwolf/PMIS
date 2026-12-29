@@ -48,7 +48,7 @@ const DETAIL_FIELDS = [
   'qaReviewerName', 'applicationDetails', 'testingType', 'loginSystemTypes',
   'applicationNature', 'testingLimitation', 'complianceType',
   'mobilePlatform', 'sha1', 'codeLocation', 'systemUsername', 'systemHostname', 'loc', 'externalInternal', 'networkActivityType', 'totalScopeCount', 'networkScope', 'quarter',
-  'toolsUsedTable', 'aiFeatures',
+  'toolsUsedTable', 'aiFeatures', 'asvDetails',
 ] as const;
 
 /** A project's End Date may not be before its Start Date (calendar dates, so the time of day plays no part). */
@@ -203,6 +203,7 @@ export class ProjectsService {
         clientSpocName: dto.clientSpocName,
         clientSpocDesignation: dto.clientSpocDesignation,
         clientSpocEmail: dto.clientSpocEmail,
+        asvDetails: dto.asvDetails as any,
         documentVersion: dto.documentVersion,
         toolsUsed: dto.toolsUsedTable ? deriveToolsUsedSummary(dto.toolsUsedTable) : dto.toolsUsed,
         toolsUsedTable: dto.toolsUsedTable as any,

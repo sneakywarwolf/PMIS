@@ -39,6 +39,7 @@ import { useToast } from '@/components/toast-provider';
 import { PasswordGeneratorButton } from '@/components/password-generator-button';
 import { NessusImportDialog } from '@/components/nessus-import-dialog';
 import { FortifyImportDialog } from '@/components/fortify-import-dialog';
+import { AsvDetailFields, AsvReportPanel, type AsvDetails } from '@/components/asv';
 import { PillSwitch } from '@/components/pill-switch';
 import { useSeverity } from '@/lib/severity';
 import { ProjectFindingsImportDialog, ImportFormatInfo, IMPORT_MAX_BYTES, IMPORT_MAX_FILES } from '@/components/project-findings-import-dialog';
@@ -145,6 +146,8 @@ interface Project {
   clientSpocName?: string;
   clientSpocDesignation?: string;
   clientSpocEmail?: string;
+  asvDetails?: AsvDetails | null;
+  asvScanName?: string | null;
   documentVersion?: string;
   toolsUsed?: string;
   testingEnvironment?: string;
@@ -744,7 +747,7 @@ export default function ProjectDetailPage() {
           <InfoField label="Sub Type" value={project.subType} />
           <InfoField label="App Version" value={project.appVersion || 'N/A'} changes={changesFor('appVersion')} />
           <InfoField label="Location" value={project.location || 'N/A'} changes={changesFor('location')} />
-          {project.complianceType === 'CERT_IN' && (
+          {(project.complianceType === 'CERT_IN' || project.complianceType === 'ASV') && (
             <>
           <InfoField label="Client SPOC Name" value={project.clientSpocName || 'N/A'} changes={changesFor('clientSpocName')} />
           <InfoField label="Client SPOC Designation" value={project.clientSpocDesignation || 'N/A'} changes={changesFor('clientSpocDesignation')} />
@@ -1118,7 +1121,7 @@ export default function ProjectDetailPage() {
               <AlertTriangle className="w-4 h-4" />
               Issue Log
             </button>}
-            {can('reports.generate') && <div className="relative">
+            {can('reports.generate') && project.category !== 'ASV' && <div className="relative">
               <button
                 onClick={() => (project.subType === 'NETWORK' ? setShowFormatMenu((v) => !v) : handleGenerateReport())}
                 disabled={generatingReport || !reportReady}
@@ -1145,6 +1148,10 @@ export default function ProjectDetailPage() {
             <PasswordGeneratorButton />
           </div>
         </div>
+
+        {project.category === 'ASV' && (
+          <AsvReportPanel projectId={project.id} scanName={project.asvScanName} canGenerate={can('reports.generate')} onChanged={fetchProject} />
+        )}
 
         {project.subType === 'NETWORK' && (
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter findings">
@@ -1330,6 +1337,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
   });
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const [asvDetails, setAsvDetails] = useState<AsvDetails>(project.asvDetails ?? {});
   const [aiFeatures, setAiFeatures] = useState(Boolean(project.aiFeatures));
 
   // Defends against rows saved before a past validation bug, which could
@@ -1395,7 +1403,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
     }
     setSubmitting(true);
     try {
-      const payload: any = { ...form, customFieldValues };
+      const payload: any = { ...form, customFieldValues, ...(form.complianceType === 'ASV' && { asvDetails }) };
       if (asksAboutAiFeatures(project.subType)) payload.aiFeatures = aiFeatures;
       if (!canEditStartDate || !form.startDate) delete payload.startDate;
       payload.totalScopeCount = form.totalScopeCount ? parseInt(form.totalScopeCount, 10) : undefined;
@@ -1439,6 +1447,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                 <option value="CERT_IN">Cert-IN</option>
                 <option value="PCI">PCI</option>
                 <option value="NPCI">NPCI</option>
+                {project.subType === 'NETWORK' && <option value="ASV">ASV</option>}
               </select>
             </div>
             {project.subType !== 'NETWORK' && (
@@ -1459,7 +1468,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <label className={labelCls}>Location</label>
               <input type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} />
             </div>
-            {form.complianceType === 'CERT_IN' && (
+            {(form.complianceType === 'CERT_IN' || form.complianceType === 'ASV') && (
               <>
             <div>
               <label className={labelCls}>Client SPOC Name</label>
@@ -1473,6 +1482,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <label className={labelCls}>Client SPOC Email ID</label>
               <input type="email" value={form.clientSpocEmail} onChange={(e) => set('clientSpocEmail', e.target.value)} className={inputCls} />
             </div>
+                {form.complianceType === 'ASV' && <AsvDetailFields value={asvDetails} onChange={setAsvDetails} labelCls={labelCls} inputCls={inputCls} />}
               </>
             )}
             <div>

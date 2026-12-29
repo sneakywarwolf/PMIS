@@ -5,7 +5,7 @@ import { ApiTags, ApiOperation, ApiConsumes } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/roles.decorator';
-import { User, UserRole, TemplateCategory, TemplateSubType, ReportFormat } from '@prisma/client';
+import { User, UserRole, TemplateCategory, TemplateSubType, ReportFormat, ReportVariant } from '@prisma/client';
 import { Permission } from '../common/permissions';
 
 @ApiTags('Reports & Templates')
@@ -155,12 +155,15 @@ export class ReportsController {
   @Permission('reports.generate')
   @ApiOperation({ summary: 'Generate report — all data pulled automatically from project, profiles and findings' })
   async generateReport(
-    @Body() body: { projectId: string; reportFormat?: ReportFormat },
+    @Body() body: { projectId: string; reportFormat?: ReportFormat; variant?: ReportVariant },
     @CurrentUser() user: User,
     @Req() request: any,
   ) {
     if (!body.projectId || typeof body.projectId !== 'string') {
       throw new BadRequestException('projectId is required');
+    }
+    if (body.variant !== undefined && !(Object.values(ReportVariant) as unknown[]).includes(body.variant)) {
+      throw new BadRequestException(`Unknown report variant. Use one of: ${Object.values(ReportVariant).join(', ')}`);
     }
     if (body.reportFormat !== undefined && !(Object.values(ReportFormat) as unknown[]).includes(body.reportFormat)) {
       throw new BadRequestException(`Unknown report format. Use one of: ${Object.values(ReportFormat).join(', ')}`);
@@ -173,6 +176,7 @@ export class ReportsController {
       ipAddress,
       userAgent,
       body.reportFormat ?? ReportFormat.WORD,
+      body.variant,
     );
   }
 
@@ -199,6 +203,20 @@ export class ReportsController {
   @ApiOperation({ summary: 'Poll a queued/in-progress report generation for completion' })
   async getGenerationStatus(@Param('id') id: string, @CurrentUser() user: User) {
     return this.reportsService.getReportGenerationStatus(id, user);
+  }
+
+  @Post('asv-scan/:projectId')
+  @Permission('reports.generate')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload the Qualys scan CSV of an ASV project' })
+  async uploadAsvScan(
+    @Param('projectId') projectId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: User,
+    @Req() request: any,
+  ) {
+    return this.reportsService.uploadAsvScan(projectId, file, user, request.ip || 'unknown', request.headers['user-agent'] || 'unknown');
   }
 
   @Get('preflight/:projectId')

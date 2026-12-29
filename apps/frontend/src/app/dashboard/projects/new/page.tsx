@@ -1,5 +1,6 @@
 'use client';
 
+import { AsvDetailFields, type AsvDetails } from '@/components/asv';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useState, useEffect } from 'react';
@@ -57,6 +58,7 @@ export default function NewProjectPage() {
     quarter: '',
   });
 
+  const [asvDetails, setAsvDetails] = useState<AsvDetails>({});
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const [aiFeatures, setAiFeatures] = useState(false);
 
@@ -145,7 +147,8 @@ export default function NewProjectPage() {
         delete payload.systemHostname;
         delete payload.loc;
       }
-      if (form.category !== 'CERT_IN') {
+      if (form.category === 'ASV') payload.asvDetails = asvDetails;
+      if (form.category !== 'CERT_IN' && form.category !== 'ASV') {
         delete payload.clientSpocName;
         delete payload.clientSpocDesignation;
         delete payload.clientSpocEmail;
@@ -208,6 +211,7 @@ export default function NewProjectPage() {
                 <option value="PCI">PCI</option>
                 <option value="CERT_IN">Cert-IN</option>
                 <option value="NPCI">NPCI</option>
+                {form.subType === 'NETWORK' && <option value="ASV">ASV</option>}
               </select>
             </div>
             <div>
@@ -239,7 +243,7 @@ export default function NewProjectPage() {
               <label className={labelCls}>Location</label>
               <input type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} placeholder="e.g. Mumbai, India" />
             </div>
-            {form.category === 'CERT_IN' && (
+            {(form.category === 'CERT_IN' || form.category === 'ASV') && (
               <>
             <div>
               <label className={labelCls}>Client SPOC Name</label>
@@ -253,6 +257,7 @@ export default function NewProjectPage() {
               <label className={labelCls}>Client SPOC Email ID</label>
               <input type="email" value={form.clientSpocEmail} onChange={(e) => set('clientSpocEmail', e.target.value)} className={inputCls} placeholder="e.g. priya@acme.com" />
             </div>
+                {form.category === 'ASV' && <AsvDetailFields value={asvDetails} onChange={setAsvDetails} labelCls={labelCls} inputCls={inputCls} />}
               </>
             )}
             <div>

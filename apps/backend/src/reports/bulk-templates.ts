@@ -18,6 +18,7 @@ const CATEGORY_WORDS: [TemplateCategory, RegExp][] = [
   [TemplateCategory.VAPT, /\bvapt\b/],
   [TemplateCategory.CERT_IN, /\bcert ?in\b/],
   [TemplateCategory.NPCI, /\bnpci\b/],
+  [TemplateCategory.ASV, /\basv\b/],
 ];
 const SUB_TYPE_WORDS: [TemplateSubType, RegExp][] = [
   [TemplateSubType.WEB, /\bweb(app)?\b/],
