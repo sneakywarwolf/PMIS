@@ -2,6 +2,7 @@
 
 ## 1.1.10 (Unreleased)
 
+- Fix (desktop): before closing to install an update, PMIS says that it starts again by itself. Opened while still installing on Windows, it says so instead of naming a missing file.
 - Fix: About showed *Up to date / idle* while offering a newer version.
 - Change: release notes and the change log on About are formatted instead of showing Markdown marks.
 - New (desktop): About shows the progress of an update download and install, which only the window title did before.

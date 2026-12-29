@@ -23,6 +23,27 @@ function repairHelp(target) {
   return `Close PMIS and run its installer again. ${keep}`;
 }
 
+/** What to say before PMIS closes to install: the installer runs without a window, so silence looks like a crash. */
+function restartNotice(target, version) {
+  const wait = target === 'win-x64' ? 'This usually takes a few minutes, and nothing is shown on screen meanwhile.'
+    : target?.endsWith('-deb') ? 'You are asked for your password first.' : 'This takes a moment.';
+  return {
+    message: `PMIS will close to install version ${version}`,
+    detail: `${wait}\n\nPMIS starts again by itself once the upgrade is finished. Do not open it yourself or shut down the computer until then.`,
+  };
+}
+
+/** The error box for a start that failed. Opened during an install, program files are still missing. */
+function startFailure(error, { platform = process.platform, programComplete }) {
+  if (platform === 'win32' && !programComplete) {
+    return {
+      title: 'PMIS is still being installed',
+      detail: 'Wait for the installation to finish: after an update, PMIS starts again by itself.\n\nIf nothing has happened after 10 minutes, run the PMIS installer again. Your data is not touched.',
+    };
+  }
+  return { title: 'PMIS could not start', detail: String(error?.message || error) };
+}
+
 const finished = (child) => new Promise((resolve, reject) => {
   child.once('error', reject);
   child.once('exit', (code) => resolve(code));
@@ -53,4 +74,4 @@ async function apply({ target, installer, manifest, args, elevate, beforeRestart
   startAgain(process.execPath, args);
 }
 
-module.exports = { updateTarget, repairHelp, apply };
+module.exports = { updateTarget, repairHelp, restartNotice, startFailure, apply };

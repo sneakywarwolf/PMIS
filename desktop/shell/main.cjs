@@ -105,7 +105,7 @@ async function checkForUpdate() {
       const { response } = await dialog.showMessageBox(win, {
         type: 'info', buttons: ['Install and restart', 'Later'], defaultId: 0, cancelId: 1,
         message: `PMIS ${update.version} is available`,
-        detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
+        detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded. PMIS closes during the installation and starts again by itself.`,
       });
       if (response !== 0) return;
     }
@@ -130,7 +130,7 @@ async function checkForUpdate() {
     writeFileSync(`${manifest}.sig`, update.signed.signature);
     showUpdate({ version: update.version, percent: 100, installing: true });
     showWorking(true);
-    await runInstaller(installer, manifest);
+    await runInstaller(installer, manifest, update.version);
   } finally {
     showUpdate(null);
     showWorking(false);
@@ -143,7 +143,9 @@ async function assertSpace(folder, needed, what) {
   if (free < needed) throw new Error(`Not enough disk space to ${what}: ${features.size(free)} free, ${features.size(needed)} needed.`);
 }
 
-async function runInstaller(installer, manifest) {
+async function runInstaller(installer, manifest, version) {
+  // Said before PMIS closes, as nothing on screen says it afterwards. An unattended update has nobody to tell.
+  if (!applyUpdate) await dialog.showMessageBox(win, { type: 'info', buttons: ['OK'], ...install.restartNotice(updateTarget, version) });
   // The installer replaces files the services are using, so they stop first.
   const running = stack;
   stack = undefined;
@@ -179,7 +181,7 @@ async function installFromFile() {
     type: 'info', buttons: ['Install and restart', 'Cancel'], defaultId: 0, cancelId: 1,
     message: `Install PMIS ${update.version}?`, detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
   });
-  if (response === 0) await runInstaller(update.installer, filePaths[0]);
+  if (response === 0) await runInstaller(update.installer, filePaths[0], update.version);
 }
 
 const reportUpdateError = (error) => {
@@ -709,7 +711,10 @@ if (!app.requestSingleInstanceLock()) {
       mkdirSync(selfTest, { recursive: true });
       writeFileSync(path.join(selfTest, 'error.txt'), String(error.stack || error));
     } else {
-      dialog.showErrorBox('PMIS could not start', String(error.message || error));
+      // Let go first: the installer starts PMIS when it finishes, and that start must not find this one in the way.
+      app.releaseSingleInstanceLock();
+      const failure = install.startFailure(error, { programComplete: existsSync(path.join(root, 'runtime', 'stack.mjs')) });
+      dialog.showErrorBox(failure.title, failure.detail);
     }
     await quit(1);
   });
