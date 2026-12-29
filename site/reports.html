@@ -227,10 +227,10 @@
 {#PT}
  ... PT-only paragraphs and tables ...
 {/PT}</code></pre>
-    <p>A VA project keeps the VA blocks, a PT project keeps the PT blocks, and VAPT keeps both. If the activity type is not set, both are kept. Page and section breaks on marker lines are preserved. Excel templates do not use markers: their rows repeat as described above. In Word Network reports, the Scope and Detail Findings headings start on a new page.</p>
+    <p>A VA project keeps the VA blocks, a PT project keeps the PT blocks, and VAPT keeps both. If the activity type is not set, both are kept. Excel templates do not use markers: their rows repeat as described above. In Word Network reports, the Scope and Detail Findings headings start on a new page.</p>
 
 <h3>Platform sections (Word)</h3>
-    <p>Conditional blocks are optional. A template works normally without any of them, and a missing block never raises an alert or an error. A block is processed only when its opening and closing marker are both present, each alone in its paragraph (any letter case), placed around the content exactly like the VA and PT markers above. If a closing marker is missing, the block is left as it is.</p>
+    <p>Conditional blocks are optional. Put the opening and closing marker around the content, as for VA and PT above.</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Conditional block</th><th>Included when</th></tr></thead>
       <tbody>
@@ -248,7 +248,7 @@
         <tr><td><code>{#AI}...{/AI}</code></td><td><em>AI Features exists</em> is ticked on the project (Web, API, Mobile and Thick Client; never Network or SCR)</td></tr>
       </tbody>
     </table></div>
-    <p>A platform block is removed for every other platform, whatever the project category (PCI, VAPT or Cert-In). VA/PT blocks are decided separately, by the Network Activity Type. Content outside the blocks is never changed. A kept block keeps its formatting, tables, numbering and page breaks; a removed block leaves no extra blank lines or blank pages.</p>
+    <p>Content outside the blocks is never changed, and a removed block leaves no blank lines or pages.</p>
     <h3>Not supported</h3>
     <ul class="plain">
       <li>Excel text in drawings, headers, footers and comments is not scanned for placeholders.</li>

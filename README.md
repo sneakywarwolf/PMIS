@@ -56,6 +56,10 @@ See [Desktop edition](https://sneakywarwolf.github.io/PMIS/desktop.html) for use
 
 Reports are filled from your own Word templates (and Excel templates for Network projects). A project's template is chosen automatically from its compliance category (VAPT, PCI, CERT-In or NPCI) and Testing Type. Many templates can be uploaded at once from a `.zip`; the types are read from the file and folder names and can be corrected before importing. The documentation lists every supported placeholder, how names are matched, and the tables and rows that repeat: [Reports](https://sneakywarwolf.github.io/PMIS/reports.html). Word placeholders are detected from their literal `{…}` text, so no highlighting is needed.
 
+Conditional blocks print content only when it applies, for example by Testing Type, Testing Approach, or `{#AI}…{/AI}` when a project is ticked as having AI features.
+
+PMIS ships with a vulnerability library of 349 entries (Application/API and Network), with CVSS vectors and CWE IDs, which Admins can edit or replace.
+
 ## Finding your way around
 
 Ctrl+K searches pages, projects and findings you may open; pinned and recent projects come first. The project list can be sorted, and *Reports > Browse Templates* can be searched and filtered. A project can be exported as a `.pmisproject` file (optionally encrypted) and imported into another PMIS: [User Guide](https://sneakywarwolf.github.io/PMIS/user-guide.html#projects).

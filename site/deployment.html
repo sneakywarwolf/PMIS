@@ -220,12 +220,7 @@ docker compose up -d</code></pre>
 
   <section id="version">
     <h2>Versions and the About page</h2>
-    <ul class="plain">
-      <li><strong>Installed version.</strong> The backend reports <code>APP_VERSION</code>, which the release workflow sets in each backend image to the release tag it was built from (for example <code>1.0.10</code>). If it is not set, as when you build from source, the version in <code>package.json</code> is shown instead, and that number is not changed for each release. The About page reads this one value; the frontend has no separate version.</li>
-      <li><strong>Latest version.</strong> The About page asks the GitHub Releases list of <code>sneakywarwolf/PMIS</code> (override with <code>UPDATE_REPO</code>, or <code>UPDATE_API_URL</code> for a mirror). Drafts, prereleases and tags that are not plain dotted numbers are ignored. If GitHub cannot be reached or answers with an error, the page says it could not check and keeps the last good result. A build newer than the newest published release (for example one built from source) is described as such, and the older release&rsquo;s notes are left out.</li>
-      <li><strong>Release notes.</strong> Below the versions, the page shows the notes of the latest release and the repository&rsquo;s <code>CHANGELOG.md</code>.</li>
-      <li><strong>Installing updates from the About page is off by default.</strong> It only works when you set <code>UPDATE_COMMAND</code>, a command you provide that the backend runs when an Admin schedules an update. The standard Compose files do not set it, so on a standard install you upgrade as described below. PMIS does not download, verify or roll back anything itself: that is up to your command, so pin versions or digests there. Only an Admin can schedule or cancel an update, and the release text is never passed to the command.</li>
-    </ul>
+    <p>The <em>About</em> page shows the installed version, the newest release on GitHub and its notes. Installing updates from that page is off unless you set <code>UPDATE_COMMAND</code> to a command of your own; otherwise upgrade as below.</p>
   </section>
 
   <section id="upgrade">
@@ -241,18 +236,13 @@ docker compose up -d
 # Built from source:
 git pull
 docker compose up -d --build</code></pre></li>
-      <li>Database migrations run automatically when the backend starts. Watch with <code>docker compose logs -f backend</code> until it reports healthy in <code>docker compose ps</code>. Take a database backup (<code>pg_dump -Fc</code>) before every upgrade that changes the schema. A database from an earlier release, including one older than the single baseline migration, is brought up to date by itself. An older one is only moved onto the baseline if its schema then matches exactly; otherwise the backend stops with a message that says why and nothing is changed. If the backend container keeps restarting, read its log: the line starting <code>[db-baseline]</code> or Prisma's migration error explains it.</li>
+      <li>Database migrations run automatically when the backend starts. Watch with <code>docker compose logs -f backend</code> until <code>docker compose ps</code> shows it healthy. If it keeps restarting, the log says why; a database that cannot be upgraded is left unchanged.</li>
     </ol>
   </section>
 
   <section id="storage-console">
     <h2>Keep the RustFS console private</h2>
-    <p>RustFS ships a web console (port 9001) that signs in with the same access and secret key PMIS uses. PMIS does not need it: the backend talks only to the storage's S3 API on port 9000, over the private Docker network. Anyone who reached the console with those keys could read or delete every report, template and screenshot, so it must not be reachable by users or from the internet.</p>
-    <p>The production <code>docker-compose.yml</code> protects it in two layers:</p>
-    <ol class="plain">
-      <li><strong>No published ports.</strong> The <code>rustfs</code> service has no <code>ports:</code> entry, so neither 9000 nor 9001 is reachable from outside the Docker network. Only the <code>frontend</code> port is published.</li>
-      <li><strong>Console switched off.</strong> <code>RUSTFS_CONSOLE_ENABLE: "false"</code> stops the console from listening at all, so no other container on the network can open it either. The S3 API on port 9000 is unaffected, so uploads, downloads, report generation and the health check keep working.</li>
-    </ol>
+    <p>The RustFS web console (port 9001) uses the same keys as PMIS, so anyone reaching it could read or delete every report, template and screenshot. The production <code>docker-compose.yml</code> publishes no storage ports and switches the console off. Keep it that way; <code>docker-compose.dev.yml</code> is for development only.</p>
     <h3>Check your deployment</h3>
     <p>Run in the <code>PMIS</code> folder with the stack running.</p>
     <ol class="plain">
@@ -266,15 +256,7 @@ docker compose exec -T rustfs curl -s -o /dev/null \
   -w 'health:%{http_code}\n' http://127.0.0.1:9000/health</code></pre></li>
       <li>Confirm PMIS still works: <code>docker compose ps</code> shows every service healthy, then upload a template or a PoC screenshot and generate a report.</li>
     </ol>
-    <h3>If your install predates this setting</h3>
-    <p>Either pull the current <code>docker-compose.yml</code>, or add the variable to the <code>rustfs</code> service yourself and recreate it:</p>
-<pre><code>    environment:
-      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-pmisminio}
-      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
-      RUSTFS_CONSOLE_ENABLE: "false"</code></pre>
-<pre><code>docker compose up -d rustfs</code></pre>
-    <p>Recreating the container does not touch the <code>rustfs_data</code> volume. The backend reconnects on its own; if a request fails right after, run <code>docker compose restart backend</code>.</p>
-    <div class="warn">Never publish ports 9000 or 9001 in production, for example with a <code>ports:</code> entry or a proxy rule. <code>docker-compose.dev.yml</code> publishes both with fixed credentials and is for development only. If you must administer storage, run an S3 client such as <code>mc</code> in a container on the Compose network, not through a published port.</div>
+    <p>If your compose file predates this, take the current <code>docker-compose.yml</code>, or add <code>RUSTFS_CONSOLE_ENABLE: "false"</code> to the <code>rustfs</code> service and run <code>docker compose up -d rustfs</code>.</p>
   </section>
 
   <section id="monitoring">
