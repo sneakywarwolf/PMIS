@@ -1,5 +1,6 @@
 'use client';
 
+import { categoryOptions, testingTypesFor } from '@/lib/compliance';
 import { useState, useSyncExternalStore } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Upload } from 'lucide-react';
 import { api, useAuth } from '@/contexts/auth-context';
@@ -9,7 +10,6 @@ import { useToast } from '@/components/toast-provider';
 import { toDateInputValue } from '@/lib/datetime';
 
 type Item = { path: string; reportFormat: 'WORD' | 'EXCEL'; category: string | null; subTypes: string[]; include: boolean };
-const CATEGORIES: [string, string][] = [['PCI', 'PCI'], ['VAPT', 'VAPT'], ['CERT_IN', 'Cert-In'], ['NPCI', 'NPCI']];
 const SUB_TYPES: [string, string][] = [['WEB', 'Web'], ['API', 'API'], ['MOBILE', 'Mobile'], ['THICK_CLIENT', 'Thick Client'], ['NETWORK', 'Network'], ['SCR', 'SCR']];
 const select = 'px-2 py-1 rounded-lg bg-gray-800/50 border border-gray-700 text-xs';
 
@@ -88,7 +88,7 @@ export function BulkTemplateUpload() {
       <div>
         <h2 className="text-lg font-semibold text-white">Bulk Upload (.zip)</h2>
         <p className="text-xs text-gray-400 mt-1">
-          Put the .docx and .xlsx templates in one .zip. The Compliance Type (PCI, VAPT, Cert-In, NPCI) and Testing Type (Web, API,
+          Put the .docx and .xlsx templates in one .zip. The Compliance Type (PCI, VAPT, Cert-In, ASV) and Testing Type (Web, API,
           Mobile, Thick Client, Network, SCR) are read from each file or folder name, for example <code>VAPT/Web.docx</code> or{' '}
           <code>PCI API report.docx</code>. Check them below before importing.
         </p>
@@ -129,14 +129,14 @@ export function BulkTemplateUpload() {
               <li key={i.path} className="py-2 flex flex-wrap items-center gap-2">
                 <input type="checkbox" aria-label={`Import ${i.path}`} checked={i.include} onChange={(e) => change(i.path, { include: e.target.checked })} />
                 <span className="flex-1 min-w-[12rem] break-all">{i.path}</span>
-                <select aria-label={`Compliance Type of ${i.path}`} value={i.category ?? ''} onChange={(e) => change(i.path, { category: e.target.value || null })} className={select}>
+                <select aria-label={`Compliance Type of ${i.path}`} value={i.category ?? ''} onChange={(e) => change(i.path, { category: e.target.value || null, subTypes: e.target.value === 'ASV' ? ['NETWORK'] : i.subTypes })} className={select}>
                   <option value="">Compliance Type…</option>
-                  {CATEGORIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  {categoryOptions(i.category).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                 </select>
                 <select aria-label={`Testing Type of ${i.path}`} value={i.subTypes.join(',')} onChange={(e) => change(i.path, { subTypes: e.target.value ? e.target.value.split(',') : [] })} className={select}>
                   <option value="">Testing Type…</option>
                   {i.subTypes.length > 1 && <option value={i.subTypes.join(',')}>{i.subTypes.map((s) => SUB_TYPES.find(([v]) => v === s)?.[1] ?? s).join(' + ')}</option>}
-                  {SUB_TYPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  {SUB_TYPES.filter(([v]) => testingTypesFor(i.category ?? '').includes(v)).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                 </select>
                 {i.include && !ready(i) && <span className="w-full text-xs text-amber-400">Choose both types.</span>}
                 {clashing.has(i.path) && <span className="w-full text-xs text-amber-400">Another selected file has the same types: activating both would delete one.</span>}

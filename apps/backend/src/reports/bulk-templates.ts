@@ -17,6 +17,7 @@ const CATEGORY_WORDS: [TemplateCategory, RegExp][] = [
   [TemplateCategory.PCI, /\bpci\b/],
   [TemplateCategory.VAPT, /\bvapt\b/],
   [TemplateCategory.CERT_IN, /\bcert ?in\b/],
+  [TemplateCategory.ASV, /\basv\b/],
   [TemplateCategory.NPCI, /\bnpci\b/],
 ];
 const SUB_TYPE_WORDS: [TemplateSubType, RegExp][] = [
@@ -47,7 +48,10 @@ export function classifyTemplatePath(path: string): BulkClassification {
   let subTypes = first(SUB_TYPE_WORDS);
   // Excel reports exist only for Network projects.
   if (subTypes.length === 0 && /\.xlsx$/i.test(path)) subTypes = [TemplateSubType.NETWORK];
-  return { category: categories.length === 1 ? categories[0] : null, subTypes: subTypes.filter((s) => PLATFORMS.includes(s)) };
+  const category = categories.length === 1 ? categories[0] : null;
+  // ASV is Network only, so a name need not say it.
+  if (subTypes.length === 0 && category === TemplateCategory.ASV) subTypes = [TemplateSubType.NETWORK];
+  return { category, subTypes: subTypes.filter((s) => PLATFORMS.includes(s)) };
 }
 
 /** The .docx and .xlsx files of the archive. Nothing is written to disk and folder names never become paths. */

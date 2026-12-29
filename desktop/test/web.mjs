@@ -310,6 +310,21 @@ await check('About shows release notes and the change log as text, not Markdown 
   expect(!/^#{1,6} |\*\*/m.test(shown), 'Markdown marks are showing');
 });
 
+await check('ASV takes NPCI\'s place on a new project and offers Network only', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  const category = page.locator('select').filter({ has: page.locator('option[value="CERT_IN"]') }).first();
+  const type = page.locator('select').filter({ has: page.locator('option[value="NETWORK"]') }).first();
+  await category.waitFor();
+  const values = (select) => select.locator('option').evaluateAll((all) => all.map((o) => o.value).join());
+  expect(await values(category) === 'VAPT,PCI,CERT_IN,ASV', `categories: ${await values(category)}`);
+  await category.selectOption('ASV');
+  expect(await values(type) === 'NETWORK' && await type.inputValue() === 'NETWORK', `ASV offers ${await values(type)}`);
+  await category.selectOption('PCI');
+  expect((await values(type)).split(',').length === 6, `PCI offers ${await values(type)}`);
+  const refused = await api(page, 'POST', '/projects', { name: 'x', clientName: 'x', scope: 'x', startDate: '2026-01-10', category: 'ASV', subType: 'WEB', complianceType: 'ASV' });
+  expect(refused.status === 400, `an ASV Web project answered ${refused.status}`);
+});
+
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));
 
 await browser.close();

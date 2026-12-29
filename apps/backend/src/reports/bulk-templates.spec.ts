@@ -13,6 +13,7 @@ describe('bulk template upload', () => {
     ['VAPT_Web.docx', 'VAPT', ['WEB']],
     ['PCI-DSS Thick Client.docx', 'PCI', ['THICK_CLIENT']],
     ['NPCI API.docx', 'NPCI', ['API']],
+    ['ASV/Quarterly.docx', 'ASV', ['NETWORK']],
     ['Cert-In/Mobile.docx', 'CERT_IN', ['MOBILE']],
     ['certin_secure code review.docx', 'CERT_IN', ['SCR']],
     ['VAPT/Web and API report.docx', 'VAPT', ['WEB', 'API']],
