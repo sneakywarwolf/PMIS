@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desktop edition - PMIS-Project Management for Information Security</title>
+  <meta name="description" content="The single-user desktop edition of PMIS: what it includes, installing, data and backup, updates, and which changes reach Docker and desktop.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PMIS documentation">
+  <meta name="theme-color" content="#12302a">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="" width="26" height="26">PMIS</a>
+    <nav class="nav">
+      <a href="index.html">Overview</a>
+      <a href="installation.html">Installation</a>
+      <a href="user-guide.html">User guide</a>
+      <a href="reports.html">Reports</a>
+      <a href="desktop.html" aria-current="page">Desktop</a>
+      <a href="deployment.html">Production &amp; operations</a>
+      <a href="security.html">Security</a>
+    </nav>
+    <div class="profile">
+      <a class="profile-btn" href="https://sneakywarwolf.github.io/" target="_blank" rel="noopener noreferrer" aria-label="GitHub profile (opens in a new tab)" title="GitHub"><svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg></a>
+      <a class="profile-btn" href="https://www.linkedin.com/in/nirmalchak/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn profile (opens in a new tab)" title="LinkedIn"><svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854zm4.943 12.248V6.169H2.542v7.225zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248S2.4 3.226 2.4 3.934c0 .694.521 1.248 1.327 1.248zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225z"/></svg></a>
+    </div>
+  </div>
+</header>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="crumb">PMIS documentation</p>
+    <h1>Desktop edition</h1>
+    <p class="tagline">A single-user edition of PMIS for Windows and Linux that runs entirely on your computer, without Docker.</p>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="about">
+    <h2>What it is</h2>
+    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. The Linux packages are built and tested by automated builds but have not been run on real machines.</div>
+    <p>It is built from the same code as the Docker product, with a bundled database and local file storage. It includes Projects and findings, Reports and templates, Vulnerabilities, Cyberdigest, Report Contacts, Settings and About. A <em>Back</em> button replaces the browser&rsquo;s. You are the only user and always an Administrator; there is no login screen, Logout button or inactivity sign-out.</p>
+    <p>It does not include Dashboard, Quiz, Retention, user management, the Cyberdigest <em>Verification &amp; source health</em> tab, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The retention periods under <em>Settings &gt; Workflow</em> are not shown. The storage and database limits stay at 10 GB each.</p>
+    <p>Each installation keeps its own data. Nothing is shared between computers or with a PMIS server.</p>
+  </section>
+
+  <section id="install">
+    <h2>Installing</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>System</th><th>Package</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Windows x64</td><td><code>PMIS-Setup-X.Y.Z.exe</code></td><td>Also runs on Windows on ARM, under emulation</td></tr>
+        <tr><td>Ubuntu 24.04, Debian 12 (x64, ARM64)</td><td><code>.deb</code></td><td>Recommended on Linux</td></tr>
+        <tr><td>Other Linux (x64, ARM64)</td><td><code>.AppImage</code></td><td>Needs a sandbox Ubuntu 23.10 and later may refuse; prefer the <code>.deb</code> there</td></tr>
+      </tbody>
+    </table></div>
+    <ul class="plain">
+      <li>Keep at least 3&nbsp;GB free for installing.</li>
+      <li><strong>Windows:</strong> installs for your account only, without an administrator prompt, and adds desktop and Start Menu shortcuts. It is not signed, so SmartScreen warns: choose <em>More info</em>, then <em>Run anyway</em>.</li>
+      <li><strong>Linux:</strong> <code>sudo apt install ./PMIS-X.Y.Z-linux-amd64.deb</code> (or <code>arm64</code>). An unlocked secret store (GNOME Keyring or KWallet) is required.</li>
+    </ul>
+  </section>
+
+  <section id="data">
+    <h2>Data, backup and report contacts</h2>
+    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows) or <code>~/.local/share/PMIS</code> (Linux). Uninstalling keeps them. The files are not encrypted by PMIS, so use disk encryption (BitLocker or LUKS).</p>
+    <p><em>File &gt; Back up</em> writes everything to one file, encrypted with a passphrase of at least 12 characters. <em>File &gt; Restore</em> replaces the current data with a backup, on this or another computer. A lost passphrase cannot be recovered.</p>
+    <p><em>Report Contacts</em> holds the Tester, Team Lead and Manager printed on reports. The Manager is also the AVP.</p>
+  </section>
+
+  <section id="everyday">
+    <h2>Everyday features</h2>
+    <ul class="plain">
+      <li><strong>Automatic backup:</strong> off, daily or weekly (<em>Preferences</em>). It runs when you close PMIS and keeps the newest seven.</li>
+      <li><strong>Downloads:</strong> choose a folder, and open reports once saved (<em>Preferences</em>).</li>
+      <li><strong>Health and support:</strong> <em>Help</em> has a database health and storage check, and a diagnostic log export with e-mail addresses, passwords and tokens removed. Client names may remain, so read it before sending.</li>
+      <li><strong>Keyboard:</strong> Ctrl+K search (pages, projects and findings), Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back. Files can be dragged onto upload pages.</li>
+      <li><strong>Safety:</strong> PMIS warns before closing during a report or import, and checks free disk space before installing, importing and generating.</li>
+      <li><strong>Colours from the screen (Windows and Linux):</strong> under <em>Settings &gt; Workflow</em>, the eyedropper beside a severity colour takes it from any point on your screens. Click to pick, Esc to cancel.</li>
+      <li><strong>First run:</strong> the Projects page lists what a first report needs: Report Contacts, templates and a backup folder.</li>
+      <li><strong>Unsaved changes:</strong> PMIS asks before you leave a page, or close it, with typed changes that were not saved.</li>
+      <li><strong>Saved files:</strong> after saving a report or other file, <em>Show in folder</em> opens where it went.</li>
+      <li><strong>Project handover:</strong> <em>Export</em> and <em>Import</em> move one project between installations, including a PMIS server (see the <a href="user-guide.html#projects">User guide</a>).</li>
+      <li><strong>Right-click:</strong> cut, copy, paste, copy or save an image, and spelling suggestions in English (US and UK). The dictionaries are in the package, so nothing is downloaded; macOS uses its own.</li>
+      <li><strong>Progress:</strong> a bar on the taskbar button and the waiting page during update downloads, backup and restore. Not every Linux desktop shows the taskbar one.</li>
+      <li><strong>Opening files:</strong> double-click a <code>.pmisproject</code> or <code>.pmisbackup</code> file. Nothing is imported or replaced until you confirm it. An AppImage needs your desktop to register the file types.</li>
+      <li><strong>Recent projects in the taskbar (Windows):</strong> right-click the PMIS button. The entries show client names; <em>Preferences &gt; Show recent projects in the taskbar</em> turns this off.</li>
+      <li><strong>Repair:</strong> run the installer again. Your data is not touched.</li>
+    </ul>
+  </section>
+
+  <section id="updates">
+    <h2>Updates</h2>
+    <p>The app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if it is signed with the maintainer's update key, and copies the database first. It fetches the same kind of package it was installed from:</p>
+    <ul class="plain">
+      <li><strong>Windows:</strong> the installer runs silently and PMIS restarts.</li>
+      <li><strong><code>.deb</code>:</strong> the system asks for your password, the signature is checked again with administrator rights, and PMIS restarts. If you cancel, nothing changes.</li>
+      <li><strong>AppImage:</strong> the file is replaced where it is and PMIS restarts, so it must be in a folder you can write to.</li>
+    </ul>
+    <p><strong>Without internet:</strong> copy the package, its description and the <code>.sig</code> from a release into one folder and choose <em>File &gt; Install update from file</em>. The description is <code>PMIS-update.json</code> on Windows and <code>PMIS-update-linux-&lt;x64|arm64&gt;-&lt;deb|appimage&gt;.json</code> on Linux. The same checks apply.</p>
+    <p>A build made before the maintainer creates the update key cannot update itself: run the newer installer instead.</p>
+  </section>
+
+  <section id="troubleshooting">
+    <h2>Troubleshooting</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Problem</th><th>What to do</th></tr></thead>
+      <tbody>
+        <tr><td>The installer says there is not enough space, or fails while unpacking</td><td>Free at least 3&nbsp;GB on the system drive and run it again.</td></tr>
+        <tr><td>&ldquo;Port &hellip; is already in use&rdquo;</td><td>PMIS uses ports 45100 to 45102 on your computer. Close the program using that port.</td></tr>
+        <tr><td>No secure credential storage (Linux)</td><td>Install and unlock GNOME Keyring or KWallet.</td></tr>
+        <tr><td>Uploads or reports are refused for disk space</td><td>Free at least 500&nbsp;MB.</td></tr>
+        <tr><td>Cyberdigest stays empty, or updates cannot be checked</td><td>Check the internet connection. A network that needs a proxy may block them.</td></tr>
+        <tr><td>Files are missing or the app will not start</td><td>Run the installer again. It repairs the program and keeps your data.</td></tr>
+        <tr><td>Anything else</td><td><em>Help &gt; Export diagnostic log</em>, read it, then attach it to a <a href="https://github.com/sneakywarwolf/PMIS/issues">GitHub issue</a>. Report security problems <a href="security.html#reporting">privately</a>.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="platforms">
+    <h2>Which changes reach Docker and desktop</h2>
+    <p>Features flow one way. A change under <code>apps/</code> reaches both products; a change under <code>desktop/</code> reaches the desktop edition only.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Where the change is made</th><th>Docker PMIS</th><th>Desktop</th></tr></thead>
+      <tbody>
+        <tr><td><code>apps/</code> (for example bulk template upload)</td><td>Yes</td><td>Yes, with the exceptions below</td></tr>
+        <tr><td><code>desktop/</code> (for example Report Contacts, backup, installer)</td><td>No</td><td>Yes</td></tr>
+      </tbody>
+    </table></div>
+    <p>A change under <code>apps/</code> does not carry over by itself when:</p>
+    <ul class="plain">
+      <li>it is inside an area the desktop edition leaves out (listed <a href="#about">above</a>);</li>
+      <li>it changes code the desktop edition replaces or patches: the desktop build stops until <code>desktop/</code> is updated;</li>
+      <li>it needs a new server component, or a new Redis or queue feature. The desktop stand-ins need work, and a gap may only show when that code runs.</li>
+    </ul>
+    <p>A new module or page appears on desktop unless it is excluded. Installed systems do not update by themselves: Docker needs a rebuild or new images, and desktop users need a new installer or a signed release.</p>
+  </section>
+
+  <section id="releasing">
+    <h2>For maintainers</h2>
+    <p>Building, the update key and releasing are described in <a href="https://github.com/sneakywarwolf/PMIS/blob/master/desktop/README.md"><code>desktop/README.md</code></a>.</p>
+  </section>
+
+</main>
+
+<footer class="site-footer wrap">
+  PMIS-Project Management for Information Security &middot; <a href="https://github.com/sneakywarwolf/PMIS">Source</a> &middot; <a href="https://github.com/sneakywarwolf/PMIS/blob/master/LICENSE">MIT License</a> &middot; <a href="security.html#reporting">Report a vulnerability</a>
+</footer>
+
+<script src="docs.js"></script>
+<script src="extras.js"></script>
+<script src="extras2.js"></script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
+import { ImportProjectButton } from '@/components/project-transfer';
+import { RecentProjects } from '@/components/recent-projects';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -199,6 +201,8 @@ function ProjectsPageContent() {
           <h1 className="text-2xl font-bold text-white">Projects</h1>
           <p className="text-gray-400 text-sm mt-1">Manage your VAPT assessments</p>
         </div>
+        <div className="flex items-center gap-2">
+        {can('projects.create') && can('findings.add') && <ImportProjectButton />}
         {can('projects.create') && (
           <Link
             href="/dashboard/projects/new"
@@ -208,7 +212,10 @@ function ProjectsPageContent() {
             New Project
           </Link>
         )}
+        </div>
       </div>
+
+      <RecentProjects />
 
       {/* Filters + Toggle */}
       <div className="flex gap-4 items-center">

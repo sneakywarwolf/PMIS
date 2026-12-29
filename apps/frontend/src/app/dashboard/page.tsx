@@ -527,6 +527,8 @@ const ACTION_TEXT: Record<string, string> = {
   USER_DELETED: 'deleted a user',
   TEAM_ASSIGNED: 'assigned a team',
   PROJECT_CREATED: 'created a project',
+  PROJECT_EXPORTED: 'exported a project',
+  PROJECT_IMPORTED: 'imported a project',
   PROJECT_UPDATED: 'updated a project',
   PROJECT_REASSIGNED: 'reassigned a project',
   PROJECT_SUBMITTED: 'submitted a project',

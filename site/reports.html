@@ -21,6 +21,7 @@
       <a href="installation.html">Installation</a>
       <a href="user-guide.html">User guide</a>
       <a href="reports.html" aria-current="page">Reports</a>
+      <a href="desktop.html">Desktop</a>
       <a href="deployment.html">Production &amp; operations</a>
       <a href="security.html">Security</a>
     </nav>
@@ -78,7 +79,7 @@
     <div class="table-wrap"><table>
       <thead><tr><th>Placeholder</th><th>Value</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td><code class="ph">{Start Date}</code> <code class="ph">{End Date}</code></td><td>Project start and end dates. each date placeholder has its own format under Settings &gt; Formatting &gt; Additional date placeholder formats. Defaults: <code>{Start Date}</code> October 05, 2026 and <code>{End Date}</code> DD-MM-YYYY. Both in one text run give &ldquo;Start Date …, to End Date …&rdquo;.</td><td>Project form</td></tr>
+        <tr><td><code class="ph">{Start Date}</code> <code class="ph">{End Date}</code></td><td>Project start and end dates. each date placeholder has its own format under Settings &gt; Formatting &gt; Additional date placeholder formats. Both default to the October 05, 2026 style; <code>{Report Date}</code> defaults to DD-MM-YYYY (Settings &gt; Formatting &gt; Report Date Format). Both in one text run give &ldquo;Start Date …, to End Date …&rdquo;.</td><td>Project form</td></tr>
         <tr><td><code class="ph">{QA Reviewer Name}</code></td><td>QA reviewer. Prints N/A when empty.</td><td>Project form</td></tr>
         <tr><td><code class="ph">{Tester Name}</code> <code class="ph">{Team Lead Name}</code></td><td>Assigned tester and Team Lead. Empty if unassigned.</td><td>Project</td></tr>
         <tr><td><code class="ph">{Manager}</code></td><td>The Team Lead&rsquo;s manager. Prints N/A when empty.</td><td>User management</td></tr>
@@ -178,7 +179,7 @@
       <tbody>
         <tr><td><code class="ph">{S No}</code> <code class="ph">{Finding No}</code> <code class="ph">{SNo}</code></td><td>Finding number, such as &ldquo;1.&rdquo;</td><td>Always set</td></tr>
         <tr><td><code class="ph">{Finding Title}</code> <code class="ph">{Vulnerability Name}</code></td><td>Vulnerability name.</td><td>Always set</td></tr>
-        <tr><td><code class="ph">{Severity}</code></td><td>Severity, from the CVSS override if one is set.</td><td>Always set</td></tr>
+        <tr><td><code class="ph">{Severity}</code></td><td>Severity, from the CVSS override if one is set. The Severity cell of a findings table is filled with the severity&rsquo;s colour (Settings &gt; Workflow).</td><td>Always set</td></tr>
         <tr><td><code class="ph">{CVSS Score}</code> <code class="ph">{Score Value}</code></td><td>CVSS score.</td><td>N/A</td></tr>
         <tr><td><code class="ph">{CVSS Vector}</code></td><td>CVSS vector.</td><td>N/A</td></tr>
         <tr><td><code class="ph">{CVSS}</code></td><td>Score and vector together, &ldquo;score | vector&rdquo;.</td><td>N/A</td></tr>
@@ -258,13 +259,17 @@
   <section id="upload">
     <h2>Uploading and activating (Admin)</h2>
     <ol class="plain">
-      <li>Open <em>Reports</em> (in the menu for Admins; an Admin can switch it on for other roles in Settings &gt; RBAC, <em>Open the Reports page</em>) and upload the template. Choose a name, the category (VAPT, PCI, CERT-In, ASV), the format (Word or Excel), the activity type from the drop-down, and the effective-from date.</li>
-      <li>PCI and VAPT templates cover Web, API, Mobile, Thick Client and Network. CERT-In offers <em>Network</em>, <em>SCR</em> and <em>Application</em>; Application is one template that serves every project except Network and SCR, which each need their own CERT-In template.</li>
+      <li>Open <em>Reports</em> (in the menu for Admins; an Admin can switch it on for other roles in Settings &gt; RBAC, <em>Open the Reports page</em>) and upload the template. Choose a name, the category (VAPT, PCI, CERT-In, NPCI), the format (Word or Excel), the activity type from the drop-down, and the effective-from date.</li>
+      <li>VAPT, PCI, CERT-In and NPCI each cover Web, API, Mobile, Thick Client, Network and SCR. A project uses only a template with exactly its category, activity type and format; there is no fallback to another one. CERT-In <em>Application</em> templates uploaded earlier stay listed but are no longer used: upload them again under the right activity type.</li>
       <li>Review the detected fields. Add any the detector missed, and map fields to values if the names differ.</li>
       <li>Activate the template. Projects of the matching category and activity type then use it.</li>
     </ol>
     <div class="warn"><strong>Activating replaces the previous template.</strong> When you activate a template, any active template with the same category and format that covers the same activity types is replaced. Projects that used the old template move to the new one. If the old template covered only those activity types, it is <strong>deleted</strong> (file and field mappings included) and no longer appears in Browse Templates. If it also covered other activity types, it keeps those. Reports already generated are not affected. Keep your own copy of every template file.</div>
     <p>Inactive templates can be deleted from the same page.</p>
+    <h3>Bulk upload (.zip)</h3>
+    <p>Under <em>Upload Template</em>, choose a <code>.zip</code> of <code>.docx</code> and <code>.xlsx</code> templates (up to 100 templates, 100&nbsp;MB). The compliance type (PCI, VAPT, Cert-In, NPCI) and testing type (Web, API, Mobile, Thick Client, Network, SCR) are read from each file name, then from its folder names, for example <code>VAPT/Web.docx</code> or <code>PCI_Appsec-Report/App-Security-Test_{Client-Name}_PCI-API_{Report Date}.docx</code>. Words inside <code>{…}</code> are ignored, as are files whose name starts with <code>Issue-Log</code>. An Excel file without a testing type is taken as Network. Check and correct the list before importing. Templates are imported as drafts unless you tick <em>Activate templates that pass validation</em>, which replaces the active template of the same types, as activating one template does.</p>
+    <p>The page shows progress while it imports, then says how many templates were imported, activated or failed, with the reason for each failure. If two selected files would replace each other, activation is blocked until you untick one.</p>
+    <p>Example names that are recognised: <code>VAPT_Template/VAPT_Appsec-Report/SCR-{Client-Name}.docx</code> (VAPT, SCR), <code>PCI_Template/PCI_Network-Report/{External&amp;Internal}_{VAPT}.xlsx</code> (PCI, Network) and <code>CERT-IN_2026_Thick-Client_{Client-Name}.docx</code> (CERT-In, Thick Client).</p>
   </section>
 
   <section id="generate">

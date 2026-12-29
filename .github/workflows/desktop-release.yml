@@ -1,0 +1,136 @@
+name: Publish desktop installer
+
+# Runs on the same release tags as the Docker images. Installed apps only accept a release whose PMIS-update.json is signed
+# with the maintainer's key (see desktop/README.md). Without the signature the installer can still be downloaded by hand.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble -- --test
+      - working-directory: desktop
+        run: npm test
+      - working-directory: desktop
+        run: npm run smoke
+      - working-directory: desktop
+        run: npm run stage
+      - name: Build the installer
+        working-directory: desktop/shell
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like v1.2.3"; exit 1; }
+          npm ci --no-audit --no-fund
+          npm pkg set version="${TAG#v}"
+          npx electron-builder --win --publish never
+      - name: Describe, sign and attach to the release
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          DESKTOP_UPDATE_KEY: ${{ secrets.DESKTOP_UPDATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          installer="desktop/.build/dist/PMIS-Setup-${TAG#v}.exe"
+          node desktop/scripts/update-manifest.mjs "$installer"
+          (cd desktop/.build/dist && sha256sum "PMIS-Setup-${TAG#v}.exe" > SHA256SUMS.txt)
+          files=("$installer" desktop/.build/dist/PMIS-update.json desktop/.build/dist/SHA256SUMS.txt)
+          if [ -f desktop/.build/dist/PMIS-update.json.sig ]; then files+=(desktop/.build/dist/PMIS-update.json.sig); fi
+          notes="release-notes/$TAG.md"
+          if [ -f "$notes" ]; then from=(--notes-file "$notes"); else from=(--generate-notes); fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "PMIS $TAG" "${from[@]}"
+          gh release upload "$TAG" "${files[@]}" --clobber
+
+  linux:
+    needs: windows # which creates the release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ruby ruby-dev build-essential >/dev/null
+          sudo gem install fpm --no-document
+          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
+      - name: Build and attach the packages
+        working-directory: desktop/shell
+        shell: bash
+        env:
+          DESKTOP_UPDATE_KEY: ${{ secrets.DESKTOP_UPDATE_KEY }}
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm pkg set version="${TAG#v}"
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never
+          cd ../.build/dist
+          # What installed copies check before updating themselves; signed here only if the key is a repository secret.
+          for f in *.deb *.AppImage; do node ../../scripts/update-manifest.mjs "$f"; done
+          sha256sum *.deb *.AppImage > "SHA256SUMS-linux-${{ matrix.arch }}.txt"
+          gh release upload "$TAG" *.deb *.AppImage "SHA256SUMS-linux-${{ matrix.arch }}.txt" PMIS-update-linux-* --clobber
+
+  macos:
+    # macOS is not being released. The job is kept, switched off.
+    if: false
+    needs: windows # which creates the release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - name: Build and attach the disk image
+        working-directory: desktop/shell
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm pkg set version="${TAG#v}"
+          npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+          cd ../.build/dist
+          shasum -a 256 *.dmg > "SHA256SUMS-macos-${{ matrix.arch }}.txt"
+          gh release upload "$TAG" *.dmg "SHA256SUMS-macos-${{ matrix.arch }}.txt" --clobber

@@ -49,6 +49,31 @@ describe('baseline guard decisions', () => {
   });
 });
 
+describe('databases older than the baseline', () => {
+  const legacy = join(__dirname, '../../prisma/legacy/migrations');
+  const names = readdirSync(legacy).filter((n) => statSync(join(legacy, n)).isDirectory()).sort();
+  // As released in 1.1.2.
+  const released = names.filter((n) => n < '20261031');
+
+  it('a database part of the way through the old history is completed, not refused', () => {
+    expect(decide({ ...base, legacyNames: names, applied: released.map(done) }).action).toBe('upgrade');
+  });
+
+  it('a history with anything PMIS never shipped is left alone', () => {
+    const d = decide({ ...base, legacyNames: names, applied: [...released.map(done), done('20261030999999_local_change')] });
+    expect(d.action).toBe('refuse');
+  });
+
+  it('the kept history is complete and immutable, and ends where the baseline begins', () => {
+    expect(names).toHaveLength(61);
+    expect(names[names.length - 1]).toBe(LEGACY_LAST);
+    expect(names.every((n) => n < BASELINE)).toBe(true);
+    const hash = createHash('sha256');
+    for (const n of names) hash.update(n).update(readFileSync(join(legacy, n, 'migration.sql'), 'utf8').replace(/\r\n/g, '\n'));
+    expect(hash.digest('hex')).toBe('88e4936e9fd4ad68bab857e80be893f788537ea9df23d30e292896fe78ff28e1');
+  });
+});
+
 describe('migration directory policy', () => {
   const dir = join(__dirname, '../../prisma/migrations');
   const folders = readdirSync(dir).filter((n) => statSync(join(dir, n)).isDirectory()).sort();

@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
-import { CornerDownLeft, FolderOpen, Search } from 'lucide-react';
+import { CornerDownLeft, FolderOpen, Search, ShieldAlert } from 'lucide-react';
 import { api, useAuth } from '@/contexts/auth-context';
 import { isRouteAllowed } from '@/lib/rbac';
 import { useBranding } from '@/contexts/branding-context';
+import { pinnedIds, recentIds, sortByUse } from '@/lib/recent-projects';
 
 type Page = { label: string; href: string; icon: React.ElementType };
 type Item = { key: string; label: string; hint: string; href: string; icon: React.ElementType };
@@ -30,7 +31,20 @@ export function CommandPalette({ pages, open, onOpenChange }: {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [projects, setProjects] = useState<{ id: string; name: string; clientName: string; scope: string | null }[]>([]);
+  const [findings, setFindings] = useState<{ id: string; projectId: string; clientName: string; name: string; severity: string }[]>([]);
   const listRef = useRef<HTMLUListElement>(null);
+
+  // Findings are searched on the server as you type; the answer is scoped to projects you may open.
+  useEffect(() => {
+    const q = query.trim();
+    setFindings([]);
+    if (!open || q.length < 2 || !can('findings.view')) return;
+    let cancelled = false;
+    const later = setTimeout(() => {
+      api.get('/findings/search', { params: { q } }).then((r) => { if (!cancelled) setFindings(r.data); }).catch(() => {});
+    }, 250);
+    return () => { cancelled = true; clearTimeout(later); };
+  }, [open, query, user?.id, can]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,11 +73,13 @@ export function CommandPalette({ pages, open, onOpenChange }: {
   const items: Item[] = useMemo(() => {
     const all: Item[] = [
       ...pages.filter((p) => isRouteAllowed(p.href, user?.role, can)).map((p) => ({ key: p.href, label: p.label, hint: 'Page', href: p.href, icon: p.icon })),
-      ...projects.map((r) => ({ key: r.id, label: r.clientName, hint: r.scope || r.name, href: `/dashboard/projects/${r.id}`, icon: FolderOpen })),
+      ...sortByUse(projects, user ? pinnedIds(user.id) : [], user ? recentIds(user.id) : []).map((r) => ({ key: r.id, label: r.clientName, hint: r.scope || r.name, href: `/dashboard/projects/${r.id}`, icon: FolderOpen })),
     ];
     const q = query.trim().toLowerCase();
-    return (q ? all.filter((i) => `${i.label} ${i.hint}`.toLowerCase().includes(q)) : all).slice(0, 30);
-  }, [pages, projects, query, user?.role, can]);
+    const matching = q ? all.filter((i) => `${i.label} ${i.hint}`.toLowerCase().includes(q)) : all;
+    const found: Item[] = findings.map((f) => ({ key: f.id, label: f.name, hint: `${f.severity} finding · ${f.clientName}`, href: `/dashboard/projects/${f.projectId}`, icon: ShieldAlert }));
+    return [...matching.slice(0, 30), ...found];
+  }, [pages, projects, findings, query, user?.role, can]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -94,8 +110,8 @@ export function CommandPalette({ pages, open, onOpenChange }: {
               aria-expanded
               aria-controls="command-list"
               aria-activedescendant={items[active] ? `cmd-${items[active].key}` : undefined}
-              aria-label="Search pages and projects"
-              placeholder="Search pages and projects…"
+              aria-label="Search pages, projects and findings"
+              placeholder="Search pages, projects and findings…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {

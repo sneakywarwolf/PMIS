@@ -1,12 +1,40 @@
 # Changelog
 
+## 1.1.8 (Unreleased)
+
+- New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) packages are built and tested in CI. macOS is not released.
+  - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out, including Logout, the inactivity sign-out and the retention periods; nothing is deleted by age.
+  - Manual or automatic (daily, weekly) encrypted backup and restore; database health and storage check; diagnostic log export with addresses, passwords and tokens removed.
+  - Signed in-app updates and updates from a file (Windows and Linux; a `.deb` update is verified again as root), database copy before an upgrade, repair by reinstalling.
+  - Fix: on Windows, the database could fail to start after a restore and leave PMIS waiting. The start now has a time limit and is retried.
+  - Fix: on Linux, a backup, restore or close could wait without end for the web interface to stop. It is now ended after 10 seconds.
+  - Fix: closing PMIS while it was still starting could leave its database running, so that the next start failed.
+  - Download folder, open reports after saving, remembered window size, Back button, keyboard shortcuts, drag-and-drop, warning before closing during a report or import, disk space checks.
+- New: **Bulk upload of report templates** from a .zip (Reports > Upload Template): Compliance Type and Testing Type are read from file and folder names, shown for correction, then imported as drafts or activated. The page shows progress and says what was imported and what failed, with the reason.
+- Database: one new migration (project export and import audit events), applied automatically.
+- Fix: **upgrading a database created before 1.1.3** (including 1.1.2 and earlier releases) was refused. The older migrations are shipped again, applied automatically, and the upgrade check compares against the baseline schema instead of the newest one.
+- Fix: About no longer calls a build that is newer than the latest release "up to date", or shows that older release's notes; it shows the change log instead.
+- Change: error pop-ups stay on screen longer.
+- Change (desktop): about 7,000 files the app never reads are left out of the installer, and only the English Electron language pack is shipped, so it is smaller (the Windows installer went from about 262 MB to 243 MB) and quicker to install.
+- New (desktop): asks before leaving a page or closing with typed changes that were not saved; offers "Show in folder" after saving a file; a new installation shows what it needs before its first report.
+- New (desktop): a right-click menu (cut, copy, paste, copy or save an image) with English (US and UK) spelling suggestions from dictionaries in the package, so nothing is downloaded; a progress bar for update downloads, backup and restore; `.pmisproject` and `.pmisbackup` files open in PMIS from the file manager, asking before anything is imported or replaced; on Windows, pinned and recent projects in the taskbar menu (they show client names; Preferences turns it off).
+- New: **export and import a project**, to hand an engagement with its findings and PoC images to another PMIS. The `.pmisproject` file can be encrypted with a passphrase. The importer becomes the tester; vulnerabilities that differ from the local Vulnerability DB are copied into the project, never into the DB. Generated reports and change history are not included.
+- Security: a project file cannot set statuses the importer's role may not set (without *Change finding status*, imported findings are drafts), and a small file that unpacks into far too much data is refused before it is read.
+- Fix: exporting a project with many images took over a minute; images are no longer compressed a second time.
+- Fix (desktop): when the database port is taken, PMIS says so instead of only that the database did not start.
+- Fix: a project with a large Site Map (over 5 MB of rows) could be exported but not imported.
+- New: Ctrl+K also searches findings (name, CVE, CWE, notes), only in projects you may open.
+- New: pinned and recently opened projects are listed above the project list and first in Ctrl+K. They are remembered in each browser.
+- Change: default severity colours are now Critical `#C00000`, High `#FF0000`, Medium `#FFC000`, Low `#FFFF00`, Informational `#92D050` (badges, charts and the Severity cell in reports). Colours an Admin has saved in Settings > Workflow are kept.
+- New (desktop, Windows and Linux): a button beside each severity colour picks a colour from anywhere on the screen.
+- Change: default date formats. `{Report Date}` (also used in report and Issue Log file names) is now DD-MM-YYYY instead of YYYY-MM-DD, and `{End Date}` is now "October 29, 2026" instead of DD-MM-YYYY. A format an Admin has saved in Settings > Formatting is kept.
+
 ## 1.1.7 (Unreleased)
 
 - Change: ASV removed from all selectors and rejected by the server for now (enum value kept).
 - New: **NPCI** compliance type, independent of PCI / VAPT / Cert-In, with the same Testing Types (Web, API, Mobile, Thick Client, Network, SCR). Available in project create/edit and template upload. Migration `npci_compliance_type` (additive).
 - Change: **Cert-In templates are per Testing Type** (Web, API, Mobile, Thick Client, Network, SCR); the generic `Application` umbrella is gone from upload and matching. Existing Cert-In `Application` templates are kept and listed but no longer selected: re-upload them under the right Testing Type (nothing is guessed). Template matching is exact on Compliance Type + Testing Type + format, with no cross-compliance fallback; the server rejects invalid combinations; editing a project's Compliance Type moves its template category with it.
 - New: conditional blocks `{#internal}` / `{#external}` (Scope Exposure) and `{#blackbox}` / `{#greybox}` (Testing Approach). A missing value keeps none. `{Black Box/Grey Box}` is unchanged.
-- Fix: deleting a project now also removes its stored Site Map upload files.
 - Fix: deleting a project now also removes its stored Site Map upload files.
 
 ## 1.1.6 (Unreleased)

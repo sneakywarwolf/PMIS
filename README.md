@@ -1,6 +1,6 @@
 # PMIS-Project Management for Information Security
 
-A self-hosted, role-based web application for Vulnerability Assessment & Penetration Testing (VAPT) teams: engagements, findings and evidence (from a shared vulnerability library, entered by hand, or imported from CSV/Excel), scan imports, and Word/Excel report generation.
+A self-hosted, role-based web application for Vulnerability Assessment & Penetration Testing (VAPT) teams: engagements, findings and evidence (from a shared vulnerability library, entered by hand, or imported from CSV/Excel), scan imports, Word/Excel report generation, and project export/import between installations. A single-user [desktop edition](#desktop-edition) is in testing.
 
 **Documentation: https://sneakywarwolf.github.io/PMIS/**
 
@@ -31,12 +31,22 @@ Open http://localhost:3000, sign in as `admin` with that password, and set a new
 
 **Prebuilt images:** instead of building, you can pull `sneakywarwolf/pmis-backend` and `sneakywarwolf/pmis-frontend` from Docker Hub with no source checkout: download `docker-compose.yml` and `.env.example`, set the secrets, then run `docker pull sneakywarwolf/pmis-frontend:latest`, `docker pull sneakywarwolf/pmis-backend:latest`, `docker compose pull` and `docker compose up -d --no-build`. Full commands: [Install from Docker Hub](https://sneakywarwolf.github.io/PMIS/installation.html#dockerhub). The `latest` images were last pushed on 2026-10-08 and predate security improvements in the current code, so build from source, as above, until newer images are published.
 
+## Desktop edition
+
+For one person on one computer: no Docker, no login, data kept locally. It is built from the same code as the server product and produces the same reports for the cases CI compares. **It is in testing and has not been released.** Windows x64 is the primary target. Linux packages (.deb, AppImage; x64 and ARM64) are built and tested in CI but have not been run on real machines. macOS is not released.
+
+It includes encrypted backup and restore, signed updates on Windows and Linux, and project export/import to and from a server installation. What changed in the next version: [release notes](release-notes/v1.1.8.md) and [changelog](CHANGELOG.md).
+
+See [Desktop edition](https://sneakywarwolf.github.io/PMIS/desktop.html) for users and [desktop/README.md](desktop/README.md) for building, signing updates and releasing.
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `apps/backend/` | NestJS API and Prisma schema |
 | `apps/frontend/` | Next.js web interface |
+| `desktop/` | Desktop edition: builds from a copy of `apps/` without changing it |
+| `release-notes/` | Text of each release |
 | `docker-compose.yml` | Production stack (only the web port is published) |
 | `docker-compose.dev.yml` | Local development infrastructure, with fixed local-only credentials. Never use it in production |
 | `docs/` | Design and review documents |
@@ -44,7 +54,11 @@ Open http://localhost:3000, sign in as `admin` with that password, and set a new
 
 ## Reports and templates
 
-Reports are filled from your own Word templates (and Excel templates for Network projects). A project's template is chosen automatically from its compliance category and Testing Type. The documentation lists every supported placeholder, how names are matched, and the tables and rows that repeat: [Reports](https://sneakywarwolf.github.io/PMIS/reports.html). Word placeholders are detected from their literal `{…}` text, so no highlighting is needed.
+Reports are filled from your own Word templates (and Excel templates for Network projects). A project's template is chosen automatically from its compliance category (VAPT, PCI, CERT-In or NPCI) and Testing Type. Many templates can be uploaded at once from a `.zip`; the types are read from the file and folder names and can be corrected before importing. The documentation lists every supported placeholder, how names are matched, and the tables and rows that repeat: [Reports](https://sneakywarwolf.github.io/PMIS/reports.html). Word placeholders are detected from their literal `{…}` text, so no highlighting is needed.
+
+## Finding your way around
+
+Ctrl+K searches pages, projects and findings you may open; pinned and recent projects come first. A project can be exported as a `.pmisproject` file (optionally encrypted) and imported into another PMIS: [User Guide](https://sneakywarwolf.github.io/PMIS/user-guide.html#projects).
 
 ## Cyberdigest
 

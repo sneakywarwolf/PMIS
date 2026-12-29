@@ -1,0 +1,495 @@
+name: Desktop build
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apps/**', 'desktop/**', '.github/workflows/desktop-poc.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The desktop build: PMIS's own tests on the overlaid copy, then the report scenario.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble -- --test
+      - working-directory: desktop
+        run: npm test
+      - working-directory: desktop
+        run: npm run smoke
+        env:
+          PMIS_ARTIFACTS: ${{ runner.temp }}/desktop-${{ matrix.runner }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-desktop-${{ matrix.runner }}
+          path: ${{ runner.temp }}/desktop-${{ matrix.runner }}.json
+          if-no-files-found: error
+
+  # The Windows installer: install it silently, open the app, run the report scenario on the installed files, then upgrade it
+  # through its own updater. The installers used for testing trust a throwaway key; the one offered for download does not.
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - name: Build test installers (this version and a newer one)
+        shell: pwsh
+        working-directory: desktop/shell
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --no-audit --no-fund
+          node ../scripts/update-keygen.mjs "$env:RUNNER_TEMP\test-update.key"
+          npx electron-builder --win --publish never "--config.directories.output=../.build/dist-test"
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $v = [version]$version
+          $next = "$($v.Major).$($v.Minor).$($v.Build + 1)"
+          npm pkg set version=$next
+          npx electron-builder --win --publish never "--config.directories.output=../.build/dist-next"
+          node ../scripts/update-manifest.mjs "../.build/dist-next/PMIS-Setup-$next.exe" "$env:RUNNER_TEMP\test-update.key"
+          "NEXT_VERSION=$next" >> $env:GITHUB_ENV
+          git checkout -- package.json
+          # Put the maintainer's public key back (or remove the throwaway one): the installer offered for download is built next.
+          if (git ls-files update-key.pub) { git checkout -- update-key.pub } else { Remove-Item update-key.pub }
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Install and open the app
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem desktop/.build/dist-test/PMIS-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter PMIS.exe | Select-Object -First 1
+          if (-not $exe) { throw 'PMIS.exe was not installed' }
+          "PMIS_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          "PMIS_RESOURCES=$($exe.DirectoryName)\resources\pmis" >> $env:GITHUB_ENV
+          $out = "$env:RUNNER_TEMP\selftest"
+          $app = Start-Process $exe.FullName -ArgumentList "--self-test=$out" -PassThru
+          if (-not $app.WaitForExit(600000)) { $app.Kill(); throw 'The app did not finish its self test' }
+          if ($app.ExitCode -ne 0) {
+            Get-Content "$out\error.txt", "$out\result.json" -ErrorAction SilentlyContinue
+            Get-Content "$env:LOCALAPPDATA\PMIS\logs\*.log", "$env:LOCALAPPDATA\PMIS\pgdata.log" -Tail 60 -ErrorAction SilentlyContinue
+            throw "Self test failed with exit code $($app.ExitCode)"
+          }
+      - name: Every desktop feature, on the installed app
+        run: node desktop/test/ui.mjs "$env:PMIS_EXE" "$env:RUNNER_TEMP\ui"
+        shell: pwsh
+      - name: Double-clicking a PMIS file opens PMIS
+        shell: pwsh
+        run: |
+          foreach ($extension in '.pmisproject', '.pmisbackup') {
+            $type = (Get-ItemProperty "HKCU:\Software\Classes\$extension").'(default)'
+            $command = (Get-ItemProperty "HKCU:\Software\Classes\$type\shell\open\command").'(default)'
+            "$extension -> $type -> $command"
+            if ($command -notmatch 'PMIS\.exe' -or $command -notmatch '%1') { throw "$extension is not opened by PMIS" }
+          }
+      - name: Report scenario on the installed files
+        shell: pwsh
+        run: node desktop/test/installed.mjs "$env:PMIS_RESOURCES" "$env:RUNNER_TEMP\desktop-installed.json"
+        env:
+          PMIS_LIVE_FEEDS: '1'
+      - name: Repair by running the installer again
+        shell: pwsh
+        run: |
+          $broken = "$env:PMIS_RESOURCES\backend\dist\src\main.js"
+          Remove-Item $broken
+          $setup = Get-ChildItem desktop/.build/dist-test/PMIS-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          if (-not (Test-Path $broken)) { throw 'Running the installer again did not restore a missing file' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\PMIS\pgdata\PG_VERSION")) { throw 'The repair removed user data' }
+      - name: Upgrade through the app's own updater
+        shell: pwsh
+        run: |
+          $server = Start-Process node -ArgumentList 'desktop/test/fake-releases.mjs', 'desktop/.build/dist-next', '45200' -PassThru
+          $env:PMIS_UPDATE_API = 'http://127.0.0.1:45200/releases'
+          Start-Process $env:PMIS_EXE -ArgumentList '--apply-update'
+          $data = "$env:LOCALAPPDATA\PMIS"
+          $done = $false
+          for ($i = 0; $i -lt 120 -and -not $done; $i++) {
+            Start-Sleep 5
+            if (Test-Path "$data\update-error.txt") { break }
+            $done = (Get-Content "$data\version" -ErrorAction SilentlyContinue) -eq $env:NEXT_VERSION
+          }
+          Stop-Process -Id $server.Id
+          if (-not $done) {
+            Get-Content "$data\update-error.txt", "$data\logs\*.log" -Tail 60 -ErrorAction SilentlyContinue
+            throw "The app did not come back as version $env:NEXT_VERSION"
+          }
+          if (-not (Get-ChildItem "$data\backups")) { throw 'No database backup was made before the upgrade' }
+          Write-Host "Upgraded to $env:NEXT_VERSION and restarted, with a backup"
+          Get-Process PMIS -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Build the installer to download
+        working-directory: desktop/shell
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          # Refuses to build if a test key is still in place: such an installer could never accept a real update.
+          if (git status --porcelain -- update-key.pub) { throw 'update-key.pub is not the committed one' }
+          npx electron-builder --win --publish never
+          # The key inside the packaged app must be the committed one.
+          if (Test-Path update-key.pub) {
+            node -e "const k=(t)=>t.toString().replace(/\r/g,''); const packed=require('@electron/asar').extractFile('../.build/dist/win-unpacked/resources/app.asar','update-key.pub'); if(k(packed)!==k(require('fs').readFileSync('update-key.pub'))) throw new Error('the installer holds a different update key')"
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-desktop-installed
+          path: ${{ runner.temp }}/desktop-installed.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: selftest-screenshot
+          path: ${{ runner.temp }}/selftest
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PMIS-Setup-windows-x64
+          path: desktop/.build/dist/PMIS-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # Windows on ARM: there is no native build (no ARM64 PostgreSQL), so the x64 installer is tested under emulation.
+  arm64:
+    needs: installer
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: PMIS-Setup-windows-x64
+          path: installer
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: Install, open and run the report scenario
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer/PMIS-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter PMIS.exe | Select-Object -First 1
+          if (-not $exe) { throw 'PMIS.exe was not installed' }
+          $out = "$env:RUNNER_TEMP\selftest"
+          $app = Start-Process $exe.FullName -ArgumentList "--self-test=$out" -PassThru
+          if (-not $app.WaitForExit(900000)) { $app.Kill(); throw 'The app did not finish its self test' }
+          if ($app.ExitCode -ne 0) {
+            Get-Content "$out\error.txt", "$env:LOCALAPPDATA\PMIS\logs\*.log" -Tail 60 -ErrorAction SilentlyContinue
+            throw "Self test failed with exit code $($app.ExitCode)"
+          }
+          $res = "$($exe.DirectoryName)\resources\pmis"
+          & "$res\node.exe" desktop/test/installed.mjs $res "$env:RUNNER_TEMP\desktop-arm64.json"
+          if ($LASTEXITCODE -ne 0) { throw 'The report scenario failed' }
+      - name: Every desktop feature, on the installed app
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter PMIS.exe | Select-Object -First 1
+          Get-Process PMIS -ErrorAction SilentlyContinue | Stop-Process -Force
+          node desktop/test/ui.mjs $exe.FullName "$env:RUNNER_TEMP\ui"
+          if ($LASTEXITCODE -ne 0) { throw 'A desktop feature failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-desktop-arm64
+          path: ${{ runner.temp }}/desktop-arm64.json
+          if-no-files-found: error
+
+  # Linux: build the packages on each architecture, install the .deb on Ubuntu and on a clean Debian, run the report scenario
+  # on the installed files and open the app.
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      # electron-builder's own packaging tool exists for x64 only.
+      - if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ruby ruby-dev build-essential >/dev/null
+          sudo gem install fpm --no-document
+          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
+      - working-directory: desktop/shell
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never
+      - name: Install the .deb on Ubuntu, run the report scenario and open the app
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "$PWD"/desktop/.build/dist/*.deb gnome-keyring dbus-x11 xvfb xauth >/dev/null
+          # Double-clicking a PMIS file: both types are declared, and the menu entry accepts a file.
+          grep -rh "application/x-pmisproject" /usr/share/mime/packages/
+          grep -rh "application/x-pmisbackup" /usr/share/mime/packages/
+          grep "^MimeType=.*x-pmisproject" /usr/share/applications/pmis.desktop
+          grep "^Exec=.*%[fFuU]" /usr/share/applications/pmis.desktop
+          node desktop/test/installed.mjs /opt/PMIS/resources/pmis "$RUNNER_TEMP/desktop-linux-${{ matrix.arch }}.json"
+          sh desktop/test/linux-app.sh /opt/PMIS/pmis "$RUNNER_TEMP/app"
+          # The database password must be encrypted with the keyring's key, not Chromium's fixed fallback.
+          test "$(head -c 3 "$RUNNER_TEMP/app/.local/share/PMIS/database.key")" = v11
+      - name: Every desktop feature, on the installed .deb
+        run: sh desktop/test/linux-ui.sh /opt/PMIS/pmis "$RUNNER_TEMP/ui-deb"
+      # An AppImage cannot install a sandbox profile, so Ubuntu 23.10 and later refuse Chromium's sandbox for it: the tests
+      # below switch it off, and the last step reports what happens with it on.
+      - name: Every desktop feature, on the AppImage
+        run: |
+          app=$(ls "$PWD"/desktop/.build/dist/*.AppImage)
+          APPIMAGE_EXTRACT_AND_RUN=1 sh desktop/test/linux-ui.sh "$app" "$RUNNER_TEMP/ui-appimage" --no-sandbox
+      - name: The same on a clean Debian 12
+        run: |
+          deb=$(cd desktop && ls .build/dist/*.deb)
+          docker run --rm -v "$PWD/desktop:/work" debian:12 sh /work/test/debian.sh "/work/$deb" /work/.build/desktop-debian-${{ matrix.arch }}.json
+          cp desktop/.build/desktop-debian-${{ matrix.arch }}.json "$RUNNER_TEMP/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/desktop-*-${{ matrix.arch }}.json
+          if-no-files-found: error
+      # Built from the committed update key, and uploaded before the test below builds others with a throwaway one.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PMIS-linux-${{ matrix.arch }}
+          path: |
+            desktop/.build/dist/*.deb
+            desktop/.build/dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build test packages (this version and a newer one) with a throwaway update key
+        working-directory: desktop/shell
+        run: |
+          node ../scripts/update-keygen.mjs "$RUNNER_TEMP/test-update.key"
+          version=$(node -p "require('./package.json').version")
+          next=$(node -p "const v='$version'.split('.').map(Number); v[2]++; v.join('.')")
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never --config.directories.output=../.build/dist-test
+          npm pkg set version="$next"
+          npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never --config.directories.output=../.build/dist-next
+          for f in ../.build/dist-next/*.deb ../.build/dist-next/*.AppImage; do node ../scripts/update-manifest.mjs "$f" "$RUNNER_TEMP/test-update.key"; done
+          git checkout -- package.json update-key.pub
+          echo "NEXT_VERSION=$next" >> "$GITHUB_ENV"
+      - name: Upgrade the .deb through the app's own updater, with the system's pkexec
+        run: |
+          # --reinstall: the package installed above has the same version, and apt would otherwise keep it, with the real key.
+          sudo apt-get install -y -qq --reinstall --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
+          if git show HEAD:desktop/shell/update-key.pub | cmp -s - /opt/PMIS/resources/update-key.pub; then echo "The test package was not installed"; exit 1; fi
+          # Stands in for the person typing their password.
+          echo 'polkit.addRule(function(action, subject) { if (action.id == "org.freedesktop.policykit.exec" && subject.user == "'"$(id -un)"'") return polkit.Result.YES; });' \
+            | sudo tee /etc/polkit-1/rules.d/49-pmis-test.rules >/dev/null
+          sudo systemctl restart polkit
+          node desktop/test/fake-releases.mjs desktop/.build/dist-next 45200 & server=$!
+          PMIS_UPDATE_API=http://127.0.0.1:45200/releases sh desktop/test/linux-update.sh /opt/PMIS/pmis "$RUNNER_TEMP/up-deb" "$NEXT_VERSION"
+          kill $server
+          test "$(dpkg-query -W -f='${Version}' pmis-desktop)" = "$NEXT_VERSION"
+          sudo rm /etc/polkit-1/rules.d/49-pmis-test.rules
+      - name: Root refuses a package that was swapped or signed by someone else
+        run: |
+          sudo apt-get install -y -qq --reinstall --allow-downgrades "$PWD"/desktop/.build/dist-test/*.deb >/dev/null
+          t=$(mktemp -d)
+          cp desktop/.build/dist-next/*.deb desktop/.build/dist-next/PMIS-update-linux-*-deb.json* "$t/"
+          manifest=$(ls "$t"/*.json)
+          package=$(ls "$t"/*.deb)
+          # Each must be refused for its own reason: any other failure would prove nothing.
+          refuse() {
+            if out=$(sudo /opt/PMIS/resources/pmis/node /opt/PMIS/resources/update-helper.cjs "$manifest" "$package" 2>&1); then echo "Accepted: $1"; exit 1; fi
+            echo "$out" | grep -q "$2" || { echo "$out"; echo "Not refused for the reason expected: $1"; exit 1; }
+            echo "Refused: $1"
+          }
+          head -c 64 /dev/urandom | base64 -w0 > "$manifest.sig"
+          refuse "another signature" "not signed with the PMIS update key"
+          cp desktop/.build/dist-next/PMIS-update-linux-*-deb.json.sig "$t/"
+          printf x >> "$package"
+          refuse "a changed package" "does not match the signed update"
+      - name: Upgrade the AppImage through the app's own updater
+        run: |
+          mkdir -p "$RUNNER_TEMP/ai"
+          cp desktop/.build/dist-test/*.AppImage "$RUNNER_TEMP/ai/PMIS.AppImage"
+          node desktop/test/fake-releases.mjs desktop/.build/dist-next 45201 & server=$!
+          PMIS_UPDATE_API=http://127.0.0.1:45201/releases APPIMAGE_EXTRACT_AND_RUN=1 \
+            sh desktop/test/linux-update.sh "$RUNNER_TEMP/ai/PMIS.AppImage" "$RUNNER_TEMP/up-ai" "$NEXT_VERSION" --no-sandbox
+          kill $server
+          cmp "$RUNNER_TEMP/ai/PMIS.AppImage" desktop/.build/dist-next/*.AppImage
+      - name: Open the AppImage with the sandbox on
+        continue-on-error: true
+        run: |
+          app=$(ls "$PWD"/desktop/.build/dist/*.AppImage)
+          APPIMAGE_EXTRACT_AND_RUN=1 sh desktop/test/linux-app.sh "$app" "$RUNNER_TEMP/appimage" \
+            && echo "APPIMAGE: started" || echo "APPIMAGE: did not start with the sandbox on"
+
+  # macOS: build the .dmg on each architecture, install the app from it, run the report scenario and open it. The app is
+  # ad-hoc signed only, so this does not show what Gatekeeper does with a downloaded copy.
+  macos:
+    # macOS is not being released. The job is kept, switched off.
+    if: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run assemble
+      - working-directory: desktop
+        run: npm run stage
+      - working-directory: desktop/shell
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+      - name: Install from the .dmg and run the report scenario
+        run: |
+          hdiutil attach desktop/.build/dist/*.dmg -mountpoint /tmp/pmis-dmg -nobrowse
+          cp -R /tmp/pmis-dmg/PMIS.app /Applications/
+          hdiutil detach /tmp/pmis-dmg
+          codesign --verify --deep --strict /Applications/PMIS.app
+          node desktop/test/installed.mjs /Applications/PMIS.app/Contents/Resources/pmis "$RUNNER_TEMP/desktop-macos-${{ matrix.arch }}.json"
+      - name: Open the app
+        timeout-minutes: 12
+        run: |
+          out="$RUNNER_TEMP/selftest"
+          if ! /Applications/PMIS.app/Contents/MacOS/PMIS --self-test="$out"; then
+            data="$HOME/Library/Application Support/PMIS/data"
+            cat "$out/error.txt" "$out/result.json" 2>/dev/null || true
+            tail -n 60 "$data"/logs/*.log "$data/pgdata.log" 2>/dev/null || true
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/desktop-macos-${{ matrix.arch }}.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PMIS-macos-${{ matrix.arch }}
+          path: desktop/.build/dist/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  # The reference: the real product, built from the same commit with its own docker-compose.yml.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Start the Docker stack with throwaway secrets
+        run: |
+          for k in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD REDIS_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET; do
+            echo "$k=$(openssl rand -hex 32)" >> .env
+          done
+          echo "ADMIN_PASSWORD=Aa1!$(openssl rand -hex 12)" >> .env
+          docker compose up -d --build
+          for i in $(seq 1 90); do
+            curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null && exit 0
+            sleep 2
+          done
+          docker compose logs --tail 100
+          exit 1
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund --omit=optional
+      - name: Run the report scenario against it
+        run: |
+          export ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' .env)"
+          node desktop/test/scenario.mjs http://127.0.0.1:3000/api "$RUNNER_TEMP/server.json" || { docker compose logs --tail 100 backend; exit 1; }
+      - name: The features shared with the desktop edition, clicked through in a browser
+        run: |
+          # A fresh installation: the report scenario changed the Admin password.
+          docker compose down -v
+          docker compose up -d
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null && break; sleep 2; done
+          export ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' .env)"
+          node desktop/test/web.mjs http://localhost:3000 "$RUNNER_TEMP/web" || { docker compose logs --tail 100 backend; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parity-server
+          path: ${{ runner.temp }}/server.json
+          if-no-files-found: error
+
+  # Word report, Excel report, Issue Log and template mapping must be the same as the server's.
+  parity:
+    needs: [desktop, installer, arm64, linux, server]
+    # linux may be skipped; anything that failed still stops the comparison.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: parity-*
+          merge-multiple: true
+          path: parity
+      - run: |
+          node desktop/test/compare.mjs parity/server.json parity/desktop-windows-latest.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-ubuntu-latest.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-installed.json
+          node desktop/test/compare.mjs parity/server.json parity/desktop-arm64.json
+          if [ "${{ needs.linux.result }}" = success ]; then
+            for name in linux-x64 linux-arm64 debian-x64 debian-arm64; do
+              node desktop/test/compare.mjs parity/server.json "parity/desktop-$name.json"
+            done
+          fi
+
+  # Separate, so that waiting for a macOS runner never holds back the comparison for the other platforms.
+  parity-macos:
+    needs: [macos, server]
+    if: ${{ !cancelled() && needs.macos.result != 'skipped' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: parity-*
+          merge-multiple: true
+          path: parity
+      - run: node desktop/test/compare.mjs parity/server.json parity/desktop-macos-${{ matrix.arch }}.json

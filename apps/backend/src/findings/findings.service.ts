@@ -19,6 +19,7 @@ import { assertFindingInput } from '../common/finding-input.util';
 // 'refresh' = already imported, but its plugin output was not captured then (older import): the same file can add it.
 export type NessusImportStatus = 'new' | 'duplicate' | 'refresh' | 'merge';
 
+import { projectAccessWhere } from '../common/project-access';
 @Injectable()
 export class FindingsService {
   constructor(
@@ -26,6 +27,32 @@ export class FindingsService {
     private auditService: AuditService,
     private storage: StorageService,
   ) {}
+
+  /** Findings matching a text, only from projects the caller may open (Ctrl+K). */
+  async search(query: unknown, user: User) {
+    const q = typeof query === 'string' ? query.trim().slice(0, 100) : '';
+    if (q.length < 2) return [];
+    const contains = { contains: q, mode: 'insensitive' as const };
+    const named = { OR: [{ name: contains }, { cveId: contains }, { cweId: contains }] };
+    const rows = await this.prisma.finding.findMany({
+      where: {
+        project: projectAccessWhere(user),
+        OR: [{ vulnerability: named }, { projectVulnerability: named }, { testerNotes: contains }, { affectedInstances: { has: q } }],
+      },
+      select: {
+        id: true, projectId: true,
+        project: { select: { clientName: true } },
+        vulnerability: { select: { name: true, severity: true } },
+        projectVulnerability: { select: { name: true, severity: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 20,
+    });
+    return rows.map((r) => ({
+      id: r.id, projectId: r.projectId, clientName: r.project.clientName,
+      name: (r.vulnerability ?? r.projectVulnerability)?.name ?? '', severity: (r.vulnerability ?? r.projectVulnerability)?.severity ?? '',
+    }));
+  }
 
   async checkProjectAccess(projectId: string, user: User) {
     const project = await this.prisma.project.findUnique({

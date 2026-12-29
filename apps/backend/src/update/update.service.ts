@@ -159,7 +159,7 @@ export class UpdateService implements OnModuleInit {
     // Changelog comes from the repo itself; the bundled file is only a fallback (offline / not published yet).
     const changelogP = process.env.UPDATE_API_URL
       ? Promise.resolve('')
-      : fetch(`https://raw.githubusercontent.com/${repo}/HEAD/apps/backend/CHANGELOG.md`, { headers, signal: AbortSignal.timeout(8000) })
+      : fetch(`https://raw.githubusercontent.com/${repo}/HEAD/CHANGELOG.md`, { headers, signal: AbortSignal.timeout(8000) })
           .then((r) => (r.ok ? r.text() : ''))
           .catch(() => '');
     try {

@@ -21,6 +21,7 @@
       <a href="installation.html">Installation</a>
       <a href="user-guide.html">User guide</a>
       <a href="reports.html">Reports</a>
+      <a href="desktop.html">Desktop</a>
       <a href="deployment.html">Production &amp; operations</a>
       <a href="security.html" aria-current="page">Security</a>
     </nav>
@@ -56,8 +57,9 @@
       <div class="card"><h3>Browser protections</h3><p>Security headers, including a content security policy, block framing and restrict where content loads from. Changes requested from other websites are refused.</p></div>
       <div class="card"><h3>File handling</h3><p>Uploads are size-limited and checked by content, not by name. Spreadsheets containing macros, formulas or embedded objects are rejected. Findings imported from a file are validated on the server, imported all or nothing, and kept in the one project they were imported into.</p></div>
       <div class="card"><h3>Minimal exposure</h3><p>Only the web interface is published. Database, cache, storage and the API stay on an internal network, and the storage web console is switched off. Interactive API documentation is disabled in production.</p></div>
+      <div class="card"><h3>Project files</h3><p>An exported project can be encrypted with a passphrase (AES-256-GCM, scrypt key). On import only known fields are read, attachments must be images, and the shared vulnerability library is not written to. A file cannot set a status the importer's role may not set, and what a file unpacks into is bounded before it is read.</p></div>
       <div class="card"><h3>Report downloads</h3><p>Generated reports are downloaded through signed links that expire after one hour.</p></div>
-      <div class="card"><h3>Audit trail</h3><p>Sign-ins, account changes, project, template and report actions, library changes and settings changes are recorded with time, user and source address.</p></div>
+      <div class="card"><h3>Audit trail</h3><p>Sign-ins, account changes, project (including export and import), template and report actions, library changes and settings changes are recorded with time, user and source address.</p></div>
       <div class="card"><h3>Data lifecycle</h3><p>Completed projects and PoC screenshots are deleted automatically after the retention periods set by the Admin. Data owned by deleted users is purged after a 24-hour grace period.</p></div>
     </div>
   </section>
@@ -76,6 +78,19 @@
       <li><strong>Lawful use</strong>: PMIS is for Authorized Security Vendors and Service Providers only.</li>
     </ul>
     <p>The full list is the <a href="deployment.html#checklist">production checklist</a>.</p>
+  </section>
+
+  <section id="desktop">
+    <h2>The desktop edition</h2>
+    <p>Its model differs from the server&rsquo;s. It is meant for one person on their own computer.</p>
+    <ul class="plain">
+      <li><strong>No login screen.</strong> At each start the app gives its one local account a new random password and signs in with it. Anyone using your unlocked computer account can open PMIS, so lock the screen when you leave. There is no inactivity lock.</li>
+      <li><strong>Local only.</strong> The database, API and web interface listen on <code>127.0.0.1</code>. Cyberdigest and the update check connect out to the internet.</li>
+      <li><strong>Data at rest is not encrypted by PMIS.</strong> Use BitLocker, LUKS or FileVault. Backups are encrypted with your passphrase.</li>
+      <li><strong>Unsigned installers.</strong> Operating systems warn about them. In-app updates on Windows are installed only when signed with the maintainer&rsquo;s update key.</li>
+      <li><strong>Malware running as you</strong> can read the data. That is outside what PMIS can protect against.</li>
+      <li><strong>No automatic deletion.</strong> Retention periods do not apply; delete what you no longer need.</li>
+    </ul>
   </section>
 
   <section id="never">

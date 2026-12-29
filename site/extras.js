@@ -1,7 +1,7 @@
 (function () {
   var pages = [
     ['index.html', 'Overview'], ['installation.html', 'Installation'], ['user-guide.html', 'User guide'],
-    ['reports.html', 'Reports'], ['deployment.html', 'Production & operations'], ['security.html', 'Security']
+    ['reports.html', 'Reports'], ['desktop.html', 'Desktop'], ['deployment.html', 'Production & operations'], ['security.html', 'Security']
   ];
   var here = location.pathname.split('/').pop() || 'index.html';
   var idx = pages.findIndex(function (p) { return p[0] === here; });

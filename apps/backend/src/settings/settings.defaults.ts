@@ -47,7 +47,7 @@ export const DEFAULT_SETTINGS = {
   },
   workflow: {
     severityLabels: { Critical: 'Critical', High: 'High', Medium: 'Medium', Low: 'Low', Info: 'Info' },
-    severityColors: { Critical: '#ef4444', High: '#f97316', Medium: '#eab308', Low: '#3b82f6', Info: '#6b7280' },
+    severityColors: { Critical: '#c00000', High: '#ff0000', Medium: '#ffc000', Low: '#ffff00', Info: '#92d050' },
   },
   system: {
     attachmentRetentionDays: 90,
@@ -86,9 +86,9 @@ export const DEFAULT_SETTINGS = {
     numberFormat: 'en-IN',
     // Controls the {Report Date} template parameter specifically (reports,
     // report filenames, Issue Log filenames, ...) — see common/report-date-format.ts.
-    reportDateFormat: 'YYYY-MM-DD',
+    reportDateFormat: 'DD-MM-YYYY',
     // Format of each other date placeholder in reports (the defaults are what reports always printed).
-    placeholderDates: { startDate: 'Month DD, YYYY', endDate: 'DD-MM-YYYY', generationDate: 'Month DD, YYYY' },
+    placeholderDates: { startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'Month DD, YYYY' },
   },
   // Issue Log columns (order = array order) — see reports/issue-log.ts.
   issueLog: {

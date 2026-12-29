@@ -21,6 +21,7 @@
       <a href="installation.html">Installation</a>
       <a href="user-guide.html" aria-current="page">User guide</a>
       <a href="reports.html">Reports</a>
+      <a href="desktop.html">Desktop</a>
       <a href="deployment.html">Production &amp; operations</a>
       <a href="security.html">Security</a>
     </nav>
@@ -40,6 +41,8 @@
 </header>
 
 <main class="wrap">
+
+  <p class="note">This guide describes the server product. The <a href="desktop.html">desktop edition</a> has one user and leaves some of it out.</p>
 
   <section id="roles">
     <h2>Roles and what they can do</h2>
@@ -79,7 +82,7 @@
     <h2>Projects</h2>
     <ol class="plain">
       <li>Open <em>Projects</em> and choose <em>New project</em>.</li>
-      <li>Choose the compliance category (VAPT, PCI, CERT-In or ASV) and the testing type: Web, API, Mobile, Thick Client, Network or SCR.</li>
+      <li>Choose the compliance category (VAPT, PCI, CERT-In or NPCI) and the testing type: Web, API, Mobile, Thick Client, Network or SCR.</li>
       <li>Fill in client, scope, dates, testing environment and the report details. These are entered once and reused in every report. Client SPOC fields appear for CERT-In projects. SHA-1 is asked for Mobile, Thick Client and SCR projects.</li>
       <li>SCR projects also ask for the Code Location and the Scanning System Username and Hostname (printed as <code>{Code Location}</code>, <code>{system username}</code> and <code>{system hostname}</code>), and do not ask for Testing Approach or Types of Login System.</li>
     </ol>
@@ -87,8 +90,17 @@
       <li><strong>Status</strong> updates automatically: <em>Not started</em> when created, <em>In progress</em> when the first finding is added, and <em>Completed</em> when a report is generated.</li>
       <li><strong>Compliance status</strong> (Compliant, Non-Compliant, In-Progress) is set by you and printed in reports.</li>
       <li><strong>Completed projects stay editable</strong> by authorized users. Every field change is recorded, and Team Leads, AVPs and Admins can see the change history on the project page.</li>
-      <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search projects you can open.</li>
+      <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search pages, projects and findings (vulnerability name, CVE, CWE, tester notes, or an exact affected instance). Only projects you can open are searched.</li>
+      <li><strong>Pinned and recent</strong> projects are listed above the project list and first in <kbd>Ctrl</kbd>+<kbd>K</kbd>. Pin one with the pin beside its name. This is remembered in each browser.</li>
       <li>Hover tips throughout PMIS appear after one second.</li>
+    </ul>
+    <h3>Handing a project to another PMIS</h3>
+    <p><em>Export</em> on a project saves its details, findings and PoC images as a <code>.pmisproject</code> file. <em>Import</em> on the Projects page creates a new project from it. Exporting needs the right to generate reports; importing needs the rights to create projects and add findings. The importer becomes the tester. Statuses in the file are kept only if your role may change finding status; otherwise the imported findings are drafts and the project is in progress (not started, if it has no findings). A file can be up to 200&nbsp;MB.</p>
+    <ul class="plain">
+      <li>Set a passphrase of at least 8 characters. It encrypts the file; without one, anyone holding the file can read the findings. A lost passphrase cannot be recovered.</li>
+      <li>The person importing becomes the project&rsquo;s tester.</li>
+      <li>A finding whose vulnerability is not the same in the importer&rsquo;s library is copied into the project. The library itself is never changed.</li>
+      <li>Generated reports, the report template and the change history are not included. The importer&rsquo;s active template for the testing type is used.</li>
     </ul>
   </section>
 
@@ -143,7 +155,7 @@
     <ul class="plain">
       <li>The project's Details page shows the imported Site Map below Tools Used.</li>
       <li>Fortify findings belong to that project only and are not added to the shared vulnerability library. <em>Delete All Fortify Findings</em> removes them together.</li>
-      <li>For PCI and VAPT, upload the template with SCR as its Activity Type. For Cert-In, upload a template with SCR as its Activity Type; an SCR project never falls back to the Application template.</li>
+      <li>Upload the template with SCR as its Activity Type under the project&rsquo;s compliance category.</li>
       <li>SCR reports leave the CVSS score and vector placeholders empty.</li>
     </ul>
   </section>
@@ -182,7 +194,7 @@
       <li><strong>Daily digest:</strong> the day&rsquo;s summary: confirmed zero-day alerts, new KEV additions, new or updated CVEs, news (the same incident under several headlines is grouped, with every source link kept), PortSwigger and Cloudflare research, corrections to earlier items, and a closing list of what the digest could not cover (failing sources, items still awaiting verification). A day with nothing that qualifies says so. Items are ordered by a published policy (confirmed zero-day, then KEV, then analyst-verified, then provider severity, then recency); no numeric score is calculated.</li>
       <li><strong>News</strong> and <strong>CVEs:</strong> everything ingested, with filters (search, category, state and dates for news; vendor, provider severity, KEV and NVD status for CVEs). A CVE&rsquo;s official record status, NVD enrichment and KEV listing are separate badges. Every CVSS score is shown with the provider that assigned it. Missing values stay <em>unknown</em>.</li>
       <li><strong>Zero-days:</strong> confirmed alerts, known-exploited vulnerabilities whose zero-day status is unconfirmed, and a review queue for reports that lack evidence.</li>
-      <li><strong>Verification &amp; source health:</strong> per-source status and last successful check, items waiting for verification or in conflict, rejections and corrections. The page never says everything is healthy while an enabled source is failing.</li>
+      <li><strong>Verification &amp; source health:</strong> per-source status and last successful check, items waiting for verification or in conflict, rejections and corrections. The page never says everything is healthy while an enabled source is failing. The desktop edition does not have this tab.</li>
     </ul>
     <h3>How an item gets its label</h3>
     <ul>
@@ -242,7 +254,7 @@
       <li><strong>Deleting a user</strong> deactivates the account immediately. Reactivating within 24 hours restores it with its data. After 24 hours, the data and files of projects the user owns are purged permanently.</li>
       <li><strong>Templates</strong>: see <a href="reports.html#templates">Reports</a>.</li>
       <li><strong>Temporarily locked accounts</strong> (Admin only, at the top of <em>User Management</em>): accounts locked after too many failed sign-ins, with name, email, role, the reason, when the lock started, when it ends and a live countdown. <em>Unlock User</em> asks for confirmation, removes the lock at once and records who did it in the activity log. The person still needs their password. Locks end by themselves; the list updates without a refresh. How many failures lock an account (3 to 20) and for how long (1 to 240 minutes) is set under <em>Settings &gt; Security</em>; a change applies to later locks, and accounts that are already locked keep their unlock time.</li>
-      <li><strong>Settings</strong>: application name, logo and favicon (browser tab, sidebar, login page), colours, table density, rows per page, severity names and colours (also printed in reports), session timeout, password policy, retention periods, storage and database size quotas (enforced: uploads are refused at the storage quota; creating or changing data is refused with HTTP 507 at the database quota, while viewing, deleting and Settings keep working), the largest file allowed for each accepted upload format (<em>Attachments</em>), which roles get which notifications, which roles may use each feature (<em>RBAC</em>), Issue Log columns, and date, time and number formats. Every setting takes effect for everyone once saved. Every change is recorded, with the person&rsquo;s name and role, in the settings history.</li>
+      <li><strong>Settings</strong>: application name, logo and favicon (browser tab, sidebar, login page), colours, table density, rows per page, severity names and colours (also printed in reports; the defaults are Critical <code>#C00000</code>, High <code>#FF0000</code>, Medium <code>#FFC000</code>, Low <code>#FFFF00</code> and Informational <code>#92D050</code>), session timeout, password policy, retention periods, storage and database size quotas (enforced: uploads are refused at the storage quota; creating or changing data is refused with HTTP 507 at the database quota, while viewing, deleting and Settings keep working), the largest file allowed for each accepted upload format (<em>Attachments</em>), which roles get which notifications, which roles may use each feature (<em>RBAC</em>), Issue Log columns, and date, time and number formats. Every setting takes effect for everyone once saved. Every change is recorded, with the person&rsquo;s name and role, in the settings history.</li>
       <li><strong>Updates</strong>: the <em>About</em> page shows the running version and newer releases. On a Docker installation, update by following <a href="deployment.html#upgrade">Upgrading</a>.</li>
     </ul>
   </section>

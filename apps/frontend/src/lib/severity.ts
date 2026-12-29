@@ -3,7 +3,7 @@
 import { useBranding } from '@/contexts/branding-context';
 
 export const DEFAULT_SEVERITY_COLORS: Record<string, string> = {
-  Critical: '#ef4444', High: '#f97316', Medium: '#eab308', Low: '#3b82f6', Info: '#6b7280',
+  Critical: '#c00000', High: '#ff0000', Medium: '#ffc000', Low: '#ffff00', Info: '#92d050',
 };
 
 /**

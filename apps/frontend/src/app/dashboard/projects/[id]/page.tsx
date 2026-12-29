@@ -1,6 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { ExportProjectButton } from '@/components/project-transfer';
 import { createPortal } from 'react-dom';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -639,6 +640,7 @@ export default function ProjectDetailPage() {
           <h1 className="text-2xl font-bold text-white">{project.name}</h1>
           <p className="text-gray-400 text-sm">{project.clientName}</p>
         </div>
+        {can('reports.generate') && <ExportProjectButton projectId={project.id} />}
         {can('projects.delete') && (
           <button
             onClick={handleDeleteProject}

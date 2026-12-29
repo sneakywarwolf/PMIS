@@ -92,6 +92,8 @@ export default function AboutPage() {
   }
 
   const { latest, update } = status;
+  // A build can be newer than the newest published release; that release's notes would then describe an older version.
+  const ahead = !!latest && !latest.available && latest.version !== status.version;
   const canSchedule = isAdmin && status.updaterConfigured && !!latest?.available && update.status !== 'SCHEDULED' && update.status !== 'IN_PROGRESS';
   const rows: [string, React.ReactNode][] = [
     ['Application', status.appName],
@@ -115,7 +117,7 @@ export default function AboutPage() {
         <span key="l">
           <span className="font-mono">v{latest.version}</span>{' '}
           <span className={latest.available ? 'text-emerald-400' : 'text-gray-500'}>
-            {latest.available ? '— update available' : '— you are up to date'}
+            {latest.available ? '— update available' : ahead ? '— your version is newer than the latest published release' : '— you are up to date'}
           </span>
         </span>
       ) : (
@@ -224,7 +226,7 @@ export default function AboutPage() {
 
         <section>
           <h2 className="mb-2 text-sm font-medium text-white">Release notes</h2>
-          {latest?.notes && (
+          {latest?.notes && !ahead && (
             <div className="mb-3 rounded-lg bg-white/5 p-3">
               <p className="mb-1 text-xs tracking-wide text-gray-500">
                 v{latest.version} · {formatDateTime(latest.publishedAt)}
@@ -235,7 +237,7 @@ export default function AboutPage() {
           {status.changelog ? (
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white/5 p-3 font-sans text-sm text-gray-300">{status.changelog}</pre>
           ) : (
-            !latest?.notes && <p className="text-sm text-gray-500">No release notes available.</p>
+            (ahead || !latest?.notes) && <p className="text-sm text-gray-500">No release notes available.</p>
           )}
         </section>
       </div>

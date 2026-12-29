@@ -21,6 +21,7 @@
       <a href="installation.html">Installation</a>
       <a href="user-guide.html">User guide</a>
       <a href="reports.html">Reports</a>
+      <a href="desktop.html">Desktop</a>
       <a href="deployment.html">Production &amp; operations</a>
       <a href="security.html">Security</a>
     </nav>
@@ -66,12 +67,12 @@
   <section id="what">
     <h2>What PMIS does</h2>
     <div class="card-grid">
-      <div class="card"><h3>Engagements</h3><p>Projects for Web, API, Mobile, Thick Client and Network assessments under VAPT, PCI, CERT-In or ASV, each with a tester and a Team Lead.</p></div>
+      <div class="card"><h3>Engagements</h3><p>Projects for Web, API, Mobile, Thick Client and Network and Secure Code Review assessments under VAPT, PCI, CERT-In or NPCI, each with a tester and a Team Lead.</p></div>
       <div class="card"><h3>Findings and evidence</h3><p>Findings drawn from a shared vulnerability library, with affected assets, CVSS overrides and numbered proof-of-concept steps with one or more screenshots each. Add a finding by hand or import many from CSV or Excel when it is not in the library.</p></div>
       <div class="card"><h3>Scan imports</h3><p>Nessus results, Nmap port scans and network scope lists imported straight into Network projects.</p></div>
       <div class="card"><h3>Vulnerability library</h3><p>One curated library with an approval workflow, so finding wording stays consistent across reports.</p></div>
-      <div class="card"><h3>Report generation</h3><p>Word and Excel reports filled from your own templates, plus an Issue Log export.</p></div>
-      <div class="card"><h3>Team oversight</h3><p>Dashboards, notifications, live-user view, project change history and a retention tracker.</p></div>
+      <div class="card"><h3>Report generation</h3><p>Word and Excel reports filled from your own templates, plus an Issue Log export. Templates can be uploaded in bulk from a <code>.zip</code>.</p></div>
+      <div class="card"><h3>Team oversight</h3><p>Dashboards, notifications, live-user view, project change history and a retention tracker. A project can be exported to another PMIS, optionally encrypted.</p></div>
     </div>
   </section>
 
@@ -96,6 +97,14 @@
       <li>Sign in as <code>admin</code>, set a new password, create your users and upload your report templates.</li>
       <li>Before anyone else uses it, put it behind HTTPS and work through the <a href="deployment.html#checklist">production checklist</a>.</li>
     </ol>
+  </section>
+
+  <section id="editions">
+    <h2>Server or desktop</h2>
+    <div class="card-grid">
+      <a class="card" href="installation.html"><h3>Server (Docker)</h3><p>For a team: accounts, roles, approvals and dashboards, shared data.</p></a>
+      <a class="card" href="desktop.html"><h3>Desktop</h3><p>For one person on one computer: no Docker, no login, data kept locally. Being tested; not released yet.</p></a>
+    </div>
   </section>
 
   <section id="status">
