@@ -2,6 +2,7 @@
 
 ## 1.1.9 (Unreleased)
 
+- New (desktop, Windows): uninstalling can also delete all PMIS data, settings included. It asks, keeps the data by default, and never deletes during an update or a repair.
 - Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
 
 ## 1.1.8 (2026-12-29)

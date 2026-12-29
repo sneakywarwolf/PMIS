@@ -18,3 +18,23 @@
     Abort
   ${EndIf}
 !macroend
+
+; Uninstalling keeps the data unless the user says otherwise, or passes --delete-app-data. An update and a repair install
+; run this same uninstaller, silently: nothing is ever deleted then. Silent uninstalls answer "No".
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    ClearErrors
+    ${GetParameters} $R0
+    ${GetOptions} $R0 "--delete-app-data" $R1
+    ${If} ${Errors}
+      MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "Also delete all PMIS data of this Windows account?$\r$\n$\r$\nProjects, findings, evidence, reports, templates and settings in $LOCALAPPDATA\PMIS are removed for good. Only a backup file saved elsewhere can bring them back.$\r$\n$\r$\nChoose No to keep them for a later installation." /SD IDNO IDNO pmis_keep_data
+    ${EndIf}
+    RMDir /r "$LOCALAPPDATA\PMIS"
+    RMDir /r "$APPDATA\PMIS"
+    RMDir /r "$APPDATA\pmis-desktop"
+    ${If} ${FileExists} "$LOCALAPPDATA\PMIS\*.*"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Some PMIS data could not be removed. Delete the folder $LOCALAPPDATA\PMIS by hand." /SD IDOK
+    ${EndIf}
+    pmis_keep_data:
+  ${endIf}
+!macroend

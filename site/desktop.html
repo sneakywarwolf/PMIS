@@ -69,7 +69,7 @@
 
   <section id="data">
     <h2>Data, backup and report contacts</h2>
-    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows) or <code>~/.local/share/PMIS</code> (Linux). Uninstalling keeps them. The files are not encrypted by PMIS, so use disk encryption (BitLocker or LUKS).</p>
+    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows) or <code>~/.local/share/PMIS</code> (Linux). Uninstalling keeps them, so a later installation shows the same data and settings. The Windows uninstaller asks whether to delete them as well; the default is <em>No</em>, and updates and repair installs never delete them. Deleting is permanent: <em>File &gt; Back up</em> first if you want them again. On Linux, removing PMIS keeps the data; delete <code>~/.local/share/PMIS</code> to remove it. The files are not encrypted by PMIS, so use disk encryption (BitLocker or LUKS).</p>
     <p><em>File &gt; Back up</em> writes everything to one file, encrypted with a passphrase of at least 12 characters. <em>File &gt; Restore</em> replaces the current data with a backup, on this or another computer. A lost passphrase cannot be recovered.</p>
     <p><em>Report Contacts</em> holds the Tester, Team Lead and Manager printed on reports. The Manager is also the AVP.</p>
   </section>
