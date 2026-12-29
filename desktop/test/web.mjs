@@ -184,6 +184,21 @@ await check('bulk template import shows how far it is, and that it has finished'
   expect(between.length > 0, 'no progress was seen between start and finish');
 });
 
+await check('Browse Templates search narrows the list as you type', async () => {
+  await page.goto(`${site}/dashboard/reports`);
+  const box = page.getByRole('searchbox', { name: 'Search templates' });
+  const shown = page.locator('div.glass-card p.font-medium');
+  await box.waitFor();
+  const all = await shown.count();
+  await box.fill('npci thick');
+  const found = await shown.allInnerTexts();
+  expect(found.length === 1 && found[0] === 'Thick Client', `"npci thick" shows ${found.join(', ') || 'nothing'} of ${all}`);
+  await page.getByRole('tab', { name: /^PCI/ }).click();
+  await page.getByText('No templates match "npci thick" in PCI').waitFor();
+  await box.press('Escape');
+  expect(await shown.count() === 6, `clearing the search under PCI shows ${await shown.count()}`);
+});
+
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));
 
 await browser.close();

@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileText, Upload, Eye,
   Server, Smartphone, Monitor, Loader2,
-  AlertTriangle, XCircle, Check, ArrowLeftRight, CheckCircle2, Trash2,
+  AlertTriangle, XCircle, Check, ArrowLeftRight, CheckCircle2, Trash2, Search,
 } from 'lucide-react';
 import { api, useAuth } from '@/contexts/auth-context';
 import { useToast } from '@/components/toast-provider';
@@ -13,6 +13,7 @@ import { useConfirm } from '@/components/confirm-provider';
 import { toDateInputValue } from '@/lib/datetime';
 import { BulkTemplateUpload } from '@/components/bulk-template-upload';
 import { useBranding } from '@/contexts/branding-context';
+import { matchesSearch } from '@/lib/template-search';
 
 const subTypeIcons: any = {
   WEB: Monitor,
@@ -147,6 +148,7 @@ function TemplateBrowser() {
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     fetchTemplates();
@@ -154,7 +156,11 @@ function TemplateBrowser() {
 
   // Categories come from the templates themselves, so a new category appears without touching this list.
   const categories = Array.from(new Set(templates.map((t) => t.category as string)));
-  const visibleTemplates = categoryFilter === 'ALL' ? templates : templates.filter((t) => t.category === categoryFilter);
+  // The search narrows within the chosen category.
+  const visibleTemplates = templates.filter((t) => (categoryFilter === 'ALL' || t.category === categoryFilter) && matchesSearch(search, [
+    t.name, t.category, categoryLabel(t.category), ...templateSubTypes(t).map((st) => subTypeLabels[st] || st),
+    t.reportFormat === 'EXCEL' ? 'Excel Report' : 'Word Report', t.isActive ? 'Active' : 'Draft / Inactive',
+  ]));
 
   const fetchTemplates = async () => {
     try {
@@ -264,6 +270,21 @@ function TemplateBrowser() {
 
   return (
     <div className="space-y-4">
+      {templates.length > 0 && (
+        <div className="relative max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+          <input
+            type="search"
+            aria-label="Search templates"
+            placeholder="Search templates by name or type"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') setSearch(''); }}
+            data-no-dirty
+            className="w-full rounded-lg border border-gray-700 bg-gray-800/50 py-2 pl-9 pr-3 text-sm text-white focus:border-emerald-500"
+          />
+        </div>
+      )}
       {categories.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter templates by category">
           {['ALL', ...categories].map((key) => {
@@ -352,7 +373,10 @@ function TemplateBrowser() {
         <p className="text-gray-500 text-sm py-8 text-center">No templates uploaded yet</p>
       )}
       {templates.length > 0 && visibleTemplates.length === 0 && (
-        <p className="text-gray-500 text-sm py-8 text-center">No templates available in {categoryLabel(categoryFilter)}</p>
+        <p className="text-gray-500 text-sm py-8 text-center">
+          {search.trim() ? `No templates match "${search.trim()}"${categoryFilter === 'ALL' ? '' : ` in ${categoryLabel(categoryFilter)}`}`
+            : `No templates available in ${categoryLabel(categoryFilter)}`}
+        </p>
       )}
 
       {selectedTemplate && (
