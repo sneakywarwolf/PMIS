@@ -10,6 +10,11 @@ const MAX_FINDINGS = 5000;
 const MAX_IMAGES = 3000;
 const MAX_TEXT = 200_000;
 const MAX_JSON = 5 * 1024 * 1024;
+// A Site Map comes from a source file of up to 25 MB, and grows when written out with its field names.
+const MAX_SITE_MAP_JSON = 48 * 1024 * 1024;
+// project.json is parsed in one go, in memory many times its size: bound both its length and how many values it holds.
+const MAX_PROJECT_JSON = 64 * 1024 * 1024;
+const MAX_VALUES = 3_000_000;
 const MAGIC = Buffer.from('PMISPRJ1');
 
 export const TEXT_FIELDS = ['name', 'clientName', 'scope', 'appVersion', 'location', 'clientSpocName', 'clientSpocDesignation', 'clientSpocEmail',
@@ -100,11 +105,23 @@ function readVuln(v: any): Vuln {
   };
 }
 
+/** Whether the JSON holds more than MAX_VALUES objects, lists and items, counted without parsing it. */
+function tooManyValues(bytes: Buffer): boolean {
+  let n = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const c = bytes[i];
+    if ((c === 0x2c || c === 0x7b || c === 0x5b) && ++n > MAX_VALUES) return true; // , { [
+  }
+  return false;
+}
+
 export async function readPackage(file: Buffer, passphrase?: string): Promise<{ data: ProjectPackage; images: Map<string, Buffer> }> {
   const zip = await JSZip.loadAsync(decrypt(file, passphrase)).catch(() => { throw bad('Not a PMIS project file.'); });
   await assertZipInflatesWithin(zip, INFLATED_MAX_BYTES, 'The project file is too large when unpacked.');
-  const raw = await zip.file('project.json')?.async('string');
-  if (!raw) throw bad('Not a PMIS project file.');
+  const bytes = await zip.file('project.json')?.async('nodebuffer');
+  if (!bytes?.length) throw bad('Not a PMIS project file.');
+  if (bytes.length > MAX_PROJECT_JSON || tooManyValues(bytes)) throw bad('The project in this file is too large to import.');
+  const raw = bytes.toString('utf8');
   let json: any;
   try { json = JSON.parse(raw); } catch { throw bad('Not a PMIS project file.'); }
   if (json?.format !== 'pmis-project') throw bad('Not a PMIS project file.');
@@ -117,7 +134,7 @@ export async function readPackage(file: Buffer, passphrase?: string): Promise<{ 
   for (const f of DATE_FIELDS) project[f] = date(source[f], f);
   if (!project.startDate) throw bad('Not a valid project file (start date).');
   for (const f of JSON_FIELDS) {
-    if (source[f] !== null && source[f] !== undefined && (typeof source[f] !== 'object' || JSON.stringify(source[f]).length > MAX_JSON)) {
+    if (source[f] !== null && source[f] !== undefined && (typeof source[f] !== 'object' || JSON.stringify(source[f]).length > (f === 'siteMap' ? MAX_SITE_MAP_JSON : MAX_JSON))) {
       throw bad(`Not a valid project file (${f}).`);
     }
     project[f] = source[f] ?? null;

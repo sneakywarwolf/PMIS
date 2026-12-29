@@ -3,7 +3,7 @@ import { ComplianceType, FindingStatus, ProjectStatus, ReportFormat, TemplateCat
 import { randomUUID } from 'crypto';
 import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { assertCan } from '../../common/permissions';
+import { assertCan, permissionRules } from '../../common/permissions';
 import { VULN_INCLUDE } from '../../common/finding-vulnerability.util';
 import { sniffImageType } from '../../common/upload-security.util';
 import { StorageService } from '../../reports/storage.service';
@@ -107,9 +107,14 @@ export class ProjectTransferService {
     const category = oneOf(TemplateCategory, p.category, 'category');
     const subType = oneOf(TemplateSubType, p.subType, 'testing type');
     assertValidClassification(category, subType);
-    const status = oneOf(ProjectStatus, p.status, 'status');
+    let status = oneOf(ProjectStatus, p.status, 'status');
     const complianceType = p.complianceType ? oneOf(ComplianceType, p.complianceType, 'compliance type') : null;
     for (const f of data.findings) oneOf(FindingStatus, f.status, 'finding status');
+    // The file is the sender's word. A role that may not approve findings gets drafts, as when it adds them itself.
+    if (!permissionRules.can(user.role, 'findings.change_status')) {
+      for (const f of data.findings) f.status = FindingStatus.DRAFT;
+      status = data.findings.length ? ProjectStatus.IN_PROGRESS : ProjectStatus.NOT_STARTED;
+    }
 
     // Store the images first, under new names; they are removed again if the project cannot be created.
     const keys = new Map<string, string>();
