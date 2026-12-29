@@ -187,7 +187,7 @@ await check('bulk template import shows how far it is, and that it has finished'
 await check('Browse Templates search narrows the list as you type', async () => {
   await page.goto(`${site}/dashboard/reports`);
   const box = page.getByRole('searchbox', { name: 'Search templates' });
-  const shown = page.locator('div.glass-card p.font-medium');
+  const shown = page.getByTestId('template-name');
   await box.waitFor();
   const all = await shown.count();
   await box.fill('npci thick');
@@ -197,6 +197,77 @@ await check('Browse Templates search narrows the list as you type', async () => 
   await page.getByText('No templates match "npci thick" in PCI').waitFor();
   await box.press('Escape');
   expect(await shown.count() === 6, `clearing the search under PCI shows ${await shown.count()}`);
+});
+
+await check('a project card shows its types and dates, says why Report is off, and opens from the keyboard', async () => {
+  await call('POST', '/projects', { name: 'Empty one', clientName: 'Aardvark', scope: 'x', startDate: '2026-01-10', endDate: '2026-01-20', category: 'VAPT', subType: 'API', complianceType: 'VAPT' });
+  await openProjects();
+  const card = page.locator('.card-hover', { hasText: 'Empty one' });
+  for (const text of ['VAPT', 'API', 'Dates', '10/01/2026 – 20/01/2026', 'Add a finding, or set the status to Compliant']) await card.getByText(text, { exact: false }).first().waitFor();
+  expect(await card.getByRole('button', { name: 'Report' }).isDisabled(), 'Report is offered without findings');
+  await card.getByRole('link', { name: 'Empty one' }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/projects\/[a-z0-9]{8,}$/);
+});
+
+await check('projects can be sorted, and the choice is remembered', async () => {
+  await openProjects();
+  const first = () => page.locator('.card-hover h3').first().innerText();
+  await page.getByLabel('Sort projects').selectOption('client');
+  expect(await first() === 'Empty one', `by client the first is ${await first()}`);
+  await openProjects();
+  expect(await page.getByLabel('Sort projects').inputValue() === 'client', 'the choice was forgotten');
+  await page.getByLabel('Sort projects').selectOption('newest');
+});
+
+await check('Delete is in the card menu, asks first, and can be cancelled', async () => {
+  await openProjects();
+  const before = await projects();
+  const card = page.locator('.card-hover', { hasText: 'Empty one' });
+  expect(await card.getByRole('button', { name: /^Delete/ }).count() === 0, 'a Delete button is on the card');
+  for (const answer of ['Cancel', 'Delete Permanently']) {
+    await card.getByRole('button', { name: 'More actions for Empty one' }).click();
+    await page.getByRole('menuitem', { name: 'Delete permanently' }).click();
+    expect(new URL(page.url()).pathname === '/dashboard/projects', 'the click also opened the project');
+    await page.getByRole('button', { name: answer, exact: true }).click();
+    if (answer === 'Cancel') expect(await projects() === before, 'cancelling deleted it');
+  }
+  await card.waitFor({ state: 'detached' });
+  expect(await projects() === before - 1, 'not deleted');
+});
+
+await check('templates are titled by use and filtered by testing type and status', async () => {
+  await page.goto(`${site}/dashboard/reports`);
+  const names = page.getByTestId('template-name');
+  await names.first().waitFor();
+  const all = await names.count();
+  await page.getByRole('group', { name: 'Filter templates by testing type' }).getByRole('button', { name: 'Thick Client' }).click();
+  expect(await names.count() === 4, `Thick Client shows ${await names.count()} of ${all}`);
+  await page.getByText('NPCI · Thick Client', { exact: true }).waitFor();
+  const status = page.getByRole('group', { name: 'Filter templates by status' });
+  await status.getByRole('button', { name: 'Active' }).click();
+  await page.getByText('No templates match these filters').waitFor();
+  await status.getByRole('button', { name: 'Draft' }).click();
+  expect(await names.count() === 4, `Draft Thick Client shows ${await names.count()}`);
+});
+
+await check('a bulk import is still shown after leaving Reports and coming back', async () => {
+  const template = await wordTemplate();
+  const zip = new JSZip();
+  for (let n = 0; n < 96; n++) zip.file(`PCI/${n}/Web.docx`, template);
+  const file = path.join(folder, 'many.zip');
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: 'Upload Template' }).click();
+  await page.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+  await page.getByRole('button', { name: 'Import 96 template(s)' }).click();
+  await page.getByText(/^Importing templates: [1-9]\d* of 96 done$/).waitFor({ timeout: 60_000 });
+  // By the menu, not by address: a reload of the whole page would end what is being tested.
+  await page.locator('nav a', { hasText: 'Projects' }).click();
+  await page.getByRole('button', { name: 'Import' }).waitFor();
+  await page.locator('nav a', { hasText: 'Reports' }).click();
+  await page.getByTestId('bulk-progress').waitFor();
+  await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

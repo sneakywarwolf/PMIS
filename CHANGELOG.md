@@ -2,6 +2,9 @@
 
 ## 1.1.9 (Unreleased)
 
+- New: project cards show the compliance and testing type and the date range, say why *Report* is unavailable, and keep *Delete* in a menu; the list can be sorted; a project can be opened from the keyboard.
+- New: Browse Templates filters by testing type and by Active or Draft, and titles each template by what it is for, with its name below.
+- Fix: a running bulk template import is still shown after leaving the Reports page and coming back.
 - Change: the project under the pointer on the Projects page is clearly highlighted, in the theme's accent colour, in grid and table view.
 - Fix: the calendar button in date fields was nearly invisible on the dark themes. It is now drawn in each theme's accent colour.
 - New: **search in Reports > Browse Templates**, by name, Compliance Type, Testing Type, Word or Excel, and Active or Draft; it narrows within the chosen category.

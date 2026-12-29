@@ -1,18 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Upload } from 'lucide-react';
-import { api } from '@/contexts/auth-context';
+import { api, useAuth } from '@/contexts/auth-context';
+import { bulkImportState, clearBulkImport, idleBulkImport, startBulkImport, subscribeBulkImport } from '@/lib/bulk-import-store';
 import { useBranding } from '@/contexts/branding-context';
 import { useToast } from '@/components/toast-provider';
 import { toDateInputValue } from '@/lib/datetime';
 
 type Item = { path: string; reportFormat: 'WORD' | 'EXCEL'; category: string | null; subTypes: string[]; include: boolean };
-type Result = { path: string; status: 'activated' | 'uploaded' | 'failed'; message?: string };
-// `sent` is the upload's percentage; `done` counts the templates the server has finished.
-type Progress = { sent: number; done: number; total: number; current: string | null; finished: boolean; failed: number };
-const POLL_MS = 700;
-
 const CATEGORIES: [string, string][] = [['PCI', 'PCI'], ['VAPT', 'VAPT'], ['CERT_IN', 'Cert-In'], ['NPCI', 'NPCI']];
 const SUB_TYPES: [string, string][] = [['WEB', 'Web'], ['API', 'API'], ['MOBILE', 'Mobile'], ['THICK_CLIENT', 'Thick Client'], ['NETWORK', 'Network'], ['SCR', 'SCR']];
 const select = 'px-2 py-1 rounded-lg bg-gray-800/50 border border-gray-700 text-xs';
@@ -28,47 +24,49 @@ export function BulkTemplateUpload() {
   const { can } = useBranding();
   const [file, setFile] = useState<File | null>(null);
   const [items, setItems] = useState<Item[]>([]);
-  const [results, setResults] = useState<Result[]>([]);
   const [ignored, setIgnored] = useState<string[]>([]);
   const [activate, setActivate] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(toDateInputValue(new Date()));
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('');
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [reading, setReading] = useState(false);
+  const [note, setNote] = useState('');
+  const { user } = useAuth();
+  // The import lives outside this page, so it is still here after looking elsewhere. Another user sees none of it.
+  const shared = useSyncExternalStore(subscribeBulkImport, bulkImportState, idleBulkImport);
+  const mine = shared.userId === user?.id ? shared : idleBulkImport();
+  const { progress, results } = mine;
+  const busy = reading || shared.running;
+  const status = note || mine.summary;
 
-  const send = async (url: string, fields: Record<string, string>, zip: File, onSent?: (percent: number) => void) => {
+  const preview = async (zip: File) => {
     const data = new FormData();
     data.append('file', zip);
-    for (const [k, v] of Object.entries(fields)) data.append(k, v);
-    setBusy(true);
+    setReading(true);
     try {
-      return (await api.post(url, data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (e) => { if (onSent && e.total) onSent(Math.round((e.loaded / e.total) * 100)); },
-      })).data;
+      return (await api.post('/reports/templates/bulk/preview', data, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
     } catch (error: any) {
       const reason = [error.response?.data?.message || error.message || 'Bulk upload failed'].flat().join(' ');
-      setStatus(`Failed: ${reason}`);
+      setNote(`Failed: ${reason}`);
       toast(reason, 'error');
       return null;
     } finally {
-      setBusy(false);
+      setReading(false);
     }
   };
 
   const choose = async (zip: File | null) => {
     setFile(zip);
     setItems([]);
-    setResults([]);
     setIgnored([]);
-    setStatus('');
-    setProgress(null);
+    setNote('');
+    clearBulkImport();
     if (!zip) return;
-    setStatus('Reading the .zip…');
-    const preview = await send('/reports/templates/bulk/preview', {}, zip);
-    if (preview) { setIgnored(preview.ignored); setStatus(''); }
-    if (preview) toast(`${preview.items.length} template(s) found. Check the types, then import.`, 'info');
-    if (preview) setItems(preview.items.map((i: any) => ({ ...i, include: Boolean(i.category && i.subTypes.length) })));
+    setNote('Reading the .zip…');
+    const found = await preview(zip);
+    if (!found) return;
+    setIgnored(found.ignored);
+    setNote('');
+    toast(`${found.items.length} template(s) found. Check the types, then import.`, 'info');
+    setItems(found.items.map((i: any) => ({ ...i, include: Boolean(i.category && i.subTypes.length) })));
   };
 
   const change = (path: string, patch: Partial<Item>) => setItems((all) => all.map((i) => (i.path === path ? { ...i, ...patch } : i)));
@@ -77,41 +75,12 @@ export function BulkTemplateUpload() {
   const clashing = activate ? conflicts(items) : new Set<string>();
   const blocked = selected.length === 0 || selected.some((i) => !ready(i)) || clashing.size > 0;
 
-  const run = async () => {
-    if (!file || blocked) return;
+  const run = () => {
+    if (!file || !user || blocked) return;
     const chosen = selected.map(({ path, category, subTypes }) => ({ path, category, subTypes }));
-    setStatus('');
-    setProgress({ sent: 0, done: 0, total: chosen.length, current: null, finished: false, failed: 0 });
-    toast(`Importing ${chosen.length} template(s)…`, 'info');
-    // Only feeds the bar: a poll that fails is ignored, and the import's own answer says what happened.
-    const progressId = crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
-    let over = false;
-    const poll = async () => {
-      while (!over) {
-        await new Promise((r) => setTimeout(r, POLL_MS));
-        const now = await api.get(`/reports/templates/bulk/progress/${progressId}`).then((r) => r.data.progress, () => null);
-        if (now && !over) setProgress((p) => p && { ...p, sent: 100, done: Math.max(p.done, now.done), current: now.current });
-      }
-    };
-    void poll();
-    const done = await send('/reports/templates/bulk/import', { items: JSON.stringify(chosen), activate: String(activate), effectiveFrom, progressId }, file,
-      (sent) => setProgress((p) => p && { ...p, sent: Math.max(p.sent, sent) }));
-    over = true;
-    if (!done) return setProgress(null);
-    const list: Result[] = done.results;
-    const failed = list.filter((r) => r.status === 'failed');
-    // Uploaded, but not activated although that was asked for: the message says why.
-    const held = list.filter((r) => r.status !== 'failed' && r.message);
-    const imported = list.length - failed.length;
-    setResults(list);
     setItems([]);
-    setProgress({ sent: 100, done: list.length, total: list.length, current: null, finished: true, failed: failed.length });
-    const summary = `${imported} of ${list.length} template(s) imported successfully${activate ? `, ${list.filter((r) => r.status === 'activated').length} activated` : ''}.`;
-    setStatus(summary);
-    if (imported) toast(summary, held.length ? 'info' : 'success');
-    for (const r of failed.slice(0, 3)) toast(`${r.path} failed: ${r.message}`, 'error');
-    if (failed.length > 3) toast(`${failed.length - 3} more template(s) failed. See the list below.`, 'error');
-    if (held.length) toast(`${held.length} template(s) were uploaded but not activated. See the list below.`, 'info');
+    setNote('');
+    void startBulkImport(user.id, file, chosen, { activate, effectiveFrom }, toast);
   };
 
   return (

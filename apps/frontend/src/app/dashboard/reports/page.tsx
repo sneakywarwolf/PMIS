@@ -14,6 +14,8 @@ import { toDateInputValue } from '@/lib/datetime';
 import { BulkTemplateUpload } from '@/components/bulk-template-upload';
 import { useBranding } from '@/contexts/branding-context';
 import { matchesSearch } from '@/lib/template-search';
+import { bulkImportState } from '@/lib/bulk-import-store';
+import { typeLabel } from '@/lib/project-list';
 
 const subTypeIcons: any = {
   WEB: Monitor,
@@ -46,7 +48,8 @@ const templateSubTypes = (t: any): string[] => [t.subType, ...(t.extraSubTypes ?
 export default function ReportsPage() {
   const { user } = useAuth();
   const { can } = useBranding();
-  const [activeTab, setActiveTab] = useState(can('templates.view') ? 'templates' : can('templates.upload') ? 'upload' : 'mapping');
+  // While a bulk import runs, coming back to Reports lands on it.
+  const [activeTab, setActiveTab] = useState(bulkImportState().running ? 'upload' : can('templates.view') ? 'templates' : can('templates.upload') ? 'upload' : 'mapping');
 
   return (
     <div className="space-y-6">
@@ -149,6 +152,8 @@ function TemplateBrowser() {
   const [editLabel, setEditLabel] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [stateFilter, setStateFilter] = useState<'ALL' | 'ACTIVE' | 'DRAFT'>('ALL');
 
   useEffect(() => {
     fetchTemplates();
@@ -156,8 +161,12 @@ function TemplateBrowser() {
 
   // Categories come from the templates themselves, so a new category appears without touching this list.
   const categories = Array.from(new Set(templates.map((t) => t.category as string)));
-  // The search narrows within the chosen category.
-  const visibleTemplates = templates.filter((t) => (categoryFilter === 'ALL' || t.category === categoryFilter) && matchesSearch(search, [
+  const testingTypes = Object.keys(subTypeLabels).filter((type) => templates.some((t) => templateSubTypes(t).includes(type)));
+  // Category, testing type, status and search all narrow the same list.
+  const visibleTemplates = templates.filter((t) => (categoryFilter === 'ALL' || t.category === categoryFilter)
+    && (typeFilter === 'ALL' || templateSubTypes(t).includes(typeFilter))
+    && (stateFilter === 'ALL' || (stateFilter === 'ACTIVE') === Boolean(t.isActive))
+    && matchesSearch(search, [
     t.name, t.category, categoryLabel(t.category), ...templateSubTypes(t).map((st) => subTypeLabels[st] || st),
     t.reportFormat === 'EXCEL' ? 'Excel Report' : 'Word Report', t.isActive ? 'Active' : 'Draft / Inactive',
   ]));
@@ -307,6 +316,26 @@ function TemplateBrowser() {
           })}
         </div>
       )}
+      {templates.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter templates by testing type">
+            {['ALL', ...testingTypes].map((type) => (
+              <button key={type} type="button" aria-pressed={typeFilter === type} onClick={() => setTypeFilter(type)}
+                className={`rounded-lg border px-2.5 py-1 transition-all ${typeFilter === type ? 'border-emerald-500/30 bg-emerald-600/20 text-emerald-400' : 'border-gray-700 bg-gray-800/50 text-gray-400 hover:text-white'}`}>
+                {type === 'ALL' ? 'Any testing type' : typeLabel(type)}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5" role="group" aria-label="Filter templates by status">
+            {([['ALL', 'Any status'], ['ACTIVE', 'Active'], ['DRAFT', 'Draft']] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={stateFilter === value} onClick={() => setStateFilter(value)}
+                className={`rounded-lg border px-2.5 py-1 transition-all ${stateFilter === value ? 'border-emerald-500/30 bg-emerald-600/20 text-emerald-400' : 'border-gray-700 bg-gray-800/50 text-gray-400 hover:text-white'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {visibleTemplates.map((template) => {
           const Icon = subTypeIcons[template.subType] || FileText;
@@ -321,7 +350,11 @@ function TemplateBrowser() {
                 <Icon className="w-5 h-5 text-emerald-400" />
               </div>
               <div className="flex-1">
-                <p className="font-medium text-white">{template.name}</p>
+                {/* What it is for, in words; the name, often a long file-name pattern, sits below. */}
+                <p className="font-medium text-white">
+                  {[categoryLabel(template.category), templateSubTypes(template).map(typeLabel).join(' + '), ...(template.reportFormat === 'EXCEL' ? ['Excel'] : [])].join(' · ')}
+                </p>
+                <p data-testid="template-name" className="mt-0.5 break-all text-xs text-gray-400">{template.name}</p>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   <span className="px-2 py-0.5 rounded-full text-xs bg-blue-500/10 text-blue-400">{template.category}</span>
                   {templateSubTypes(template).map((st) => (
@@ -375,7 +408,8 @@ function TemplateBrowser() {
       {templates.length > 0 && visibleTemplates.length === 0 && (
         <p className="text-gray-500 text-sm py-8 text-center">
           {search.trim() ? `No templates match "${search.trim()}"${categoryFilter === 'ALL' ? '' : ` in ${categoryLabel(categoryFilter)}`}`
-            : `No templates available in ${categoryLabel(categoryFilter)}`}
+            : typeFilter === 'ALL' && stateFilter === 'ALL' ? `No templates available in ${categoryLabel(categoryFilter)}`
+            : 'No templates match these filters'}
         </p>
       )}
 
