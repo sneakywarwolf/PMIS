@@ -273,7 +273,7 @@ await check('a bulk import is still shown after leaving Reports and coming back'
 
 await check('AI Features is asked for Web, API, Mobile and Thick Client only, saved, and editable', async () => {
   await page.goto(`${site}/dashboard/projects/new`);
-  const box = page.getByRole('checkbox', { name: 'AI Features exists' });
+  const box = page.getByRole('checkbox', { name: 'Application has AI features' });
   const type = page.locator('select').filter({ has: page.locator('option[value="THICK_CLIENT"]') }).first();
   for (const [value, asked] of [['WEB', 1], ['API', 1], ['MOBILE', 1], ['THICK_CLIENT', 1], ['NETWORK', 0], ['SCR', 0]]) {
     await type.selectOption(value);

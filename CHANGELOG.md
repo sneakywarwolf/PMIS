@@ -3,6 +3,7 @@
 ## 1.1.10
 
 - Fix (desktop): before closing to install an update, PMIS says that it starts again by itself. Opened while still installing on Windows, it says so instead of naming a missing file.
+- Change: the AI tick box reads *Application has AI features*, with examples of what counts as AI.
 - Change: pointing at a project card now highlights only its border, not the whole card.
 - Fix: About showed *Up to date / idle* while offering a newer version.
 - Change: release notes and the change log on About are formatted instead of showing Markdown marks.
