@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.10 (Unreleased)
+## 1.1.10
 
 - Fix (desktop): before closing to install an update, PMIS says that it starts again by itself. Opened while still installing on Windows, it says so instead of naming a missing file.
 - Change: pointing at a project card now highlights only its border, not the whole card.
