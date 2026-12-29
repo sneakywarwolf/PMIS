@@ -2,6 +2,7 @@
 
 ## 1.1.9 (2026-12-30)
 
+- Change: **new default Vulnerability Library** of 349 entries (240 Application/API, 109 Network) with CVSS vectors and CWE IDs. **It replaces the library in existing installations on upgrade**: the entries in use before are retired, including edited and own entries; findings and reports that use them are unchanged, and requests waiting for approval are kept.
 - Fix: saving an edit of a project that has no end date was refused ("endDate must be a valid ISO 8601 date string").
 - New: **AI Features** tick box on Web, API, Mobile and Thick Client projects, and the conditional block `{#AI}...{/AI}` for Word templates: its content is printed only when the box is ticked. Network and SCR projects are not asked and never print it. Existing projects start unticked. It is carried by project export and import.
 - Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.

@@ -45,6 +45,9 @@ export interface SeedVulnerability {
   impact: string;
   remediation: string;
   references: string;
+  cveId?: string | null;
+  cweId?: string | null;
+  category: 'APPLICATION_API' | 'NETWORK';
 }
 
 /**
