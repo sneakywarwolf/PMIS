@@ -290,6 +290,21 @@ describe('ProjectsService — report template is selected automatically', () => 
 
   const dto = (over: object = {}) => ({ name: 'n', clientName: 'c', category: 'CERT_IN', subType: 'WEB', complianceType: 'CERT_IN', startDate: '2026-01-01', ...over }) as any;
 
+  // Network and SCR projects are never asked about AI features, so they never hold them.
+  it.each([['WEB', true], ['API', true], ['MOBILE', true], ['THICK_CLIENT', true], ['NETWORK', false], ['SCR', false]])('%s keeps a ticked AI Features box: %s', async (subType, kept) => {
+    await service.create(dto({ subType, aiFeatures: true }), 'tester-1', 'tl-1', 'ip', 'ua');
+    expect(prisma.project.create.mock.calls[0][0].data.aiFeatures).toBe(kept);
+    const update = (service as any).buildUpdateData({ aiFeatures: true }, { subType, startDate: new Date() });
+    expect(update.aiFeatures).toBe(kept);
+  });
+
+  it('AI Features is off unless ticked, and an edit that leaves it out does not change it', async () => {
+    await service.create(dto(), 'tester-1', 'tl-1', 'ip', 'ua');
+    expect(prisma.project.create.mock.calls[0][0].data.aiFeatures).toBe(false);
+    expect((service as any).buildUpdateData({ aiFeatures: false }, { subType: 'WEB', startDate: new Date() }).aiFeatures).toBe(false);
+    expect((service as any).buildUpdateData({ name: 'x' }, { subType: 'WEB', startDate: new Date() })).not.toHaveProperty('aiFeatures');
+  });
+
   it('Cert-In Web: the lookup is exact (no Application umbrella); the template found is saved on the project', async () => {
     prisma.reportTemplate.findFirst.mockResolvedValue({ id: 'app-tpl' });
     await service.create(dto(), 'tester-1', 'tl-1', 'ip', 'ua');

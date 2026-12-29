@@ -65,6 +65,16 @@ describe('project export and import', () => {
     }
   });
 
+  it('carries the AI Features tick, and a file made before it existed means no', async () => {
+    for (const [stored, subType, expected] of [[true, 'WEB', true], [undefined, 'WEB', false], [true, 'NETWORK', false]] as const) {
+      const { service, tx } = setup(true);
+      (service as any).prisma.project.findUnique.mockResolvedValue({ ...source, subType, category: 'VAPT', aiFeatures: stored });
+      const { file } = await service.export('p1', undefined, user, actor);
+      await service.import(file, undefined, user, actor);
+      expect(tx.project.create.mock.calls[0][0].data.aiFeatures).toBe(expected);
+    }
+  });
+
   it('never writes to the shared Vulnerability DB: a different or missing entry becomes a copy owned by the project', async () => {
     const { service, tx } = setup(false);
     const { file } = await service.export('p1', undefined, user, actor);

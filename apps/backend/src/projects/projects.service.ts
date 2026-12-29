@@ -1,3 +1,4 @@
+import { asksAboutAiFeatures } from '../common/ai-features';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { VULN_INCLUDE, withVulnerability, bySeverityScore } from '../common/finding-vulnerability.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -47,7 +48,7 @@ const DETAIL_FIELDS = [
   'qaReviewerName', 'applicationDetails', 'testingType', 'loginSystemTypes',
   'applicationNature', 'testingLimitation', 'complianceType',
   'mobilePlatform', 'sha1', 'codeLocation', 'systemUsername', 'systemHostname', 'loc', 'externalInternal', 'networkActivityType', 'totalScopeCount', 'networkScope', 'quarter',
-  'toolsUsedTable',
+  'toolsUsedTable', 'aiFeatures',
 ] as const;
 
 /** A project's End Date may not be before its Start Date (calendar dates, so the time of day plays no part). */
@@ -218,6 +219,7 @@ export class ProjectsService {
         systemUsername: dto.systemUsername,
         systemHostname: dto.systemHostname,
         loc: dto.subType === 'SCR' ? dto.loc?.trim() || undefined : undefined,
+        aiFeatures: asksAboutAiFeatures(dto.subType) && dto.aiFeatures === true,
         externalInternal: dto.externalInternal,
         networkActivityType: dto.networkActivityType,
         totalScopeCount: dto.totalScopeCount,
@@ -272,7 +274,7 @@ export class ProjectsService {
     return project;
   }
 
-  private buildUpdateData(dto: UpdateProjectDto, existingProject: { startDate: Date; complianceType?: unknown }) {
+  private buildUpdateData(dto: UpdateProjectDto, existingProject: { startDate: Date; complianceType?: unknown; subType?: string | null }) {
     const updateData: any = {
       ...(dto.name && { name: dto.name }),
       ...(dto.clientName && { clientName: dto.clientName }),
@@ -296,6 +298,7 @@ export class ProjectsService {
     if (dto.toolsUsedTable !== undefined) {
       updateData.toolsUsed = deriveToolsUsedSummary(dto.toolsUsedTable);
     }
+    if (updateData.aiFeatures !== undefined) updateData.aiFeatures = updateData.aiFeatures === true && asksAboutAiFeatures(existingProject.subType);
     return updateData;
   }
 

@@ -1,3 +1,4 @@
+import { asksAboutAiFeatures } from '../common/ai-features';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { defaultRiskPair } from '../common/risk-matrix.util';
 import { replaceTags } from '../common/linear-regex.util';
@@ -174,7 +175,7 @@ export class DocxManipulatorService {
       let match: RegExpExecArray | null;
       while ((match = re.exec(fullText))) {
         const raw = match[1].trim();
-        if (/^[#/]\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX)$/i.test(raw)) continue; // conditional block marker, not a field
+        if (/^[#/]\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX|AI)$/i.test(raw)) continue; // conditional block marker, not a field
         if (!raw) continue;
 
         const normalizedName = this.normalizeFieldName(raw);
@@ -276,7 +277,7 @@ export class DocxManipulatorService {
     nmapPorts: NmapPortRecord[] = [],
     toolsUsed: ToolUsedRow[] = [],
     reportName?: string,
-    options?: { splitVaPt?: boolean; activityType?: string | null; complianceStatus?: string | null; projectCategory?: string | null; projectSubType?: string | null; scopeExposure?: string | null; testingApproach?: string | null; siteMap?: SiteMapRow[] | null },
+    options?: { splitVaPt?: boolean; activityType?: string | null; complianceStatus?: string | null; projectCategory?: string | null; projectSubType?: string | null; scopeExposure?: string | null; testingApproach?: string | null; aiFeatures?: boolean | null; siteMap?: SiteMapRow[] | null },
   ): Promise<Buffer> {
     const zip = await JSZip.loadAsync(templateBuffer);
     const documentXml = await zip.file('word/document.xml')?.async('text');
@@ -510,7 +511,7 @@ export class DocxManipulatorService {
   }
 
   /** {Project Status} / {Compliance Status} and conditional blocks in page headers and footers, which document.xml does not hold. */
-  private async fillHeaderFooterStatus(zip: any, status?: string | null, activityType?: string | null, projectSubType?: string | null, conds?: { scopeExposure?: string | null; testingApproach?: string | null }): Promise<void> {
+  private async fillHeaderFooterStatus(zip: any, status?: string | null, activityType?: string | null, projectSubType?: string | null, conds?: { scopeExposure?: string | null; testingApproach?: string | null; aiFeatures?: boolean | null }): Promise<void> {
     const names = Object.keys(zip.files).filter((n) => /^word\/(header|footer)\d*\.xml$/.test(n));
     for (const name of names) {
       const xml: string = await zip.file(name).async('text');
@@ -584,13 +585,14 @@ export class DocxManipulatorService {
    * before the block. Blank paragraphs / page breaks that end up adjacent only because a block was
    * removed are collapsed to one, so no gap or blank page appears.
    *
-   * `{#internal}` / `{#external}` (Scope Exposure) and `{#blackbox}` / `{#greybox}` (Testing Approach) use it too.
+   * `{#internal}` / `{#external}` (Scope Exposure) and `{#blackbox}` / `{#greybox}` (Testing Approach) use it too, as does
+   * `{#AI}`, kept when the project is ticked as having AI features (never for Network or SCR).
    * `{#network}`, `{#web}`, `{#mobile}`, `{#tc}` and `{#SCR}` blocks use this same engine; only the keep rule differs.
    * They are kept by the project's Testing Type (platform, i.e. subType): NETWORK, WEB or API, MOBILE, THICK_CLIENT, SCR,
    * and dropped for everything else (never kept "by default"). Like {#VA} / {#PT}, all are optional: a template without them generates normally, and a block
    * whose closing marker is missing is logged and left as it is, never an error.
    */
-  private applyActivityBlocks(doc: Document, activityType?: string | null, projectSubType?: string | null, conds?: { scopeExposure?: string | null; testingApproach?: string | null }): void {
+  private applyActivityBlocks(doc: Document, activityType?: string | null, projectSubType?: string | null, conds?: { scopeExposure?: string | null; testingApproach?: string | null; aiFeatures?: boolean | null }): void {
     const activity = (activityType || '').trim().toUpperCase();
     const subType = (projectSubType || '').trim().toUpperCase();
     // {#internal}/{#external} follow the project's Scope Exposure, {#blackbox}/{#greybox} its Testing Approach. An
@@ -600,6 +602,7 @@ export class DocxManipulatorService {
     const keep = (kind: string) =>
       kind === 'INTERNAL' || kind === 'EXTERNAL' ? exposure.includes(kind)
       : kind === 'BLACKBOX' || kind === 'GREYBOX' ? approach.includes(kind)
+      : kind === 'AI' ? conds?.aiFeatures === true && asksAboutAiFeatures(subType)
       : kind === 'NETWORK' ? subType === 'NETWORK'
       : kind === 'WEB' ? subType === 'WEB' || subType === 'API'
       : kind === 'MOBILE' ? subType === 'MOBILE'
@@ -607,7 +610,7 @@ export class DocxManipulatorService {
       : kind === 'SCR' ? subType === 'SCR'
       : !['VA', 'PT', 'VAPT'].includes(activity) || activity.includes(kind);
     const W = this.W_NS;
-    const MARKER_RE = /^\{\s*([#/])\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX)\s*\}$/i;
+    const MARKER_RE = /^\{\s*([#/])\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX|AI)\s*\}$/i;
 
     const isPara = (n: Node | null): n is Element => !!n && n.nodeType === 1 && (n as Element).localName === 'p';
     const has = (el: Element, name: string) => el.getElementsByTagNameNS(W, name).length > 0;
@@ -670,7 +673,7 @@ export class DocxManipulatorService {
 
     // Inline blocks: `{#network}text{/network}` inside one paragraph (markers may be split across runs). Characters are
     // deleted in place across the w:t nodes, so runs and formatting stay; the block loop below only sees whole-paragraph markers.
-    const INLINE_RE = /(\{\s*#\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX)\s*\})([\s\S]*?)(\{\s*\/\s*\2\s*\})/gi;
+    const INLINE_RE = /(\{\s*#\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX|AI)\s*\})([\s\S]*?)(\{\s*\/\s*\2\s*\})/gi;
     for (const para of Array.from(doc.getElementsByTagNameNS(W, 'p')) as Element[]) {
       const ts = Array.from(para.getElementsByTagNameNS(W, 't')) as Element[];
       const full = ts.map((t) => t.textContent || '').join('');
@@ -745,7 +748,7 @@ export class DocxManipulatorService {
    */
   private applyLooseBlocks(doc: Document, keep: (kind: string) => boolean): void {
     const W = this.W_NS;
-    const RE = /\{\s*([#/\\])\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX)\s*\}/gi;
+    const RE = /\{\s*([#/\\])\s*(VA|PT|NETWORK|WEB|MOBILE|TC|SCR|INTERNAL|EXTERNAL|BLACKBOX|GREYBOX|AI)\s*\}/gi;
     type Tok = { para: Element; start: number; end: number; kind: string; near: string };
     const paras = Array.from(doc.getElementsByTagNameNS(W, 'p')) as Element[];
     const stacks = new Map<string, Tok[]>();

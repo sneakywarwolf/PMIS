@@ -1,5 +1,7 @@
 'use client';
 
+import { AiFeaturesField } from '@/components/ai-features-field';
+import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -56,6 +58,7 @@ export default function NewProjectPage() {
   });
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const [aiFeatures, setAiFeatures] = useState(false);
 
   // Network projects have no "Application Name" field — the project still
   // needs an identifying name (project lists, file names), so derive one
@@ -120,6 +123,7 @@ export default function NewProjectPage() {
         startDate: form.startDate,
       };
       if (form.subType !== 'NETWORK') payload.scope = form.scope;
+      if (asksAboutAiFeatures(form.subType)) payload.aiFeatures = aiFeatures;
       // Optional fields — only send when filled
       const optional = [
         'endDate', 'appVersion', 'location', 'clientSpocName', 'clientSpocDesignation', 'clientSpocEmail', 'documentVersion', 'toolsUsed',
@@ -314,6 +318,7 @@ export default function NewProjectPage() {
                 <input type="text" value={form.loginSystemTypes} onChange={(e) => set('loginSystemTypes', e.target.value)} className={inputCls} placeholder="e.g. Admin, Manager, Customer roles" />
               </div>
             )}
+            {asksAboutAiFeatures(form.subType) && <AiFeaturesField checked={aiFeatures} onChange={setAiFeatures} />}
             {form.subType === 'MOBILE' && (
               <div>
                 <label className={labelCls}>Android/iOS</label>

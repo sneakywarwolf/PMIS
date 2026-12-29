@@ -844,7 +844,7 @@ export class ReportsService {
         (project.nmapPorts as NmapPortRecord[] | null) || [],
         (project.toolsUsedTable as { name: string; version: string; licenseType: string }[] | null) || [],
         fileName,
-        { splitVaPt: project.subType === 'NETWORK', activityType: project.subType === 'NETWORK' ? project.networkActivityType : null, complianceStatus: project.complianceStatus, projectCategory: project.category, projectSubType: project.subType, scopeExposure: project.externalInternal, testingApproach: project.testingType, siteMap: (project.siteMap as { directoryName: string; fileName: string }[] | null) || [] },
+        { splitVaPt: project.subType === 'NETWORK', activityType: project.subType === 'NETWORK' ? project.networkActivityType : null, complianceStatus: project.complianceStatus, projectCategory: project.category, projectSubType: project.subType, scopeExposure: project.externalInternal, testingApproach: project.testingType, aiFeatures: project.aiFeatures, siteMap: (project.siteMap as { directoryName: string; fileName: string }[] | null) || [] },
       );
 
       const docxName = `reports/${project.id}/${Date.now()}_${fileName}`;

@@ -135,6 +135,8 @@ export async function readPackage(file: Buffer, passphrase?: string): Promise<{ 
   if (!project.name || !project.clientName) throw bad('Not a valid project file (name).');
   for (const f of DATE_FIELDS) project[f] = date(source[f], f);
   if (!project.startDate) throw bad('Not a valid project file (start date).');
+  // Absent in files made before PMIS had it.
+  project.aiFeatures = source.aiFeatures === true;
   for (const f of JSON_FIELDS) {
     if (source[f] !== null && source[f] !== undefined && (typeof source[f] !== 'object' || JSON.stringify(source[f]).length > (f === 'siteMap' ? MAX_SITE_MAP_JSON : MAX_JSON))) {
       throw bad(`Not a valid project file (${f}).`);

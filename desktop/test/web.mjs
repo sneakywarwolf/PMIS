@@ -162,7 +162,8 @@ await check('a tester who is not on the project cannot export it or find its fin
 });
 
 await check('bulk template import shows how far it is, and that it has finished', async () => {
-  const names = ['PCI', 'VAPT', 'CERT-IN', 'NPCI'].flatMap((c) => ['Web', 'API', 'Mobile', 'Thick Client', 'Network', 'SCR'].map((t) => `${c}/${t}.docx`));
+  // 96, so that the import cannot finish between two looks at its progress.
+  const names = [1, 2, 3, 4].flatMap((n) => ['PCI', 'VAPT', 'CERT-IN', 'NPCI'].flatMap((c) => ['Web', 'API', 'Mobile', 'Thick Client', 'Network', 'SCR'].map((t) => `${c}/${n}/${t}.docx`)));
   const template = await wordTemplate();
   const zip = new JSZip();
   for (const name of names) zip.file(name, template);
@@ -192,11 +193,11 @@ await check('Browse Templates search narrows the list as you type', async () => 
   const all = await shown.count();
   await box.fill('npci thick');
   const found = await shown.allInnerTexts();
-  expect(found.length === 1 && found[0] === 'Thick Client', `"npci thick" shows ${found.join(', ') || 'nothing'} of ${all}`);
+  expect(found.length === 4 && found.every((n) => n === 'Thick Client'), `"npci thick" shows ${found.join(', ') || 'nothing'} of ${all}`);
   await page.getByRole('tab', { name: /^PCI/ }).click();
   await page.getByText('No templates match "npci thick" in PCI').waitFor();
   await box.press('Escape');
-  expect(await shown.count() === 6, `clearing the search under PCI shows ${await shown.count()}`);
+  expect(await shown.count() === 24, `clearing the search under PCI shows ${await shown.count()}`);
 });
 
 await check('a project card shows its types and dates, says why Report is off, and opens from the keyboard', async () => {
@@ -242,13 +243,13 @@ await check('templates are titled by use and filtered by testing type and status
   await names.first().waitFor();
   const all = await names.count();
   await page.getByRole('group', { name: 'Filter templates by testing type' }).getByRole('button', { name: 'Thick Client' }).click();
-  expect(await names.count() === 4, `Thick Client shows ${await names.count()} of ${all}`);
-  await page.getByText('NPCI · Thick Client', { exact: true }).waitFor();
+  expect(await names.count() === 16, `Thick Client shows ${await names.count()} of ${all}`);
+  await page.getByText('NPCI · Thick Client', { exact: true }).first().waitFor();
   const status = page.getByRole('group', { name: 'Filter templates by status' });
   await status.getByRole('button', { name: 'Active' }).click();
   await page.getByText('No templates match these filters').waitFor();
   await status.getByRole('button', { name: 'Draft' }).click();
-  expect(await names.count() === 4, `Draft Thick Client shows ${await names.count()}`);
+  expect(await names.count() === 16, `Draft Thick Client shows ${await names.count()}`);
 });
 
 await check('a bulk import is still shown after leaving Reports and coming back', async () => {
@@ -268,6 +269,36 @@ await check('a bulk import is still shown after leaving Reports and coming back'
   await page.locator('nav a', { hasText: 'Reports' }).click();
   await page.getByTestId('bulk-progress').waitFor();
   await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
+});
+
+await check('AI Features is asked for Web, API, Mobile and Thick Client only, saved, and editable', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  const box = page.getByRole('checkbox', { name: 'AI Features exists' });
+  const type = page.locator('select').filter({ has: page.locator('option[value="THICK_CLIENT"]') }).first();
+  for (const [value, asked] of [['WEB', 1], ['API', 1], ['MOBILE', 1], ['THICK_CLIENT', 1], ['NETWORK', 0], ['SCR', 0]]) {
+    await type.selectOption(value);
+    expect(await box.count() === asked, `${value}: ${await box.count()} box(es)`);
+  }
+  await type.selectOption('WEB');
+  await box.check();
+  const named = (label) => page.locator(`label:has-text("${label}") + input`).first();
+  await named('Application Name').fill('Assistant');
+  await named('Client Name').fill('Model Co');
+  await page.locator('input[type=date]').first().fill('2027-01-04');
+  await page.locator('textarea[required]').first().fill('https://ai.test');
+  const created = page.waitForResponse((r) => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
+  await page.locator('button[type=submit]').click();
+  const id = (await (await created).json()).id;
+  expect((await call('GET', `/projects/${id}`)).aiFeatures === true, 'the tick was not saved');
+  await page.goto(`${site}/dashboard/projects`);
+  await page.locator('.card-hover', { hasText: 'Assistant' }).getByRole('button', { name: 'Edit' }).click();
+  expect(await box.isChecked(), 'the edit form does not show the tick');
+  await box.uncheck();
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes(id));
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  const answer = await saved;
+  expect(answer.ok(), `saving answered ${answer.status()}: ${(await answer.text()).slice(0, 300)}`);
+  expect((await call('GET', `/projects/${id}`)).aiFeatures === false, 'unticking was not saved');
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

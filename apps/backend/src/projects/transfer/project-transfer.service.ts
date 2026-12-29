@@ -3,6 +3,7 @@ import { ComplianceType, FindingStatus, ProjectStatus, ReportFormat, TemplateCat
 import { randomUUID } from 'crypto';
 import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { asksAboutAiFeatures } from '../../common/ai-features';
 import { assertCan, permissionRules } from '../../common/permissions';
 import { VULN_INCLUDE } from '../../common/finding-vulnerability.util';
 import { sniffImageType } from '../../common/upload-security.util';
@@ -89,7 +90,7 @@ export class ProjectTransferService {
     }
 
     const data: ProjectPackage = { project: {}, findings };
-    for (const k of [...TEXT_FIELDS, ...JSON_FIELDS, 'status', 'complianceType', 'category', 'subType', 'totalScopeCount', 'reportVersionCounter']) data.project[k] = project[k];
+    for (const k of [...TEXT_FIELDS, ...JSON_FIELDS, 'status', 'complianceType', 'category', 'subType', 'totalScopeCount', 'reportVersionCounter', 'aiFeatures']) data.project[k] = project[k];
     for (const k of DATE_FIELDS) data.project[k] = project[k]?.toISOString() ?? null;
 
     const file = await writePackage(data, images, (passphrase as string) || undefined);
@@ -135,6 +136,7 @@ export class ProjectTransferService {
       const project = await this.prisma.$transaction(async (tx) => {
         const fields: any = {
           category, subType, status, complianceType, totalScopeCount: p.totalScopeCount, reportVersionCounter: p.reportVersionCounter ?? 0,
+          aiFeatures: asksAboutAiFeatures(subType) && p.aiFeatures,
           testerId: user.id, tlId: user.assignedTlId || user.id, templateId: template?.id,
         };
         for (const k of TEXT_FIELDS) fields[k] = p[k];

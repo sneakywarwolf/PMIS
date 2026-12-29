@@ -2,6 +2,8 @@
 
 ## 1.1.9 (2026-12-30)
 
+- Fix: saving an edit of a project that has no end date was refused ("endDate must be a valid ISO 8601 date string").
+- New: **AI Features** tick box on Web, API, Mobile and Thick Client projects, and the conditional block `{#AI}...{/AI}` for Word templates: its content is printed only when the box is ticked. Network and SCR projects are not asked and never print it. Existing projects start unticked. It is carried by project export and import.
 - Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
 - Change: the report generation date (`{Month DD, YYYY}` in templates) is now YYYY-MM-DD by default, like 2026-10-05. A format other than the old default that was chosen in Settings > Formatting stays.
 - New: project cards show the compliance and testing type and the date range, say why *Report* is unavailable, and keep *Delete* in a menu; the list can be sorted; a project can be opened from the keyboard.

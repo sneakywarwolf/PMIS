@@ -1,5 +1,7 @@
 'use client';
 
+import { AiFeaturesField } from '@/components/ai-features-field';
+import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, Suspense } from 'react';
 import { ImportProjectButton } from '@/components/project-transfer';
 import { RecentProjects } from '@/components/recent-projects';
@@ -55,6 +57,7 @@ interface Project {
   loginSystemTypes?: string;
   applicationNature?: string;
   testingLimitation?: string;
+  aiFeatures?: boolean;
   complianceType?: string;
   complianceStatus?: string | null;
   category?: string;
@@ -593,6 +596,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
   });
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const [aiFeatures, setAiFeatures] = useState(Boolean(project.aiFeatures));
 
   // Fetch templates when complianceType changes
   useEffect(() => {
@@ -612,6 +616,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
     setSubmitting(true);
     try {
       const payload: any = { ...form };
+      if (asksAboutAiFeatures(project.subType)) payload.aiFeatures = aiFeatures;
       if (!canEditStartDate) delete payload.startDate;
       if (!payload.templateId) payload.templateId = undefined;
       await api.put(`/projects/${project.id}`, payload);
@@ -743,6 +748,8 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
               </>
             )}
           </div>
+
+          {asksAboutAiFeatures(project.subType) && <AiFeaturesField checked={aiFeatures} onChange={setAiFeatures} />}
 
           <div>
             <label className={labelCls}>Scope</label>
