@@ -2,6 +2,7 @@
 
 ## 1.1.9 (Unreleased)
 
+- Change: the project under the pointer on the Projects page is clearly highlighted, in the theme's accent colour, in grid and table view.
 - Fix: the calendar button in date fields was nearly invisible on the dark themes. It is now drawn in each theme's accent colour.
 - New: **search in Reports > Browse Templates**, by name, Compliance Type, Testing Type, Word or Excel, and Active or Draft; it narrows within the chosen category.
 - Change: the report generation date (`{Month DD, YYYY}` in templates) is now YYYY-MM-DD by default, like 2026-10-05. A format other than the old default that was chosen in Settings > Formatting stays.

@@ -314,7 +314,7 @@ function ProjectsPageContent() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.05 }}
               onClick={() => router.push(`/dashboard/projects/${project.id}`)}
-              className="glass-card rounded-xl p-5 hover:border-emerald-500/30 transition-all cursor-pointer"
+              className="glass-card card-hover rounded-xl p-5 cursor-pointer"
             >
               <div className="flex items-start justify-between mb-3">
                 <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
@@ -419,7 +419,7 @@ function ProjectsPageContent() {
                     animate={{ opacity: 1 }}
                     transition={{ delay: i * 0.02 }}
                     onClick={() => router.push(`/dashboard/projects/${project.id}`)}
-                    className="border-b border-gray-700/50 hover:bg-white/5 transition-colors cursor-pointer"
+                    className="border-b border-gray-700/50 row-hover transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3">
                       <p className="text-sm font-medium text-white">{project.name}</p>

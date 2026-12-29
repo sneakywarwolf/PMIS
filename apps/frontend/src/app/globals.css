@@ -240,6 +240,28 @@ html, body {
   border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
 }
 
+/* A project under the pointer, or holding keyboard focus, in the theme's accent colour: a solid border, a ring and glow
+   around it, a tinted fill and a small lift. `translate` leaves the card's own entrance animation alone. */
+.glass-card.card-hover {
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s, translate 0.15s;
+}
+.glass-card.card-hover:hover,
+.glass-card.card-hover:focus-within {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  box-shadow: 0 0 0 1px var(--color-accent), 0 8px 28px rgb(var(--color-accent-rgb) / 0.3);
+  translate: 0 -3px;
+}
+.row-hover:hover,
+.row-hover:focus-within {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-card.card-hover:hover,
+  .glass-card.card-hover:focus-within { translate: none; }
+}
+
 /* Cyber grid pattern */
 .cyber-grid {
   background-image:
