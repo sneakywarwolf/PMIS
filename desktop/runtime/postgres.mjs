@@ -1,6 +1,7 @@
 // Runs the bundled PostgreSQL: password authentication, loopback only, no Unix socket.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, writeFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import path from 'node:path';
 
 export function postgresPackage(platform = process.platform, arch = process.arch) {
@@ -13,6 +14,10 @@ export async function binaries() {
   const pkg = postgresPackage();
   return import(pkg);
 }
+
+const portTaken = (port) => new Promise((resolve) => {
+  const server = createServer().once('error', () => resolve(true)).once('listening', () => server.close(() => resolve(false))).listen(port, '127.0.0.1');
+});
 
 /** @param beforeStart  runs on an existing database while the server is stopped (the upgrade backup) */
 export async function startPostgres({ dataDir, port, password, beforeStart }) {
@@ -35,6 +40,8 @@ export async function startPostgres({ dataDir, port, password, beforeStart }) {
     try { stop(); } catch { /* it was not running */ }
     beforeStart?.();
   }
+  // Looked at only now, so that a server of our own left over from a crash has been stopped first.
+  if (await portTaken(port)) throw new Error(`Port ${port} is already in use. Close the program using it, then start PMIS again.`);
   const socket = process.platform === 'win32' ? '' : " -c unix_socket_directories=''";
   await startWithRetries(() => pgCtl('-l', `${dataDir}.log`, '-o', `-p ${port} -c listen_addresses=127.0.0.1${socket}`, '-w', 'start'), stop, dataDir);
   return stop;

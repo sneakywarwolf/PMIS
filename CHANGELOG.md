@@ -20,6 +20,8 @@
 - New (desktop): a right-click menu (cut, copy, paste, copy or save an image) with English (US and UK) spelling suggestions from dictionaries in the package, so nothing is downloaded; a progress bar for update downloads, backup and restore; `.pmisproject` and `.pmisbackup` files open in PMIS from the file manager, asking before anything is imported or replaced; on Windows, pinned and recent projects in the taskbar menu (they show client names; Preferences turns it off).
 - New: **export and import a project**, to hand an engagement with its findings and PoC images to another PMIS. The `.pmisproject` file can be encrypted with a passphrase. The importer becomes the tester; vulnerabilities that differ from the local Vulnerability DB are copied into the project, never into the DB. Generated reports and change history are not included.
 - Security: a project file cannot set statuses the importer's role may not set (without *Change finding status*, imported findings are drafts), and a small file that unpacks into far too much data is refused before it is read.
+- Fix: exporting a project with many images took over a minute; images are no longer compressed a second time.
+- Fix (desktop): when the database port is taken, PMIS says so instead of only that the database did not start.
 - Fix: a project with a large Site Map (over 5 MB of rows) could be exported but not imported.
 - New: Ctrl+K also searches findings (name, CVE, CWE, notes), only in projects you may open.
 - New: pinned and recently opened projects are listed above the project list and first in Ctrl+K. They are remembered in each browser.

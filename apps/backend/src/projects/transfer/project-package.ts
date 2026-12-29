@@ -45,7 +45,8 @@ const key = (passphrase: string, salt: Buffer) => scryptSync(passphrase, salt, 3
 export async function writePackage(data: ProjectPackage, images: Map<string, Buffer>, passphrase?: string): Promise<Buffer> {
   const zip = new JSZip();
   zip.file('project.json', JSON.stringify({ format: 'pmis-project', version: 1, ...data }));
-  for (const [name, bytes] of images) zip.file(name, bytes);
+  // Images are compressed already: compressing them again takes over a minute per 100 MB and saves next to nothing.
+  for (const [name, bytes] of images) zip.file(name, bytes, { compression: 'STORE' });
   const plain = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   if (!passphrase) return plain;
   const salt = randomBytes(16);
