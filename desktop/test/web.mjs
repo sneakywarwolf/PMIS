@@ -302,12 +302,20 @@ await check('AI Features is asked for Web, API, Mobile and Thick Client only, sa
 });
 
 await check('About shows release notes and the change log as text, not Markdown marks', async () => {
+  // Fixed text in place of GitHub's: a shared build machine is often refused there, which left nothing to look at.
+  const fixed = async (route) => {
+    const response = await route.fetch();
+    const latest = { version: '999.0.0', name: 'next', url: 'https://example.test', publishedAt: '2026-01-01T00:00:00Z', available: true, notes: '## Highlights\n- **Bold** note' };
+    await route.fulfill({ response, json: { ...(await response.json()), latest, checkError: null, changelog: '# Changelog\n\n## 999.0.0\n\n- Change: `code`' } });
+  };
+  await page.route('**/api/update/status', fixed);
   await page.goto(`${site}/dashboard/about`);
-  await page.getByRole('heading', { name: 'About' }).waitFor();
-  await page.getByText('Change', { exact: false }).first().waitFor();
-  const shown = await page.locator('section', { hasText: 'Release notes' }).innerText();
-  expect(shown.length > 200, `only ${shown.length} characters of notes`);
-  expect(!/^#{1,6} |\*\*/m.test(shown), 'Markdown marks are showing');
+  const section = page.locator('section', { hasText: 'Release notes' });
+  for (const text of ['Highlights', 'Bold', 'Changelog', '999.0.0']) await section.getByText(text).first().waitFor();
+  await page.getByText('Update available', { exact: true }).waitFor();
+  const shown = await section.innerText();
+  expect(!/^#{1,6} |\*\*|`/m.test(shown), `Markdown marks are showing: ${shown.slice(0, 200)}`);
+  await page.unroute('**/api/update/status', fixed);
 });
 
 await check('ASV takes NPCI\'s place on a new project and offers Network only', async () => {
