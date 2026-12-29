@@ -31,10 +31,10 @@ jobs:
           "free on C: {0:N0} MB" -f ((Get-PSDrive C).Free / 1MB)
           Start-Process "$program\PMIS.exe" -ArgumentList '--apply-update'
           $seen = ''
-          for ($i = 0; $i -lt 90; $i++) {
-            Start-Sleep 5
-            $now = "data=$(Get-Content "$data\version" -ErrorAction SilentlyContinue) exe=$((Get-Item "$program\PMIS.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion) running=$((Get-Process PMIS, PMIS-Setup* -ErrorAction SilentlyContinue | ForEach-Object Name | Sort-Object -Unique) -join ',')"
-            if ($now -ne $seen) { "$(5 * $i)s $now"; $seen = $now }
+          for ($i = 0; $i -lt 150; $i++) {
+            Start-Sleep 3
+            $now = "data=$(Get-Content "$data\version" -ErrorAction SilentlyContinue) exe=$((Get-Item "$program\PMIS.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion) stack=$(Test-Path "$program\resources\pmis\runtime\stack.mjs") asar=$(Test-Path "$program\resources\app.asar") running=$((Get-Process PMIS, PMIS-Setup* -ErrorAction SilentlyContinue | ForEach-Object Name | Sort-Object -Unique) -join ',')"
+            if ($now -ne $seen) { "$(3 * ($i + 1))s $now"; $seen = $now }
             if (Test-Path "$data\update-error.txt") { break }
             if ((Get-Content "$data\version" -ErrorAction SilentlyContinue) -eq '1.1.9') { Start-Sleep 30; break }
           }
