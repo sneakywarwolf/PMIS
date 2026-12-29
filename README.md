@@ -1,6 +1,6 @@
 # PMIS-Project Management for Information Security
 
-A self-hosted, role-based web application for Vulnerability Assessment & Penetration Testing (VAPT) teams: engagements, findings and evidence (from a shared vulnerability library, entered by hand, or imported from CSV/Excel), scan imports, Word/Excel report generation, and project export/import between installations. A single-user [desktop edition](#desktop-edition) is in testing.
+A self-hosted, role-based web application for Vulnerability Assessment & Penetration Testing (VAPT) teams: engagements, findings and evidence (from a shared vulnerability library, entered by hand, or imported from CSV/Excel), scan imports, Word/Excel report generation, and project export/import between installations. There is also a single-user [desktop edition](#desktop-edition).
 
 **Documentation: https://sneakywarwolf.github.io/PMIS/**
 
@@ -33,9 +33,9 @@ Open http://localhost:3000, sign in as `admin` with that password, and set a new
 
 ## Desktop edition
 
-For one person on one computer: no Docker, no login, data kept locally. It is built from the same code as the server product and produces the same reports for the cases CI compares. **It is in testing and has not been released.** Windows x64 is the primary target. Linux packages (.deb, AppImage; x64 and ARM64) are built and tested in CI but have not been run on real machines. macOS is not released.
+For one person on one computer: no Docker, no login, data kept locally. It is built from the same code as the server product and produces the same reports for the cases CI compares. **Download it from the [releases page](https://github.com/sneakywarwolf/PMIS/releases) (first released in v1.1.8).** The installers are not code-signed. Windows x64 is the primary target. Linux packages (.deb, AppImage; x64 and ARM64) are built and tested in CI but have not been run on real machines. macOS is not released.
 
-It includes encrypted backup and restore, signed updates on Windows and Linux, and project export/import to and from a server installation. What changed in the next version: [release notes](release-notes/v1.1.8.md) and [changelog](CHANGELOG.md).
+It includes encrypted backup and restore, signed updates on Windows and Linux, and project export/import to and from a server installation. What changed in the next version: [release notes](release-notes/v1.1.9.md) and [changelog](CHANGELOG.md).
 
 See [Desktop edition](https://sneakywarwolf.github.io/PMIS/desktop.html) for users and [desktop/README.md](desktop/README.md) for building, signing updates and releasing.
 

@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.1.8 (Unreleased)
+## 1.1.9 (Unreleased)
+
+- Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
+
+## 1.1.8 (2026-12-29)
 
 - New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) packages are built and tested in CI. macOS is not released.
   - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out, including Logout, the inactivity sign-out and the retention periods; nothing is deleted by age.
