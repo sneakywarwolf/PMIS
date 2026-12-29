@@ -1,5 +1,6 @@
 'use client';
 
+import { categoryOptions, testingTypesFor } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useState, useEffect } from 'react';
@@ -15,6 +16,10 @@ import { useToast } from '@/components/toast-provider';
 const inputCls =
   'w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 text-sm text-white transition-all';
 const labelCls = 'block text-sm text-gray-300 mb-1';
+
+const TESTING_TYPE_NAMES: Record<string, string> = {
+  WEB: 'Web Application', API: 'API', MOBILE: 'Mobile Application', THICK_CLIENT: 'Thick Client', NETWORK: 'Network', SCR: 'SCR — Secure Code Review',
+};
 
 export default function NewProjectPage() {
   const toast = useToast();
@@ -201,24 +206,16 @@ export default function NewProjectPage() {
               <label className={labelCls}>Compliance Category *</label>
               <select
                 value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, complianceType: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, complianceType: e.target.value, subType: testingTypesFor(e.target.value).includes(f.subType) ? f.subType : testingTypesFor(e.target.value)[0] }))}
                 className={inputCls}
               >
-                <option value="VAPT">VAPT</option>
-                <option value="PCI">PCI</option>
-                <option value="CERT_IN">Cert-IN</option>
-                <option value="NPCI">NPCI</option>
+                {categoryOptions(form.category).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             </div>
             <div>
               <label className={labelCls}>Testing Type (Platform) *</label>
               <select value={form.subType} onChange={(e) => set('subType', e.target.value)} className={inputCls}>
-                <option value="WEB">Web Application</option>
-                <option value="API">API</option>
-                <option value="MOBILE">Mobile Application</option>
-                <option value="THICK_CLIENT">Thick Client</option>
-                <option value="NETWORK">Network</option>
-                <option value="SCR">SCR — Secure Code Review</option>
+                {testingTypesFor(form.category).map((v) => <option key={v} value={v}>{TESTING_TYPE_NAMES[v]}</option>)}
               </select>
             </div>
             {form.subType !== 'NETWORK' && (

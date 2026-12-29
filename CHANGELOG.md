@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.10
+
+- Fix (desktop): before closing to install an update, PMIS says that it starts again by itself. Opened while still installing on Windows, it says so instead of naming a missing file.
+- Change: **ASV** is offered as a Compliance Category, for Network testing only. NPCI is hidden for now; existing NPCI projects and templates keep working.
+- Change: the AI tick box has a new look.
+- Change: the AI tick box reads *Application has AI features*, with examples of what counts as AI.
+- Change: pointing at a project card now highlights only its border, not the whole card.
+- Fix: About showed *Up to date / idle* while offering a newer version.
+- Change: release notes and the change log on About are formatted instead of showing Markdown marks.
+- New (desktop): About shows the progress of an update download and install, which only the window title did before.
+
 ## 1.1.9 (2026-12-30)
 
 - Change: **new default Vulnerability Library** of 349 entries (240 Application/API, 109 Network) with CVSS vectors and CWE IDs. **It replaces the library in existing installations on upgrade**: the entries in use before are retired, including edited and own entries; findings and reports that use them are unchanged, and requests waiting for approval are kept.

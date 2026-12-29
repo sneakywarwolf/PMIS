@@ -22,6 +22,12 @@ contextBridge.exposeInMainWorld('pmisDesktop', {
     return () => ipcRenderer.removeListener('open-file', listen);
   },
   takeOpenedFile: () => ipcRenderer.invoke('take-file'),
+  // Sent by the shell while it fetches and installs an update; null when it has stopped.
+  onUpdateProgress: (show) => {
+    const listen = (_event, state) => show(state);
+    ipcRenderer.on('update-progress', listen);
+    return () => ipcRenderer.removeListener('update-progress', listen);
+  },
   // The Windows taskbar list of recent projects.
   ...(process.platform === 'win32' && { setRecent: (projects) => ipcRenderer.invoke('set-recent', projects) }),
 });

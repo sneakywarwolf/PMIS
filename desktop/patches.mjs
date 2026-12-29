@@ -76,6 +76,10 @@ export const PATCHES = [
     replace: "if (kind === 'check') { await load('check'); (window as any).pmisToast?.('Checked for updates', 'info'); }",
   },
 
+  // About shows how far a download has got, not only the window's title bar.
+  { file: 'apps/frontend/src/app/dashboard/about/page.tsx', find: "import { Markdown } from '@/components/markdown';", replace: "import { Markdown } from '@/components/markdown';\nimport { DesktopUpdateProgress } from '@/components/desktop-update-progress';" },
+  { file: 'apps/frontend/src/app/dashboard/about/page.tsx', find: '        <dl className="divide-y divide-gray-800 text-sm">', replace: '        <DesktopUpdateProgress />\n\n        <dl className="divide-y divide-gray-800 text-sm">' },
+
   // Severity colours can be taken from anywhere on the screen; the window's own colour dialog cannot reach outside it.
   { file: SETTINGS, find: "import { LiveMonitor }", replace: "import { ScreenColorButton } from '@/components/desktop-screen-color';\nimport { LiveMonitor }" },
   {

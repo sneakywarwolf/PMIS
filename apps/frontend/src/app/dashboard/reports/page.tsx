@@ -1,5 +1,6 @@
 'use client';
 
+import { categoryOptions, testingTypesFor } from '@/lib/compliance';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -40,8 +41,6 @@ const subTypeLabels: any = {
 // Category display name: the stored value, except Cert-In which reads better than CERT_IN.
 const categoryLabel = (c: string) => (c === 'CERT_IN' ? 'Cert-In' : c);
 
-// Activity Types a template can be uploaded for, per category (the same two lists the upload form always offered).
-const activityTypesFor = (_category: string): string[] => ['WEB', 'API', 'MOBILE', 'THICK_CLIENT', 'NETWORK', 'SCR'];
 // Every Activity Type a template serves: its primary one plus any extras.
 const templateSubTypes = (t: any): string[] => [t.subType, ...(t.extraSubTypes ?? [])];
 
@@ -629,14 +628,11 @@ function TemplateUploader() {
                 value={formData.category}
                 onChange={(e) => {
                   const category = e.target.value;
-                  setFormData({ ...formData, category, subTypes: ['WEB'] });
+                  setFormData({ ...formData, category, subTypes: [testingTypesFor(category)[0]] });
                 }}
                 className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700"
               >
-                <option value="PCI">PCI</option>
-                <option value="VAPT">VAPT</option>
-                <option value="CERT_IN">{categoryLabel('CERT_IN')}</option>
-                <option value="NPCI">NPCI</option>
+                {categoryOptions(formData.category).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             </div>
             <div>
@@ -647,7 +643,7 @@ function TemplateUploader() {
                 onChange={(e) => setFormData({ ...formData, subTypes: [e.target.value] })}
                 className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700"
               >
-                {activityTypesFor(formData.category).map((st) => (
+                {testingTypesFor(formData.category).map((st) => (
                   <option key={st} value={st}>{subTypeLabels[st] || st}</option>
                 ))}
               </select>
