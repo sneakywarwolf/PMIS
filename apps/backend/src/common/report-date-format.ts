@@ -26,8 +26,8 @@ export const LONG_DATE_FORMAT = 'Month DD, YYYY';
 /** Formats the Admin can pick for each date placeholder (Settings > Formatting > Additional date placeholder formats). */
 export const PLACEHOLDER_DATE_FORMAT_OPTIONS = [LONG_DATE_FORMAT, ...REPORT_DATE_FORMAT_OPTIONS] as const;
 
-/** The date placeholders with their own format, each defaulting to the long style. */
-export const DEFAULT_PLACEHOLDER_DATE_FORMATS = { startDate: LONG_DATE_FORMAT, endDate: LONG_DATE_FORMAT, generationDate: LONG_DATE_FORMAT };
+/** The date placeholders with their own format: start and end in the long style, the report generation date as YYYY-MM-DD. */
+export const DEFAULT_PLACEHOLDER_DATE_FORMATS = { startDate: LONG_DATE_FORMAT, endDate: LONG_DATE_FORMAT, generationDate: 'YYYY-MM-DD' };
 export type PlaceholderDateKey = keyof typeof DEFAULT_PLACEHOLDER_DATE_FORMATS;
 
 /**

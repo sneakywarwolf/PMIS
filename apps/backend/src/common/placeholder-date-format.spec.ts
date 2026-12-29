@@ -8,10 +8,10 @@ describe('date placeholder formats', () => {
   afterEach(() => placeholderDateFormats.set(undefined));
 
   it('every date placeholder defaults to the long style', () => {
-    expect(DEFAULT_PLACEHOLDER_DATE_FORMATS).toEqual({ startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'Month DD, YYYY' });
+    expect(DEFAULT_PLACEHOLDER_DATE_FORMATS).toEqual({ startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'YYYY-MM-DD' });
     expect(svc.formatReportDate(d)).toBe('October 05, 2026');
     expect(svc.formatEndDate(d)).toBe('October 05, 2026');
-    expect(svc.formatReportDate(d, 'generationDate')).toBe('October 05, 2026');
+    expect(svc.formatReportDate(d, 'generationDate')).toBe('2026-10-05');
     expect(formatReportDate(d, 'YYYY-MM-DD')).toBe('2026-10-05');
   });
 

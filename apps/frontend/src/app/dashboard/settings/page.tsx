@@ -691,7 +691,7 @@ function EasterEggTab({ settings, setCategory }: any) {
   );
 }
 
-const PLACEHOLDER_DATE_DEFAULTS = { startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'Month DD, YYYY' };
+const PLACEHOLDER_DATE_DEFAULTS = { startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'YYYY-MM-DD' };
 
 function FormattingTab({ settings, setCategory }: any) {
   const f = settings.formatting;
