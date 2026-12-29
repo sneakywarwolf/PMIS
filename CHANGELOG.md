@@ -2,6 +2,7 @@
 
 ## 1.1.9 (Unreleased)
 
+- Fix: the calendar button in date fields was nearly invisible on the dark themes. It is now drawn in each theme's accent colour.
 - New: **search in Reports > Browse Templates**, by name, Compliance Type, Testing Type, Word or Excel, and Active or Draft; it narrows within the chosen category.
 - Change: the report generation date (`{Month DD, YYYY}` in templates) is now YYYY-MM-DD by default, like 2026-10-05. A format other than the old default that was chosen in Settings > Formatting stays.
 - Fix: **bulk template import shows live progress**: the upload percentage, then how many templates are done and which one is being checked, and a result that stays on screen when it has finished.
