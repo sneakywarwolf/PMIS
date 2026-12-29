@@ -15,5 +15,5 @@ exec dbus-run-session -- sh -c '
   shift 3
   printf test | gnome-keyring-daemon --unlock --components=secrets >/dev/null
   gnome-keyring-daemon --start --components=secrets >/dev/null
-  exec xvfb-run -a -s "-screen 0 1400x900x24" timeout 900 node "$here/ui.mjs" "$app" "$HOME" "$@"
+  exec xvfb-run -a -s "-screen 0 1400x900x24" timeout -k 30 900 node "$here/ui.mjs" "$app" "$HOME" "$@"
 ' sh "$folder" "$here" "$app" "$@"

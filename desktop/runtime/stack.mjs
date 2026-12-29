@@ -12,6 +12,22 @@ export const PORTS = { api: 45100, web: 45101, db: 45102 };
 
 const secret = () => randomBytes(32).toString('hex');
 
+/**
+ * Asks a service to stop, and ends it if it has not after a while. On Linux and macOS the web server can wait without end
+ * for a connection that is still in use, which left a backup, restore or close waiting on it.
+ */
+export function stopChild(child, grace = 10_000) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) return resolve();
+    const force = setTimeout(() => child.kill('SIGKILL'), grace);
+    child.once('exit', () => {
+      clearTimeout(force);
+      resolve();
+    });
+    child.kill();
+  });
+}
+
 const assertFree = (port) => new Promise((resolve, reject) => {
   const server = createServer()
     .once('error', () => reject(new Error(`Port ${port} is already in use. Close the program using it, then start PMIS again.`)))
@@ -69,11 +85,7 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
   let busyJobs = 0;
   let stopPostgres;
   const stop = async () => {
-    await Promise.all(children.map((child) => new Promise((resolve) => {
-      if (child.exitCode !== null || child.signalCode !== null) return resolve();
-      child.once('exit', resolve);
-      child.kill();
-    })));
+    await Promise.all(children.map((child) => stopChild(child)));
     try { stopPostgres?.(); } catch { /* already down */ }
   };
 
