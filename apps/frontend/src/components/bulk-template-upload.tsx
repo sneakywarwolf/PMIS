@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Upload } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Upload } from 'lucide-react';
 import { api } from '@/contexts/auth-context';
 import { useBranding } from '@/contexts/branding-context';
 import { useToast } from '@/components/toast-provider';
@@ -9,6 +9,9 @@ import { toDateInputValue } from '@/lib/datetime';
 
 type Item = { path: string; reportFormat: 'WORD' | 'EXCEL'; category: string | null; subTypes: string[]; include: boolean };
 type Result = { path: string; status: 'activated' | 'uploaded' | 'failed'; message?: string };
+// `sent` is the upload's percentage; `done` counts the templates the server has finished.
+type Progress = { sent: number; done: number; total: number; current: string | null; finished: boolean; failed: number };
+const POLL_MS = 700;
 
 const CATEGORIES: [string, string][] = [['PCI', 'PCI'], ['VAPT', 'VAPT'], ['CERT_IN', 'Cert-In'], ['NPCI', 'NPCI']];
 const SUB_TYPES: [string, string][] = [['WEB', 'Web'], ['API', 'API'], ['MOBILE', 'Mobile'], ['THICK_CLIENT', 'Thick Client'], ['NETWORK', 'Network'], ['SCR', 'SCR']];
@@ -31,14 +34,18 @@ export function BulkTemplateUpload() {
   const [effectiveFrom, setEffectiveFrom] = useState(toDateInputValue(new Date()));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [progress, setProgress] = useState<Progress | null>(null);
 
-  const send = async (url: string, fields: Record<string, string>, zip: File) => {
+  const send = async (url: string, fields: Record<string, string>, zip: File, onSent?: (percent: number) => void) => {
     const data = new FormData();
     data.append('file', zip);
     for (const [k, v] of Object.entries(fields)) data.append(k, v);
     setBusy(true);
     try {
-      return (await api.post(url, data, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+      return (await api.post(url, data, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (e) => { if (onSent && e.total) onSent(Math.round((e.loaded / e.total) * 100)); },
+      })).data;
     } catch (error: any) {
       const reason = [error.response?.data?.message || error.message || 'Bulk upload failed'].flat().join(' ');
       setStatus(`Failed: ${reason}`);
@@ -55,6 +62,7 @@ export function BulkTemplateUpload() {
     setResults([]);
     setIgnored([]);
     setStatus('');
+    setProgress(null);
     if (!zip) return;
     setStatus('Reading the .zip…');
     const preview = await send('/reports/templates/bulk/preview', {}, zip);
@@ -72,10 +80,24 @@ export function BulkTemplateUpload() {
   const run = async () => {
     if (!file || blocked) return;
     const chosen = selected.map(({ path, category, subTypes }) => ({ path, category, subTypes }));
-    setStatus(`Importing ${chosen.length} template(s). Each one is checked, so this can take a while…`);
+    setStatus('');
+    setProgress({ sent: 0, done: 0, total: chosen.length, current: null, finished: false, failed: 0 });
     toast(`Importing ${chosen.length} template(s)…`, 'info');
-    const done = await send('/reports/templates/bulk/import', { items: JSON.stringify(chosen), activate: String(activate), effectiveFrom }, file);
-    if (!done) return;
+    // Only feeds the bar: a poll that fails is ignored, and the import's own answer says what happened.
+    const progressId = crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
+    let over = false;
+    const poll = async () => {
+      while (!over) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        const now = await api.get(`/reports/templates/bulk/progress/${progressId}`).then((r) => r.data.progress, () => null);
+        if (now && !over) setProgress((p) => p && { ...p, sent: 100, done: Math.max(p.done, now.done), current: now.current });
+      }
+    };
+    void poll();
+    const done = await send('/reports/templates/bulk/import', { items: JSON.stringify(chosen), activate: String(activate), effectiveFrom, progressId }, file,
+      (sent) => setProgress((p) => p && { ...p, sent: Math.max(p.sent, sent) }));
+    over = true;
+    if (!done) return setProgress(null);
     const list: Result[] = done.results;
     const failed = list.filter((r) => r.status === 'failed');
     // Uploaded, but not activated although that was asked for: the message says why.
@@ -83,6 +105,7 @@ export function BulkTemplateUpload() {
     const imported = list.length - failed.length;
     setResults(list);
     setItems([]);
+    setProgress({ sent: 100, done: list.length, total: list.length, current: null, finished: true, failed: failed.length });
     const summary = `${imported} of ${list.length} template(s) imported successfully${activate ? `, ${list.filter((r) => r.status === 'activated').length} activated` : ''}.`;
     setStatus(summary);
     if (imported) toast(summary, held.length ? 'info' : 'success');
@@ -102,7 +125,25 @@ export function BulkTemplateUpload() {
         </p>
       </div>
       <input type="file" accept=".zip" disabled={busy} onChange={(e) => choose(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-400" />
-      {(busy || status) && (
+      {progress && (
+        <div className="space-y-2 rounded-xl border border-gray-700 bg-gray-800/40 p-4" data-testid="bulk-progress">
+          <div className="flex items-center gap-2 text-sm font-medium text-white">
+            {!progress.finished ? <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+              : progress.failed ? <AlertCircle className="w-4 h-4 text-amber-400" /> : <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
+            <span role="status">
+              {progress.finished ? (progress.failed ? `Import complete: ${progress.failed} of ${progress.total} failed` : 'Import complete')
+                : progress.sent < 100 ? `Uploading the .zip: ${progress.sent}%`
+                : `Importing templates: ${progress.done} of ${progress.total} done`}
+            </span>
+            <span className="ml-auto font-mono text-xs text-gray-400 tabular-nums">{Math.round((progress.done / progress.total) * 100)}%</span>
+          </div>
+          <div role="progressbar" aria-label="Templates imported" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done} className="h-2 w-full overflow-hidden rounded-full bg-gray-700">
+            <div className={`h-full rounded-full transition-[width] duration-300 ${progress.failed ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+          </div>
+          {progress.current && <p className="break-all text-xs text-gray-400">Now: {progress.current}</p>}
+        </div>
+      )}
+      {((busy && !progress) || status) && (
         <p role="status" className={`flex items-center gap-2 text-sm ${status.startsWith('Failed') ? 'text-red-400' : 'text-gray-300'}`}>
           {busy && <Loader2 className="w-4 h-4 animate-spin" />}{status || 'Working…'}
         </p>

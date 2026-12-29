@@ -6,13 +6,25 @@ import { ReportsService } from './reports.service';
 
 export type BulkSelection = { path: string; category: TemplateCategory; subTypes: TemplateSubType[] };
 export type BulkResult = { path: string; status: 'activated' | 'uploaded' | 'failed'; message?: string };
+export type BulkProgress = { total: number; done: number; current: string | null };
+
+// How long the progress of a finished import can still be asked for.
+const PROGRESS_KEPT_MS = 10 * 60 * 1000;
 
 /** Each template goes through the same upload (and activation) as a single one, so it is validated in the same way. */
 @Injectable()
 export class BulkTemplatesService {
   private readonly logger = new Logger(BulkTemplatesService.name);
 
+  // Held in this process: it only feeds the progress bar, and the import's own answer is what counts.
+  private readonly running = new Map<string, BulkProgress>();
+
   constructor(private readonly reports: ReportsService) {}
+
+  /** How far an import of this user has got; null before it starts, after a while, or for someone else's. */
+  progress(userId: string, progressId: string): BulkProgress | null {
+    return this.running.get(`${userId}:${progressId}`) ?? null;
+  }
 
   async preview(zip: Buffer) {
     const { entries, ignored } = await readTemplateBundle(zip);
@@ -28,6 +40,7 @@ export class BulkTemplatesService {
     selections: BulkSelection[],
     options: { activate: boolean; effectiveFrom: Date },
     actor: { id: string; ipAddress: string; userAgent: string },
+    progressId?: string,
   ): Promise<{ results: BulkResult[] }> {
     const byPath = new Map((await readTemplateBundle(zip)).entries.map((e) => [e.path, e]));
     const chosen = selections.map((s) => {
@@ -40,7 +53,19 @@ export class BulkTemplatesService {
     }
 
     const results: BulkResult[] = [];
-    for (const entry of chosen) results.push(await this.one(entry as BulkEntry & BulkSelection, options, actor));
+    const key = progressId && /^[0-9a-f-]{36}$/i.test(progressId) ? `${actor.id}:${progressId}` : null;
+    const progress: BulkProgress = { total: chosen.length, done: 0, current: null };
+    if (key) this.running.set(key, progress);
+    try {
+      for (const entry of chosen) {
+        progress.current = entry.path;
+        results.push(await this.one(entry as BulkEntry & BulkSelection, options, actor));
+        progress.done++;
+      }
+    } finally {
+      progress.current = null;
+      if (key) setTimeout(() => this.running.delete(key), PROGRESS_KEPT_MS).unref();
+    }
     return { results };
   }
 

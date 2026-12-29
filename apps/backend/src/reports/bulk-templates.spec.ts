@@ -96,3 +96,30 @@ describe('bulk template upload', () => {
     expect(reports.uploadTemplate).not.toHaveBeenCalled();
   });
 });
+
+describe('bulk import progress', () => {
+  it('counts each template as it is finished, for the user who started it only', async () => {
+    const id = '3f2b8c1a-0000-4000-8000-000000000001';
+    const seen: unknown[] = [];
+    let service: BulkTemplatesService;
+    const reports = {
+      uploadTemplate: jest.fn(async () => {
+        seen.push({ ...service.progress('u1', id) });
+        if (seen.length === 2) throw new Error('broken template');
+        return { id: 't' };
+      }),
+    };
+    service = new BulkTemplatesService(reports as any);
+    const zip = await zipOf(['VAPT/API.docx', 'VAPT/Web.docx']);
+    const selections = [
+      { path: 'VAPT/API.docx', category: 'VAPT', subTypes: ['API'] },
+      { path: 'VAPT/Web.docx', category: 'VAPT', subTypes: ['WEB'] },
+    ] as any;
+    expect(service.progress('u1', id)).toBeNull();
+    await service.import(zip, selections, { activate: false, effectiveFrom: new Date() }, { id: 'u1', ipAddress: 'x', userAgent: 'y' }, id);
+    expect(seen).toEqual([{ total: 2, done: 0, current: 'VAPT/API.docx' }, { total: 2, done: 1, current: 'VAPT/Web.docx' }]);
+    // A template that fails counts as dealt with, and the finished state can still be read.
+    expect(service.progress('u1', id)).toEqual({ total: 2, done: 2, current: null });
+    expect(service.progress('someone-else', id)).toBeNull();
+  });
+});

@@ -3,7 +3,9 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import JSZip from 'jszip';
 import { chromium } from 'playwright-core';
+import { wordTemplate } from './scenario.mjs';
 
 const [site, folder, executablePath] = process.argv.slice(2);
 if (!site || !folder || !process.env.ADMIN_PASSWORD) throw new Error('Give the web address and an empty folder, with ADMIN_PASSWORD set');
@@ -157,6 +159,29 @@ await check('a tester who is not on the project cannot export it or find its fin
   console.log(`      export answered ${exported.status}, search answered ${found.status} with ${found.data?.length ?? 0} result(s)`);
   const own = await call('GET', '/findings/search?q=quokka');
   expect(own.length > 0, 'the search finds nothing for the Admin either, so the check above proves nothing');
+});
+
+await check('bulk template import shows how far it is, and that it has finished', async () => {
+  const names = ['PCI', 'VAPT', 'CERT-IN', 'NPCI'].flatMap((c) => ['Web', 'API', 'Mobile', 'Thick Client', 'Network', 'SCR'].map((t) => `${c}/${t}.docx`));
+  const template = await wordTemplate();
+  const zip = new JSZip();
+  for (const name of names) zip.file(name, template);
+  const file = path.join(folder, 'templates.zip');
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  const polled = [];
+  page.on('response', async (r) => {
+    if (r.url().includes('/bulk/progress/')) polled.push((await r.json().catch(() => ({}))).progress);
+  });
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  await page.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+  await page.getByRole('button', { name: `Import ${names.length} template(s)` }).click();
+  await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
+  const bar = page.getByRole('progressbar', { name: 'Templates imported' });
+  expect(await bar.getAttribute('aria-valuenow') === String(names.length), `the bar ends at ${await bar.getAttribute('aria-valuenow')}`);
+  const between = polled.filter((p) => p && p.done > 0 && p.done < names.length);
+  console.log(`      ${polled.length} progress answer(s), ${between.length} part way${between.length ? ` (for example ${between[0].done} of ${between[0].total})` : ''}`);
+  expect(between.length > 0, 'no progress was seen between start and finish');
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

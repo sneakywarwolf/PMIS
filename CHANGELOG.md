@@ -2,6 +2,7 @@
 
 ## 1.1.9 (Unreleased)
 
+- Fix: **bulk template import shows live progress**: the upload percentage, then how many templates are done and which one is being checked, and a result that stays on screen when it has finished.
 - Security: updated dependencies with published advisories: `ws`, `engine.io`, `engine.io-client`, `socket.io-adapter`, `axios`, `semver` and Next.js (15.5.31).
 - Security: the backend image no longer contains npm, whose bundled `tar` has published advisories. Inside the container use `prisma` and `node` directly, not `npm` or `npx`.
 - Security: an encrypted project file must carry a full-length authentication tag.
