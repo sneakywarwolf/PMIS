@@ -329,7 +329,13 @@ await check('ASV takes NPCI\'s place on a new project and offers Network only', 
   expect(await values(type) === 'NETWORK' && await type.inputValue() === 'NETWORK', `ASV offers ${await values(type)}`);
   await category.selectOption('PCI');
   expect((await values(type)).split(',').length === 6, `PCI offers ${await values(type)}`);
-  const refused = await api(page, 'POST', '/projects', { name: 'x', clientName: 'x', scope: 'x', startDate: '2026-01-10', category: 'ASV', subType: 'WEB', complianceType: 'ASV' });
+  const create = () => api(page, 'POST', '/projects', { name: 'x', clientName: 'x', scope: 'x', startDate: '2026-01-10', category: 'ASV', subType: 'WEB', complianceType: 'ASV' });
+  let refused = await create();
+  // A server with its request limit on answers 429 after a run this long: wait for the limit to pass.
+  for (let i = 0; i < 7 && refused.status === 429; i++) {
+    await page.waitForTimeout(10_000);
+    refused = await create();
+  }
   expect(refused.status === 400, `an ASV Web project answered ${refused.status}`);
 });
 
