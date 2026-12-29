@@ -18,6 +18,10 @@
     "files": ["main.cjs", "update.cjs", "install.cjs", "features.cjs", "preload.cjs", "picker.cjs", "picker.html", "picker.js", "picker-preload.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
     "afterPack": "./after-pack.cjs",
     "electronLanguages": ["en-US"],
+    "fileAssociations": [
+      { "ext": "pmisproject", "name": "PMIS project", "description": "PMIS project", "mimeType": "application/x-pmisproject", "role": "Editor" },
+      { "ext": "pmisbackup", "name": "PMIS backup", "description": "PMIS backup", "mimeType": "application/x-pmisbackup", "role": "Editor" }
+    ],
     "publish": null,
     "directories": { "output": "../.build/dist" },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },

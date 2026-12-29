@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -71,4 +71,18 @@ test('each system only accepts its own file, at the version the description stat
     assert.throws(() => verifyManifest(...signed(file, '9.9.9'), target), /not valid/);
   }
   assert.throws(() => verifyManifest(...signed('../PMIS-1.2.0-linux-amd64.deb'), 'linux-x64-deb'), /not valid/);
+});
+
+test('a download reports how far it is, and stops when it is larger than what was signed', async () => {
+  const bytes = Buffer.alloc(1000, 7);
+  const update = { url: 'https://example.test/x', file: 'x', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+  const served = (body) => async () => new Response(new ReadableStream({
+    start(c) { for (let i = 0; i < body.length; i += 250) c.enqueue(new Uint8Array(body.subarray(i, i + 250))); c.close(); },
+  }));
+  const target = path.join(mkdtempSync(path.join(tmpdir(), 'pmis-dl-')), 'x');
+  const seen = [];
+  await download(update, target, { fetchImpl: served(bytes), onProgress: (p) => seen.push(p) });
+  assert.deepEqual(seen, [0.25, 0.5, 0.75, 1]);
+  assert.deepEqual(readFileSync(target), bytes);
+  await assert.rejects(download(update, `${target}-2`, { fetchImpl: served(Buffer.alloc(2000, 7)) }), /does not match/);
 });

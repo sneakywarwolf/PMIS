@@ -15,4 +15,13 @@ contextBridge.exposeInMainWorld('pmisDesktop', {
   showSaved: () => ipcRenderer.invoke('show-saved'),
   backupStatus: () => ipcRenderer.invoke('backup-status'),
   setUpBackup: () => ipcRenderer.invoke('set-up-backup'),
+  // A project file opened from outside: its content, once. The page cannot ask for any other file.
+  onOpenFile: (take) => {
+    const listen = () => take();
+    ipcRenderer.on('open-file', listen);
+    return () => ipcRenderer.removeListener('open-file', listen);
+  },
+  takeOpenedFile: () => ipcRenderer.invoke('take-file'),
+  // The Windows taskbar list of recent projects.
+  ...(process.platform === 'win32' && { setRecent: (projects) => ipcRenderer.invoke('set-recent', projects) }),
 });

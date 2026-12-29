@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { postgresPackage } from '../runtime/postgres.mjs';
 import { PORTS } from '../runtime/stack.mjs';
+import { fetchDictionaries } from './dictionaries.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const build = path.join(desktop, '.build');
@@ -41,6 +42,7 @@ for (const item of ['dist', 'node_modules', 'prisma', 'package.json', 'tsconfig.
 // The About page's change log when GitHub cannot be reached.
 copy(path.join(build, 'CHANGELOG.md'), 'backend/CHANGELOG.md');
 copy(path.join(desktop, 'runtime'), 'runtime');
+await fetchDictionaries(path.join(stage, 'dictionaries'));
 const pg = postgresPackage();
 const pgDir = path.dirname(path.dirname(createRequire(import.meta.url).resolve(pg)));
 copy(pgDir, `node_modules/${pg}`);

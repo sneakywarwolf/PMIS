@@ -17,6 +17,7 @@
 - Change: error pop-ups stay on screen longer.
 - Change (desktop): about 7,000 files the app never reads are left out of the installer, and only the English Electron language pack is shipped, so it is smaller (the Windows installer went from about 262 MB to 243 MB) and quicker to install.
 - New (desktop): asks before leaving a page or closing with typed changes that were not saved; offers "Show in folder" after saving a file; a new installation shows what it needs before its first report.
+- New (desktop): a right-click menu (cut, copy, paste, copy or save an image) with English (US and UK) spelling suggestions from dictionaries in the package, so nothing is downloaded; a progress bar for update downloads, backup and restore; `.pmisproject` and `.pmisbackup` files open in PMIS from the file manager, asking before anything is imported or replaced; on Windows, pinned and recent projects in the taskbar menu (they show client names; Preferences turns it off).
 - New: **export and import a project**, to hand an engagement with its findings and PoC images to another PMIS. The `.pmisproject` file can be encrypted with a passphrase. The importer becomes the tester; vulnerabilities that differ from the local Vulnerability DB are copied into the project, never into the DB. Generated reports and change history are not included.
 - New: Ctrl+K also searches findings (name, CVE, CWE, notes), only in projects you may open.
 - New: pinned and recently opened projects are listed above the project list and first in Ctrl+K. They are remembered in each browser.

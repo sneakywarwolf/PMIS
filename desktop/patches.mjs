@@ -42,8 +42,8 @@ export const PATCHES = [
   ...['Dashboard', 'Quiz', 'Retention'].map((label) => ({ file: LAYOUT, find: new RegExp(`^  \\{ label: '${label}', href: .*\\n`, 'm'), replace: '' })),
 
   // A desktop window has no browser toolbar, so it gets a Back button.
-  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { DesktopShortcuts } from '@/components/desktop-shortcuts';\nimport { DesktopSaved } from '@/components/desktop-saved';\nimport { DesktopUnsaved } from '@/components/desktop-unsaved';\nimport { useEffect" },
-  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n          <DesktopShortcuts />\n          <DesktopUnsaved />\n          <DesktopSaved />\n' },
+  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { DesktopShortcuts } from '@/components/desktop-shortcuts';\nimport { DesktopSaved } from '@/components/desktop-saved';\nimport { DesktopUnsaved } from '@/components/desktop-unsaved';\nimport { DesktopRecent } from '@/components/desktop-recent';\nimport { useEffect" },
+  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n          <DesktopShortcuts />\n          <DesktopUnsaved />\n          <DesktopSaved />\n          <DesktopRecent />\n' },
 
   // Cyberdigest without the Verification & source health tab.
   {
@@ -99,8 +99,8 @@ export const PATCHES = [
   // Ctrl+K also asks before leaving unsaved work.
   { file: PALETTE, find: 'router.push(item.href);', replace: '((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.push(item.href));' },
   // A new installation is shown what it still needs.
-  { file: PROJECTS, find: "import { RecentProjects }", replace: "import { DesktopSetup } from '@/components/desktop-setup';\nimport { RecentProjects }" },
-  { file: PROJECTS, find: '      <RecentProjects />\n', replace: '      <DesktopSetup />\n      <RecentProjects />\n' },
+  { file: PROJECTS, find: "import { RecentProjects }", replace: "import { DesktopSetup } from '@/components/desktop-setup';\nimport { DesktopOpenFile } from '@/components/desktop-open-file';\nimport { RecentProjects }" },
+  { file: PROJECTS, find: '      <RecentProjects />\n', replace: '      <DesktopOpenFile />\n      <DesktopSetup />\n      <RecentProjects />\n' },
 ];
 
 export function applyPatches(patches, read, write) {

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const DEFAULTS = { autoBackup: { frequency: 'off', folder: '', passphrase: '', last: '' }, downloadDir: '', openAfterDownload: false };
+const DEFAULTS = { autoBackup: { frequency: 'off', folder: '', passphrase: '', last: '' }, downloadDir: '', openAfterDownload: false, showRecent: true };
 const DAY = 24 * 60 * 60 * 1000;
 const KEEP_BACKUPS = 7;
 const AUTO_BACKUP = /^PMIS-auto-\d{4}-\d{2}-\d{2}-\d{6}\.pmisbackup$/;
@@ -77,4 +77,62 @@ function onScreen(bounds, displays) {
     bounds.x < a.x + a.width - 100 && bounds.x + bounds.width > a.x + 100 && bounds.y >= a.y - 20 && bounds.y < a.y + a.height - 50);
 }
 
-module.exports = { loadPreferences, savePreferences, backupDue, autoBackupName, pruneBackups, uniquePath, freeBytes, folderBytes, size, redact, onScreen };
+// ---- Files and projects the operating system asks PMIS to open ----------------------------------------------------------
+
+const OPENABLE = { '.pmisproject': 'project', '.pmisbackup': 'backup' };
+
+/** The PMIS file named on the command line, if any. It comes from outside, so it must be an ordinary existing file. */
+function openedFile(argv, cwd = process.cwd()) {
+  for (const argument of argv.slice(1)) {
+    const type = OPENABLE[path.extname(argument).toLowerCase()];
+    if (!type || argument.startsWith('-')) continue;
+    const file = path.resolve(cwd, argument);
+    try {
+      if (fs.statSync(file).isFile()) return { type, path: file };
+    } catch { /* not there: nothing to open */ }
+  }
+  return null;
+}
+
+const PROJECT_ID = /^[a-z0-9]{8,40}$/i;
+/** The project a taskbar entry asks for. */
+const openedProject = (argv) => argv.map((a) => /^--open-project=(.*)$/.exec(a)?.[1]).find((id) => id && PROJECT_ID.test(id)) ?? null;
+
+/** Windows taskbar jump list: the pinned and recent projects, as the page lists them. */
+function jumpList(projects, program) {
+  const items = (Array.isArray(projects) ? projects : [])
+    .filter((p) => p && typeof p.id === 'string' && PROJECT_ID.test(p.id) && typeof p.title === 'string')
+    .slice(0, 6)
+    // Windows refuses the whole list over one long or multi-line entry.
+    .map((p) => ({ type: 'task', program, args: `--open-project=${p.id}`, iconPath: program, iconIndex: 0, title: p.title.replace(/\s+/g, ' ').trim().slice(0, 100) || 'Project' }));
+  return items.length ? [{ type: 'custom', name: 'Recent projects', items }] : [];
+}
+
+// ---- Right-click menu ---------------------------------------------------------------------------------------------------
+
+/** Electron has no right-click menu of its own. `params` is what its context-menu event reports. */
+function contextMenu(params, act) {
+  const groups = [];
+  if (params.misspelledWord) {
+    const suggestions = params.dictionarySuggestions.slice(0, 6).map((word) => ({ label: word, click: () => act.replace(word) }));
+    groups.push([...(suggestions.length ? suggestions : [{ label: 'No spelling suggestions', enabled: false }]),
+      { label: 'Add to dictionary', click: () => act.learn(params.misspelledWord) }]);
+  }
+  if (params.isEditable) {
+    const can = params.editFlags;
+    groups.push([{ role: 'undo', enabled: can.canUndo }, { role: 'redo', enabled: can.canRedo }]);
+    groups.push([{ role: 'cut', enabled: can.canCut }, { role: 'copy', enabled: can.canCopy }, { role: 'paste', enabled: can.canPaste },
+      { role: 'selectAll', enabled: can.canSelectAll }]);
+  } else if (params.selectionText.trim()) {
+    groups.push([{ role: 'copy' }]);
+  }
+  if (params.mediaType === 'image' && params.hasImageContents) {
+    groups.push([{ label: 'Copy image', click: () => act.copyImage() }, { label: 'Save image…', click: () => act.saveImage(params.srcURL) }]);
+  }
+  if (params.linkURL.startsWith('https://')) {
+    groups.push([{ label: 'Open link in browser', click: () => act.openLink(params.linkURL) }, { label: 'Copy link address', click: () => act.copyText(params.linkURL) }]);
+  }
+  return groups.flatMap((group, i) => (i ? [{ type: 'separator' }, ...group] : group));
+}
+
+module.exports = { openedFile, openedProject, jumpList, contextMenu, loadPreferences, savePreferences, backupDue, autoBackupName, pruneBackups, uniquePath, freeBytes, folderBytes, size, redact, onScreen };

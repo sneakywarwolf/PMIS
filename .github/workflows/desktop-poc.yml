@@ -98,6 +98,15 @@ jobs:
       - name: Every desktop feature, on the installed app
         run: node desktop/test/ui.mjs "$env:PMIS_EXE" "$env:RUNNER_TEMP\ui"
         shell: pwsh
+      - name: Double-clicking a PMIS file opens PMIS
+        shell: pwsh
+        run: |
+          foreach ($extension in '.pmisproject', '.pmisbackup') {
+            $type = (Get-ItemProperty "HKCU:\Software\Classes\$extension").'(default)'
+            $command = (Get-ItemProperty "HKCU:\Software\Classes\$type\shell\open\command").'(default)'
+            "$extension -> $type -> $command"
+            if ($command -notmatch 'PMIS\.exe' -or $command -notmatch '%1') { throw "$extension is not opened by PMIS" }
+          }
       - name: Report scenario on the installed files
         shell: pwsh
         run: node desktop/test/installed.mjs "$env:PMIS_RESOURCES" "$env:RUNNER_TEMP\desktop-installed.json"
@@ -246,6 +255,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq "$PWD"/desktop/.build/dist/*.deb gnome-keyring dbus-x11 xvfb xauth >/dev/null
+          # Double-clicking a PMIS file: both types are declared, and the menu entry accepts a file.
+          grep -rh "application/x-pmisproject" /usr/share/mime/packages/
+          grep -rh "application/x-pmisbackup" /usr/share/mime/packages/
+          grep "^MimeType=.*x-pmisproject" /usr/share/applications/pmis.desktop
+          grep "^Exec=.*%[fFuU]" /usr/share/applications/pmis.desktop
           node desktop/test/installed.mjs /opt/PMIS/resources/pmis "$RUNNER_TEMP/desktop-linux-${{ matrix.arch }}.json"
           sh desktop/test/linux-app.sh /opt/PMIS/pmis "$RUNNER_TEMP/app"
           # The database password must be encrypted with the keyring's key, not Chromium's fixed fallback.

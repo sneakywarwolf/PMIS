@@ -70,8 +70,26 @@ async function findUpdate({ current, publicKey, fetchImpl, api = RELEASES, allow
 }
 
 /** Downloads the installer to `target` and checks it against the signed description. */
-async function download(update, target, { fetchImpl, allowInsecure = false }) {
-  const bytes = Buffer.from(await (await get(update.url, fetchImpl, allowInsecure)).arrayBuffer());
+/** The body of a response, reporting how much of `total` has arrived. More than `total` is not the file that was signed. */
+async function read(response, total, onProgress) {
+  if (!response.body?.getReader) return Buffer.from(await response.arrayBuffer());
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    received += part.value.length;
+    if (received > total) {
+      await reader.cancel();
+      break;
+    }
+    chunks.push(part.value);
+    onProgress?.(received / total);
+  }
+  return received > total ? Buffer.alloc(0) : Buffer.concat(chunks);
+}
+
+async function download(update, target, { fetchImpl, allowInsecure = false, onProgress }) {
+  const bytes = await read(await get(update.url, fetchImpl, allowInsecure), update.size, onProgress);
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
   if (bytes.length !== update.size || sha256 !== update.sha256) throw new Error('The downloaded installer does not match the signed update.');
   fs.writeFileSync(target, bytes);

@@ -124,6 +124,10 @@ Not released. The CI and release jobs are kept but switched off (`if: false`).
 | Closing the window | Warns about unsaved typing, and when a report or import is still running |
 | Leaving a page | Asks first if something typed was not saved |
 | After saving a file | Show in folder |
+| Right-click | Cut, copy, paste, undo, copy or save an image, open a link; spelling suggestions (English US and UK, from dictionaries in the package; nothing is downloaded). macOS uses its own spelling |
+| Updates, backup, restore | Progress bar on the taskbar button (where the desktop shows one) and on the waiting page |
+| Double-click a `.pmisproject` or `.pmisbackup` file | Opens it in PMIS, which asks for its passphrase; a restore also asks before replacing data. For an AppImage the file types work only if the desktop registers it |
+| Windows taskbar, Start menu | Pinned and recent projects in the right-click list. The entries show client names; Preferences > Show recent projects in the taskbar turns it off |
 | Projects page, new installation | Lists Report Contacts, templates and automatic backup until each is done |
 | Settings > Workflow | Picks a severity colour from anywhere on the screen. A picture of each display is shown; the page receives only the clicked colour |
 | Keyboard, mouse | Ctrl+K search, Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back; drag files onto upload pages |

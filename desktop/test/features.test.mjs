@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -76,4 +76,42 @@ test('an update from a file needs the signature, a newer version and the matchin
   writeFileSync(path.join(dir, 'PMIS-Setup-2.0.0.exe'), 'swapped!!');
   assert.throws(() => readLocalUpdate(file, { current: '1.0.0', publicKey }), /does not match/);
   rmSync(dir, { recursive: true });
+});
+
+test('a PMIS file on the command line is opened only if it is an existing file of a known type', () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'a.PMISPROJECT'), 'x');
+  writeFileSync(path.join(dir, 'b.pmisbackup'), 'x');
+  writeFileSync(path.join(dir, 'c.exe'), 'x');
+  mkdirSync(path.join(dir, 'folder.pmisproject'));
+  assert.deepEqual(f.openedFile(['pmis', '--no-sandbox', 'a.PMISPROJECT'], dir), { type: 'project', path: path.join(dir, 'a.PMISPROJECT') });
+  assert.equal(f.openedFile(['pmis', path.join(dir, 'b.pmisbackup')]).type, 'backup');
+  for (const argument of ['c.exe', 'missing.pmisproject', 'folder.pmisproject', '--file=a.pmisproject']) assert.equal(f.openedFile(['pmis', argument], dir), null, argument);
+  // The program's own path is never taken for a file.
+  assert.equal(f.openedFile([path.join(dir, 'b.pmisbackup')]), null);
+  rmSync(dir, { recursive: true });
+});
+
+test('a taskbar entry carries a project id and nothing else', () => {
+  assert.equal(f.openedProject(['pmis', '--open-project=clx0abc123def456']), 'clx0abc123def456');
+  for (const bad of ['--open-project=../settings', '--open-project=a b', '--open-project=', '--open-project=short']) assert.equal(f.openedProject(['pmis', bad]), null, bad);
+  const list = f.jumpList([{ id: 'clx0abc123def456', title: `Acme\nBank ${'x'.repeat(200)}` }, { id: '../x', title: 'no' }, { id: 'clx0abc123def457' }, null], 'PMIS.exe');
+  assert.equal(list[0].items.length, 1);
+  assert.equal(list[0].items[0].args, '--open-project=clx0abc123def456');
+  assert.ok(list[0].items[0].title.length <= 100 && !list[0].items[0].title.includes('\n'));
+  assert.deepEqual(f.jumpList([], 'PMIS.exe'), []);
+  assert.deepEqual(f.jumpList('not a list', 'PMIS.exe'), []);
+});
+
+test('the right-click menu offers what fits what was clicked', () => {
+  const params = { misspelledWord: '', dictionarySuggestions: [], isEditable: false, selectionText: '', mediaType: 'none', linkURL: '',
+    editFlags: { canUndo: false, canRedo: false, canCut: false, canCopy: true, canPaste: true, canSelectAll: true } };
+  const names = (changes) => f.contextMenu({ ...params, ...changes }, {}).map((i) => i.label ?? i.role ?? i.type);
+  assert.deepEqual(names({}), []);
+  assert.deepEqual(names({ selectionText: 'CVE-2026-1' }), ['copy']);
+  assert.deepEqual(names({ isEditable: true, misspelledWord: 'recieve', dictionarySuggestions: ['receive'] }),
+    ['receive', 'Add to dictionary', 'separator', 'undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'selectAll']);
+  assert.deepEqual(names({ mediaType: 'image', hasImageContents: true }), ['Copy image', 'Save image…']);
+  assert.deepEqual(names({ linkURL: 'https://example.test/a' }), ['Open link in browser', 'Copy link address']);
+  assert.deepEqual(names({ linkURL: 'file:///etc/passwd' }), []);
 });

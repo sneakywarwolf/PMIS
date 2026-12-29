@@ -85,7 +85,8 @@ export function ImportProjectButton() {
     body.append('file', file);
     body.append('passphrase', passphrase);
     try {
-      const { data } = await api.post('/projects/import', body);
+      // Without this the client's JSON default turns the form into JSON and the file is lost.
+      const { data } = await api.post('/projects/import', body, { headers: { 'Content-Type': 'multipart/form-data' } });
       toast(`Imported "${data.name}": ${data.findings} finding(s), ${data.images} image(s)`, 'success');
       setFile(null);
       router.push(`/dashboard/projects/${data.id}`);

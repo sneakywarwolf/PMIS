@@ -1,6 +1,7 @@
 // node test/ui.mjs <installed PMIS program> <empty folder> [extra arguments]
 // Drives the installed app through the desktop features. The same list runs on every system the edition ships for, so a
 // feature that works on one and not on another fails the build there.
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { _electron } from 'playwright-core';
@@ -210,6 +211,71 @@ await check('a saved file offers Show in folder', async () => {
   expect(readdirSync(downloads).length === 1, 'the file is not in the download folder');
 });
 
+/** Starts PMIS again while it is open, as the file manager or the taskbar does. */
+const openAgain = (argument) => spawn(program, [...args, argument], { env: { ...process.env, PMIS_DATA_DIR: dataDir }, stdio: 'ignore' });
+
+await check('right-click menu with English spelling suggestions, without any download', async () => {
+  await app.evaluate(({ Menu }) => {
+    const build = Menu.buildFromTemplate;
+    Menu.buildFromTemplate = (template) => Object.assign(build.call(Menu, template), { popup: () => { globalThis.context = template.map((i) => i.label ?? i.role ?? i.type); } });
+  });
+  await win.evaluate(() => {
+    const box = Object.assign(document.createElement('textarea'), { id: 'spelling', spellcheck: true, lang: 'en' });
+    box.style.cssText = 'position:fixed;left:40%;top:40%;width:300px;height:80px;z-index:999;font-size:24px;color:#000;background:#fff';
+    document.body.appendChild(box);
+  });
+  const box = win.locator('#spelling');
+  await box.click();
+  await win.keyboard.type('recieve ', { delay: 30 });
+  const labels = () => app.evaluate(() => globalThis.context ?? []);
+  // The dictionary loads in the background on the first use.
+  await until(async () => {
+    await box.click({ button: 'right', position: { x: 25, y: 18 } });
+    await win.waitForTimeout(500);
+    return (await labels()).includes('receive');
+  }, `the menu offered ${JSON.stringify(await labels())}`, 30);
+  expect((await labels()).includes('paste'), 'no Paste');
+  await box.evaluate((e) => e.remove());
+});
+
+await check('recent projects go to the taskbar', async () => {
+  if (process.platform !== 'win32') return;
+  await app.evaluate(({ app: electron }) => {
+    const set = electron.setJumpList.bind(electron);
+    electron.setJumpList = (list) => { globalThis.jump = { list, result: set(list) }; return globalThis.jump.result; };
+  });
+  await nav('Projects');
+  await win.locator('main a', { hasText: 'View' }).first().click().catch(() => win.locator('text=View').first().click());
+  await until(async () => await app.evaluate(() => globalThis.jump?.list[0]?.items.length > 0), 'no jump list');
+  const jump = await app.evaluate(() => globalThis.jump);
+  expect(jump.result === 'ok', `Windows answered ${jump.result}`);
+});
+
+await check('a project opened from the taskbar', async () => {
+  await nav('Projects');
+  openAgain(`--open-project=${project}`);
+  await win.waitForURL((url) => url.pathname.endsWith(project), { timeout: 60_000 });
+});
+
+await check('a .pmisproject file opened from outside is offered for import', async () => {
+  const bytes = await win.evaluate(async (id) => {
+    const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|; )[^=;]*csrf[^=;]*=([^;]+)/i) || [])[1] || '');
+    const r = await fetch(`/api/projects/${id}/export`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() }, body: JSON.stringify({ passphrase: '' }) });
+    return Array.from(new Uint8Array(await r.arrayBuffer()));
+  }, project);
+  const file = path.join(folder, 'opened.pmisproject');
+  writeFileSync(file, Buffer.from(bytes));
+  await nav('Reports');
+  openAgain(file);
+  const dialog = win.getByRole('dialog');
+  await dialog.getByText('opened.pmisproject').waitFor({ timeout: 60_000 });
+  const answered = win.waitForResponse((r) => r.url().endsWith('/api/projects/import'));
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  const response = await answered;
+  expect(response.ok(), `the import answered ${response.status()}: ${(await response.text()).slice(0, 200)}`);
+  await win.waitForURL((url) => /projects\/[a-z0-9]+$/.test(url.pathname));
+});
+
 await check('menus', async () => {
   const ids = await app.evaluate(({ Menu }) => ['backup', 'restore', 'offline-update', 'health', 'diagnostics', 'auto-daily', 'auto-weekly', 'open-after', 'download-folder'].filter((id) => !Menu.getApplicationMenu().getMenuItemById(id)));
   expect(ids.length === 0, `missing menu entries: ${ids}`);
@@ -237,9 +303,21 @@ await check('backup, then restore', async () => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: target });
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
   }, file);
+  await app.evaluate(({ BrowserWindow }) => {
+    const main = BrowserWindow.getAllWindows()[0];
+    const bar = main.setProgressBar.bind(main);
+    globalThis.bar = [];
+    main.setProgressBar = (value, options) => { globalThis.bar.push(value); bar(value, options); };
+  });
   await passphraseFor('backup');
   await until(async () => (await said()).includes('Backup saved'), `it said ${JSON.stringify(await said())}`, 180);
   expect(existsSync(file), 'no backup file');
+  const bar = await app.evaluate(() => globalThis.bar);
+  expect(bar.includes(2) && bar.at(-1) === -1, `the progress bar was ${JSON.stringify(bar)}`);
+  // Opened from outside, a backup goes through the same questions as Restore; closing the first leaves the data alone.
+  const asked = app.waitForEvent('window', { predicate: (w) => w.url().includes('prompt.html'), timeout: 60_000 });
+  openAgain(file);
+  await (await asked).close();
   // Three times over: a stall here has been seen once on Windows, not every time.
   for (let round = 1; round <= 3; round++) {
     const before = (await said()).filter((m) => m === 'Backup restored').length;
