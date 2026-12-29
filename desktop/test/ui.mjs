@@ -211,8 +211,11 @@ await check('a saved file offers Show in folder', async () => {
   expect(readdirSync(downloads).length === 1, 'the file is not in the download folder');
 });
 
-/** Starts PMIS again while it is open, as the file manager or the taskbar does. */
-const openAgain = (argument) => spawn(program, [...args, argument], { env: { ...process.env, PMIS_DATA_DIR: dataDir }, stdio: 'ignore' });
+/**
+ * Starts PMIS again while it is open, as the file manager or the taskbar does. NO_CLEANUP: without FUSE, as in CI, an
+ * AppImage unpacks into one folder, and a second start would delete it from under the first when it ends.
+ */
+const openAgain = (argument) => spawn(program, [...args, argument], { env: { ...process.env, PMIS_DATA_DIR: dataDir, NO_CLEANUP: '1' }, stdio: 'ignore' });
 
 await check('right-click menu with English spelling suggestions, without any download', async () => {
   await app.evaluate(({ Menu }) => {

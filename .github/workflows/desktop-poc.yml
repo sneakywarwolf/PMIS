@@ -436,6 +436,14 @@ jobs:
         run: |
           export ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' .env)"
           node desktop/test/scenario.mjs http://127.0.0.1:3000/api "$RUNNER_TEMP/server.json" || { docker compose logs --tail 100 backend; exit 1; }
+      - name: The features shared with the desktop edition, clicked through in a browser
+        run: |
+          # A fresh installation: the report scenario changed the Admin password.
+          docker compose down -v
+          docker compose up -d
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null && break; sleep 2; done
+          export ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' .env)"
+          node desktop/test/web.mjs http://localhost:3000 "$RUNNER_TEMP/web" || { docker compose logs --tail 100 backend; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: parity-server

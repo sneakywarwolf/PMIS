@@ -199,8 +199,10 @@ const waitingPage = (text) => win.loadURL(`data:text/html;charset=utf-8,${encode
 /** A moving bar on the window's taskbar button, and on the waiting page, while something of unknown length runs. */
 const BAR = 'body::after{content:"";position:fixed;left:0;top:0;height:3px;width:30%;background:#10b981;animation:run 1.2s linear infinite}@keyframes run{from{transform:translateX(-100%)}to{transform:translateX(340%)}}';
 function showWorking(on) {
-  if (!on) return win.setProgressBar(-1);
-  win.setProgressBar(2, { mode: 'indeterminate' });
+  // Installing an update ends the app, and the window is gone by the time the caller tidies up.
+  if (win.isDestroyed()) return;
+  if (!on) win.setProgressBar(-1);
+  else win.setProgressBar(2, { mode: 'indeterminate' });
 }
 
 /** A small window for the backup passphrase. Resolves to null if it is closed. */
