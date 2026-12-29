@@ -90,6 +90,9 @@ async function guard(url) {
 }
 
 let checking = false;
+/** Tells the About page how far an update has got. */
+const showUpdate = (state) => { if (!win.isDestroyed()) win.webContents.send('update-progress', state); };
+
 /** Looks for a newer signed release; installs it if the user agrees. */
 async function checkForUpdate() {
   if (!updateKey || checking || busy) return;
@@ -115,6 +118,7 @@ async function checkForUpdate() {
       shown = percent;
       win.setProgressBar(done);
       win.setTitle(`PMIS: downloading ${update.version} (${percent}%)`);
+      showUpdate({ version: update.version, percent });
     };
     // A folder only this run uses, so nothing left there earlier is picked up.
     const folder = mkdtempSync(path.join(app.getPath('temp'), 'pmis-update-'));
@@ -124,9 +128,11 @@ async function checkForUpdate() {
     const manifest = path.join(folder, updates.TARGETS[updateTarget].manifest);
     writeFileSync(manifest, update.signed.bytes);
     writeFileSync(`${manifest}.sig`, update.signed.signature);
+    showUpdate({ version: update.version, percent: 100, installing: true });
     showWorking(true);
     await runInstaller(installer, manifest);
   } finally {
+    showUpdate(null);
     showWorking(false);
     checking = false;
   }

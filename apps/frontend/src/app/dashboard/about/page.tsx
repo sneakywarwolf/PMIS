@@ -6,6 +6,7 @@ import { BookOpen, CalendarClock, ExternalLink, Loader2, RefreshCw, ShieldCheck 
 import { api, useAuth } from '@/contexts/auth-context';
 import { formatDateTime } from '@/lib/datetime';
 import { useBranding } from '@/contexts/branding-context';
+import { Markdown } from '@/components/markdown';
 
 interface Release {
   version: string;
@@ -110,7 +111,9 @@ export default function AboutPage() {
       </span>,
     ],
     ['Current version', <span key="v" className="font-mono">v{status.version}</span>],
-    ['Update status', STATUS_LABEL[update.status]],
+    // "Up to date" would contradict the row below when a newer release is waiting.
+    ['Update status', latest?.available && (update.status === 'IDLE' || update.status === 'COMPLETED') ? 'Update available'
+      : update.status === 'IDLE' && !latest ? 'Idle' : STATUS_LABEL[update.status]],
     [
       'Latest version',
       latest ? (
@@ -231,11 +234,11 @@ export default function AboutPage() {
               <p className="mb-1 text-xs tracking-wide text-gray-500">
                 v{latest.version} · {formatDateTime(latest.publishedAt)}
               </p>
-              <pre className="whitespace-pre-wrap break-words font-sans text-sm text-gray-300">{latest.notes}</pre>
+              <Markdown source={latest.notes} />
             </div>
           )}
           {status.changelog ? (
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white/5 p-3 font-sans text-sm text-gray-300">{status.changelog}</pre>
+            <Markdown source={status.changelog} className="max-h-72 overflow-auto rounded-lg bg-white/5 p-3" />
           ) : (
             (ahead || !latest?.notes) && <p className="text-sm text-gray-500">No release notes available.</p>
           )}

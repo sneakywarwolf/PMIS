@@ -288,6 +288,19 @@ await check('a .pmisproject file opened from outside is offered for import', asy
   await win.waitForURL((url) => /projects\/[a-z0-9]+$/.test(url.pathname));
 });
 
+await check('About shows how far an update download has got', async () => {
+  await nav('About');
+  await win.getByRole('heading', { name: 'About' }).waitFor();
+  const send = (state) => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].webContents.send('update-progress', s), state);
+  await send({ version: '9.9.9', percent: 61 });
+  await win.getByText('Downloading version 9.9.9: 61%').waitFor();
+  expect(await win.getByRole('progressbar', { name: 'Update download' }).getAttribute('aria-valuenow') === '61', 'the bar is not at 61');
+  await send({ version: '9.9.9', percent: 100, installing: true });
+  await win.getByText('Installing version 9.9.9').waitFor();
+  await send(null);
+  await win.getByRole('progressbar', { name: 'Update download' }).waitFor({ state: 'detached' });
+});
+
 await check('menus', async () => {
   const ids = await app.evaluate(({ Menu }) => ['backup', 'restore', 'offline-update', 'health', 'diagnostics', 'auto-daily', 'auto-weekly', 'open-after', 'download-folder'].filter((id) => !Menu.getApplicationMenu().getMenuItemById(id)));
   expect(ids.length === 0, `missing menu entries: ${ids}`);

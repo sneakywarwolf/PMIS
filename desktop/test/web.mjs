@@ -301,6 +301,15 @@ await check('AI Features is asked for Web, API, Mobile and Thick Client only, sa
   expect((await call('GET', `/projects/${id}`)).aiFeatures === false, 'unticking was not saved');
 });
 
+await check('About shows release notes and the change log as text, not Markdown marks', async () => {
+  await page.goto(`${site}/dashboard/about`);
+  await page.getByRole('heading', { name: 'About' }).waitFor();
+  await page.getByText('Change', { exact: false }).first().waitFor();
+  const shown = await page.locator('section', { hasText: 'Release notes' }).innerText();
+  expect(shown.length > 200, `only ${shown.length} characters of notes`);
+  expect(!/^#{1,6} |\*\*/m.test(shown), 'Markdown marks are showing');
+});
+
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));
 
 await browser.close();
