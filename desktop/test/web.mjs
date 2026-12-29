@@ -3,7 +3,9 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import JSZip from 'jszip';
 import { chromium } from 'playwright-core';
+import { wordTemplate } from './scenario.mjs';
 
 const [site, folder, executablePath] = process.argv.slice(2);
 if (!site || !folder || !process.env.ADMIN_PASSWORD) throw new Error('Give the web address and an empty folder, with ADMIN_PASSWORD set');
@@ -157,6 +159,146 @@ await check('a tester who is not on the project cannot export it or find its fin
   console.log(`      export answered ${exported.status}, search answered ${found.status} with ${found.data?.length ?? 0} result(s)`);
   const own = await call('GET', '/findings/search?q=quokka');
   expect(own.length > 0, 'the search finds nothing for the Admin either, so the check above proves nothing');
+});
+
+await check('bulk template import shows how far it is, and that it has finished', async () => {
+  // 96, so that the import cannot finish between two looks at its progress.
+  const names = [1, 2, 3, 4].flatMap((n) => ['PCI', 'VAPT', 'CERT-IN', 'NPCI'].flatMap((c) => ['Web', 'API', 'Mobile', 'Thick Client', 'Network', 'SCR'].map((t) => `${c}/${n}/${t}.docx`)));
+  const template = await wordTemplate();
+  const zip = new JSZip();
+  for (const name of names) zip.file(name, template);
+  const file = path.join(folder, 'templates.zip');
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  const polled = [];
+  page.on('response', async (r) => {
+    if (r.url().includes('/bulk/progress/')) polled.push((await r.json().catch(() => ({}))).progress);
+  });
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  await page.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+  await page.getByRole('button', { name: `Import ${names.length} template(s)` }).click();
+  await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
+  const bar = page.getByRole('progressbar', { name: 'Templates imported' });
+  expect(await bar.getAttribute('aria-valuenow') === String(names.length), `the bar ends at ${await bar.getAttribute('aria-valuenow')}`);
+  const between = polled.filter((p) => p && p.done > 0 && p.done < names.length);
+  console.log(`      ${polled.length} progress answer(s), ${between.length} part way${between.length ? ` (for example ${between[0].done} of ${between[0].total})` : ''}`);
+  expect(between.length > 0, 'no progress was seen between start and finish');
+});
+
+await check('Browse Templates search narrows the list as you type', async () => {
+  await page.goto(`${site}/dashboard/reports`);
+  const box = page.getByRole('searchbox', { name: 'Search templates' });
+  const shown = page.getByTestId('template-name');
+  await box.waitFor();
+  const all = await shown.count();
+  await box.fill('npci thick');
+  const found = await shown.allInnerTexts();
+  expect(found.length === 4 && found.every((n) => n === 'Thick Client'), `"npci thick" shows ${found.join(', ') || 'nothing'} of ${all}`);
+  await page.getByRole('tab', { name: /^PCI/ }).click();
+  await page.getByText('No templates match "npci thick" in PCI').waitFor();
+  await box.press('Escape');
+  expect(await shown.count() === 24, `clearing the search under PCI shows ${await shown.count()}`);
+});
+
+await check('a project card shows its types and dates, says why Report is off, and opens from the keyboard', async () => {
+  await call('POST', '/projects', { name: 'Empty one', clientName: 'Aardvark', scope: 'x', startDate: '2026-01-10', endDate: '2026-01-20', category: 'VAPT', subType: 'API', complianceType: 'VAPT' });
+  await openProjects();
+  const card = page.locator('.card-hover', { hasText: 'Empty one' });
+  for (const text of ['VAPT', 'API', 'Dates', '10/01/2026 – 20/01/2026', 'Add a finding, or set the status to Compliant']) await card.getByText(text, { exact: false }).first().waitFor();
+  expect(await card.getByRole('button', { name: 'Report' }).isDisabled(), 'Report is offered without findings');
+  await card.getByRole('link', { name: 'Empty one' }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/projects\/[a-z0-9]{8,}$/);
+});
+
+await check('projects can be sorted, and the choice is remembered', async () => {
+  await openProjects();
+  const first = () => page.locator('.card-hover h3').first().innerText();
+  await page.getByLabel('Sort projects').selectOption('client');
+  expect(await first() === 'Empty one', `by client the first is ${await first()}`);
+  await openProjects();
+  expect(await page.getByLabel('Sort projects').inputValue() === 'client', 'the choice was forgotten');
+  await page.getByLabel('Sort projects').selectOption('newest');
+});
+
+await check('Delete is in the card menu, asks first, and can be cancelled', async () => {
+  await openProjects();
+  const before = await projects();
+  const card = page.locator('.card-hover', { hasText: 'Empty one' });
+  expect(await card.getByRole('button', { name: /^Delete/ }).count() === 0, 'a Delete button is on the card');
+  for (const answer of ['Cancel', 'Delete Permanently']) {
+    await card.getByRole('button', { name: 'More actions for Empty one' }).click();
+    await page.getByRole('menuitem', { name: 'Delete permanently' }).click();
+    expect(new URL(page.url()).pathname === '/dashboard/projects', 'the click also opened the project');
+    await page.getByRole('button', { name: answer, exact: true }).click();
+    if (answer === 'Cancel') expect(await projects() === before, 'cancelling deleted it');
+  }
+  await card.waitFor({ state: 'detached' });
+  expect(await projects() === before - 1, 'not deleted');
+});
+
+await check('templates are titled by use and filtered by testing type and status', async () => {
+  await page.goto(`${site}/dashboard/reports`);
+  const names = page.getByTestId('template-name');
+  await names.first().waitFor();
+  const all = await names.count();
+  await page.getByRole('group', { name: 'Filter templates by testing type' }).getByRole('button', { name: 'Thick Client' }).click();
+  expect(await names.count() === 16, `Thick Client shows ${await names.count()} of ${all}`);
+  await page.getByText('NPCI · Thick Client', { exact: true }).first().waitFor();
+  const status = page.getByRole('group', { name: 'Filter templates by status' });
+  await status.getByRole('button', { name: 'Active' }).click();
+  await page.getByText('No templates match these filters').waitFor();
+  await status.getByRole('button', { name: 'Draft' }).click();
+  expect(await names.count() === 16, `Draft Thick Client shows ${await names.count()}`);
+});
+
+await check('a bulk import is still shown after leaving Reports and coming back', async () => {
+  const template = await wordTemplate();
+  const zip = new JSZip();
+  for (let n = 0; n < 96; n++) zip.file(`PCI/${n}/Web.docx`, template);
+  const file = path.join(folder, 'many.zip');
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: 'Upload Template' }).click();
+  await page.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+  await page.getByRole('button', { name: 'Import 96 template(s)' }).click();
+  await page.getByText(/^Importing templates: [1-9]\d* of 96 done$/).waitFor({ timeout: 60_000 });
+  // By the menu, not by address: a reload of the whole page would end what is being tested.
+  await page.locator('nav a', { hasText: 'Projects' }).click();
+  await page.getByRole('button', { name: 'Import' }).waitFor();
+  await page.locator('nav a', { hasText: 'Reports' }).click();
+  await page.getByTestId('bulk-progress').waitFor();
+  await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
+});
+
+await check('AI Features is asked for Web, API, Mobile and Thick Client only, saved, and editable', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  const box = page.getByRole('checkbox', { name: 'AI Features exists' });
+  const type = page.locator('select').filter({ has: page.locator('option[value="THICK_CLIENT"]') }).first();
+  for (const [value, asked] of [['WEB', 1], ['API', 1], ['MOBILE', 1], ['THICK_CLIENT', 1], ['NETWORK', 0], ['SCR', 0]]) {
+    await type.selectOption(value);
+    expect(await box.count() === asked, `${value}: ${await box.count()} box(es)`);
+  }
+  await type.selectOption('WEB');
+  await box.check();
+  const named = (label) => page.locator(`label:has-text("${label}") + input`).first();
+  await named('Application Name').fill('Assistant');
+  await named('Client Name').fill('Model Co');
+  await page.locator('input[type=date]').first().fill('2027-01-04');
+  await page.locator('textarea[required]').first().fill('https://ai.test');
+  const created = page.waitForResponse((r) => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
+  await page.locator('button[type=submit]').click();
+  const id = (await (await created).json()).id;
+  expect((await call('GET', `/projects/${id}`)).aiFeatures === true, 'the tick was not saved');
+  await page.goto(`${site}/dashboard/projects`);
+  await page.locator('.card-hover', { hasText: 'Assistant' }).getByRole('button', { name: 'Edit' }).click();
+  expect(await box.isChecked(), 'the edit form does not show the tick');
+  await box.uncheck();
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes(id));
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  const answer = await saved;
+  expect(answer.ok(), `saving answered ${answer.status()}: ${(await answer.text()).slice(0, 300)}`);
+  expect((await call('GET', `/projects/${id}`)).aiFeatures === false, 'unticking was not saved');
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

@@ -88,7 +88,7 @@ export const DEFAULT_SETTINGS = {
     // report filenames, Issue Log filenames, ...) — see common/report-date-format.ts.
     reportDateFormat: 'DD-MM-YYYY',
     // Format of each other date placeholder in reports (the defaults are what reports always printed).
-    placeholderDates: { startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'Month DD, YYYY' },
+    placeholderDates: { startDate: 'Month DD, YYYY', endDate: 'Month DD, YYYY', generationDate: 'YYYY-MM-DD' },
   },
   // Issue Log columns (order = array order) — see reports/issue-log.ts.
   issueLog: {

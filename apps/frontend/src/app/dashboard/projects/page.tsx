@@ -1,12 +1,16 @@
 'use client';
 
+import { AiFeaturesField } from '@/components/ai-features-field';
+import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, Suspense } from 'react';
 import { ImportProjectButton } from '@/components/project-transfer';
 import { RecentProjects } from '@/components/recent-projects';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FolderKanban, Plus, Search, FileText, Edit, AlertTriangle, X, Loader2, CheckCircle, Eye, LayoutGrid, Table2, Trash2 } from 'lucide-react';
+import { FolderKanban, Plus, Search, FileText, Edit, AlertTriangle, X, Loader2, CheckCircle, Eye, LayoutGrid, Table2, Trash2, MoreHorizontal } from 'lucide-react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { PROJECT_SORTS, ProjectSort, projectTypes, reportBlockedReason, sortProjects } from '@/lib/project-list';
 import { toDateInputValue, formatDate } from '@/lib/datetime';
 import { api, useAuth } from '@/contexts/auth-context';
 import { NetworkLimitationCaution } from '@/components/network-limitation-caution';
@@ -53,6 +57,7 @@ interface Project {
   loginSystemTypes?: string;
   applicationNature?: string;
   testingLimitation?: string;
+  aiFeatures?: boolean;
   complianceType?: string;
   complianceStatus?: string | null;
   category?: string;
@@ -85,13 +90,22 @@ function ProjectsPageContent() {
   const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
   const [tlFilter, setTlFilter] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [sort, setSort] = useState<ProjectSort>('newest');
   const [editProject, setEditProject] = useState<Project | null>(null);
   const [generatingReport, setGeneratingReport] = useState<string | null>(null);
   const [reportResult, setReportResult] = useState<any>(null);
 
   useEffect(() => {
     fetchProjects();
+    // Read after mounting: the server has no access to what this browser remembered.
+    const saved = localStorage.getItem('pmis-project-sort');
+    if (PROJECT_SORTS.some(([value]) => value === saved)) setSort(saved as ProjectSort);
   }, []);
+
+  const changeSort = (next: ProjectSort) => {
+    setSort(next);
+    localStorage.setItem('pmis-project-sort', next);
+  };
 
   const fetchProjects = async () => {
     try {
@@ -176,15 +190,15 @@ function ProjectsPageContent() {
       ).sort((a, b) => a.label.localeCompare(b.label))
     : [];
 
-  const filteredProjects = projects.filter(p => {
+  const filteredProjects = sortProjects(projects.filter(p => {
     const matchesSearch = !search ||
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       p.clientName.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = !statusFilter || p.status === statusFilter;
     const matchesTl = !tlFilter || p.tl?.id === tlFilter;
     return matchesSearch && matchesStatus && matchesTl;
-  });
-  const pager = usePagination(filteredProjects, `${search}|${statusFilter}|${tlFilter}|${viewMode}`);
+  }), sort);
+  const pager = usePagination(filteredProjects, `${search}|${statusFilter}|${tlFilter}|${viewMode}|${sort}`);
 
   if (loading) {
     return (
@@ -252,6 +266,15 @@ function ProjectsPageContent() {
             ))}
           </select>
         )}
+        <select
+          aria-label="Sort projects"
+          value={sort}
+          onChange={(e) => changeSort(e.target.value as ProjectSort)}
+          data-no-dirty
+          className="px-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 transition-all"
+        >
+          {PROJECT_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
         <div className="flex items-center bg-gray-800/50 border border-gray-700 rounded-lg overflow-hidden">
           <button
             onClick={() => setViewMode('grid')}
@@ -314,20 +337,45 @@ function ProjectsPageContent() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.05 }}
               onClick={() => router.push(`/dashboard/projects/${project.id}`)}
-              className="glass-card rounded-xl p-5 hover:border-emerald-500/30 transition-all cursor-pointer"
+              className="glass-card card-hover rounded-xl p-5 cursor-pointer"
             >
               <div className="flex items-start justify-between mb-3">
                 <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
                   <FolderKanban className="w-5 h-5 text-emerald-400" />
                 </div>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[project.status]}`}>
-                  {statusLabels[project.status]}
-                </span>
+                <div className="flex items-center gap-1">
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[project.status]}`}>
+                    {statusLabels[project.status]}
+                  </span>
+                  {can('projects.delete') && (
+                    // Clicks inside the menu travel up to the card in React, even though it is drawn elsewhere.
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu.Root modal={false}>
+                        <DropdownMenu.Trigger aria-label={`More actions for ${project.name}`} className="rounded-lg p-1 text-gray-400 hover:bg-white/10 hover:text-white">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.Content align="end" sideOffset={4} className="z-[140] min-w-[12rem] rounded-lg border border-gray-700 bg-gray-900 p-1 shadow-2xl">
+                            <DropdownMenu.Item onSelect={() => handleDeleteProject(project)} className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-red-400 outline-none data-[highlighted]:bg-red-500/15">
+                              <Trash2 className="h-4 w-4" /> Delete permanently
+                            </DropdownMenu.Item>
+                          </DropdownMenu.Content>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Root>
+                    </div>
+                  )}
+                </div>
               </div>
-              
-              <h3 className="font-semibold text-white mb-1">{project.name}</h3>
-              <p className="text-sm text-gray-400 mb-3">{project.clientName}</p>
-              
+
+              <h3 className="font-semibold text-white mb-1">
+                {/* A link, so the project can be reached and opened from the keyboard. */}
+                <Link href={`/dashboard/projects/${project.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{project.name}</Link>
+              </h3>
+              <p className="text-sm text-gray-400 mb-2">{project.clientName}</p>
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                {projectTypes(project).map((type) => <span key={type} className="rounded-full bg-violet-500/10 px-2 py-0.5 text-xs text-violet-300">{type}</span>)}
+              </div>
+
               <div className="flex items-center justify-between text-xs text-gray-500 mb-3">
                 <span>Tester: {project.tester?.fullName || project.tester?.username}</span>
                 <span>{project._count?.findings || 0} findings</span>
@@ -360,7 +408,8 @@ function ProjectsPageContent() {
                   </button>}
                   {can('reports.generate') && <button
                     onClick={() => handleGenerateReport(project.id)}
-                    disabled={generatingReport === project.id || ((project._count?.findings ?? 0) === 0 && project.complianceStatus !== 'Compliant')}
+                    disabled={generatingReport === project.id || Boolean(reportBlockedReason(project))}
+                    title={reportBlockedReason(project) ?? undefined}
                     className="flex items-center justify-center gap-2 py-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-medium transition-all disabled:opacity-50"
                   >
                     {generatingReport === project.id ? (
@@ -371,20 +420,13 @@ function ProjectsPageContent() {
                     {generatingReport === project.id ? 'Generating...' : 'Report'}
                   </button>}
                 </div>
-                {can('projects.delete') && (
-                  <button
-                    onClick={() => handleDeleteProject(project)}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium transition-all"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Delete
-                  </button>
-                )}
+                {can('reports.generate') && reportBlockedReason(project) && <p className="text-xs text-gray-500">{reportBlockedReason(project)}</p>}
               </div>
 
               <div className="pt-3 border-t border-gray-700/50 flex items-center justify-between text-xs">
                 <span className="text-gray-400 flex items-center gap-1">
-                  {formatDate(project.startDate)}
+                  <span className="text-gray-500">{project.endDate ? 'Dates' : 'Starts'}</span>
+                  {formatDate(project.startDate)}{project.endDate && ` – ${formatDate(project.endDate)}`}
                   {user?.role !== 'TESTER' && project.startDateChangedAt && (
                     <span title="Start date changed after project creation"><AlertTriangle className="w-3.5 h-3.5 text-amber-400" /></span>
                   )}
@@ -419,10 +461,11 @@ function ProjectsPageContent() {
                     animate={{ opacity: 1 }}
                     transition={{ delay: i * 0.02 }}
                     onClick={() => router.push(`/dashboard/projects/${project.id}`)}
-                    className="border-b border-gray-700/50 hover:bg-white/5 transition-colors cursor-pointer"
+                    className="border-b border-gray-700/50 row-hover transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3">
-                      <p className="text-sm font-medium text-white">{project.name}</p>
+                      <Link href={`/dashboard/projects/${project.id}`} onClick={(e) => e.stopPropagation()} className="text-sm font-medium text-white hover:underline">{project.name}</Link>
+                      <p className="text-xs text-gray-500">{projectTypes(project).join(' · ')}</p>
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-400">{project.clientName}</td>
                     <td className="px-4 py-3">
@@ -465,9 +508,9 @@ function ProjectsPageContent() {
                         </button>}
                         {can('reports.generate') && <button
                           onClick={() => handleGenerateReport(project.id)}
-                          disabled={generatingReport === project.id || ((project._count?.findings ?? 0) === 0 && project.complianceStatus !== 'Compliant')}
+                          disabled={generatingReport === project.id || Boolean(reportBlockedReason(project))}
                           className="p-1.5 rounded-lg text-gray-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition-all disabled:opacity-50"
-                          title={(project._count?.findings ?? 0) > 0 || project.complianceStatus === 'Compliant' ? 'Report' : 'Add findings, or set the project status to Compliant, before generating a report.'}
+                          title={reportBlockedReason(project) ?? 'Report'}
                         >
                           {generatingReport === project.id ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -553,6 +596,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
   });
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const [aiFeatures, setAiFeatures] = useState(Boolean(project.aiFeatures));
 
   // Fetch templates when complianceType changes
   useEffect(() => {
@@ -572,6 +616,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
     setSubmitting(true);
     try {
       const payload: any = { ...form };
+      if (asksAboutAiFeatures(project.subType)) payload.aiFeatures = aiFeatures;
       if (!canEditStartDate) delete payload.startDate;
       if (!payload.templateId) payload.templateId = undefined;
       await api.put(`/projects/${project.id}`, payload);
@@ -703,6 +748,8 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
               </>
             )}
           </div>
+
+          {asksAboutAiFeatures(project.subType) && <AiFeaturesField checked={aiFeatures} onChange={setAiFeatures} />}
 
           <div>
             <label className={labelCls}>Scope</label>

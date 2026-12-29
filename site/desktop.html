@@ -44,7 +44,7 @@
 
   <section id="about">
     <h2>What it is</h2>
-    <div class="warn"><strong>Not released yet.</strong> The desktop edition is being tested and no installer has been published on the releases page. The Linux packages are built and tested by automated builds but have not been run on real machines.</div>
+    <div class="warn"><strong>New in v1.1.8.</strong> Download it from the <a href="https://github.com/sneakywarwolf/PMIS/releases">releases page</a>. The installers are not code-signed. The Linux packages are built and tested by automated builds but have not been run on real machines.</div>
     <p>It is built from the same code as the Docker product, with a bundled database and local file storage. It includes Projects and findings, Reports and templates, Vulnerabilities, Cyberdigest, Report Contacts, Settings and About. A <em>Back</em> button replaces the browser&rsquo;s. You are the only user and always an Administrator; there is no login screen, Logout button or inactivity sign-out.</p>
     <p>It does not include Dashboard, Quiz, Retention, user management, the Cyberdigest <em>Verification &amp; source health</em> tab, or the Notifications, RBAC, System and Easter Egg settings. Nothing is deleted by age. The retention periods under <em>Settings &gt; Workflow</em> are not shown. The storage and database limits stay at 10 GB each.</p>
     <p>Each installation keeps its own data. Nothing is shared between computers or with a PMIS server.</p>
@@ -69,7 +69,7 @@
 
   <section id="data">
     <h2>Data, backup and report contacts</h2>
-    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows) or <code>~/.local/share/PMIS</code> (Linux). Uninstalling keeps them. The files are not encrypted by PMIS, so use disk encryption (BitLocker or LUKS).</p>
+    <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows) or <code>~/.local/share/PMIS</code> (Linux). Uninstalling keeps them, so a later installation shows the same data and settings. The Windows uninstaller asks whether to delete them as well; the default is <em>No</em>, and updates and repair installs never delete them. Deleting is permanent: <em>File &gt; Back up</em> first if you want them again. On Linux, removing PMIS keeps the data; delete <code>~/.local/share/PMIS</code> to remove it. The files are not encrypted by PMIS, so use disk encryption (BitLocker or LUKS).</p>
     <p><em>File &gt; Back up</em> writes everything to one file, encrypted with a passphrase of at least 12 characters. <em>File &gt; Restore</em> replaces the current data with a backup, on this or another computer. A lost passphrase cannot be recovered.</p>
     <p><em>Report Contacts</em> holds the Tester, Team Lead and Manager printed on reports. The Manager is also the AVP.</p>
   </section>
@@ -81,14 +81,9 @@
       <li><strong>Downloads:</strong> choose a folder, and open reports once saved (<em>Preferences</em>).</li>
       <li><strong>Health and support:</strong> <em>Help</em> has a database health and storage check, and a diagnostic log export with e-mail addresses, passwords and tokens removed. Client names may remain, so read it before sending.</li>
       <li><strong>Keyboard:</strong> Ctrl+K search (pages, projects and findings), Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back. Files can be dragged onto upload pages.</li>
-      <li><strong>Safety:</strong> PMIS warns before closing during a report or import, and checks free disk space before installing, importing and generating.</li>
       <li><strong>Colours from the screen (Windows and Linux):</strong> under <em>Settings &gt; Workflow</em>, the eyedropper beside a severity colour takes it from any point on your screens. Click to pick, Esc to cancel.</li>
-      <li><strong>First run:</strong> the Projects page lists what a first report needs: Report Contacts, templates and a backup folder.</li>
-      <li><strong>Unsaved changes:</strong> PMIS asks before you leave a page, or close it, with typed changes that were not saved.</li>
-      <li><strong>Saved files:</strong> after saving a report or other file, <em>Show in folder</em> opens where it went.</li>
       <li><strong>Project handover:</strong> <em>Export</em> and <em>Import</em> move one project between installations, including a PMIS server (see the <a href="user-guide.html#projects">User guide</a>).</li>
       <li><strong>Right-click:</strong> cut, copy, paste, copy or save an image, and spelling suggestions in English (US and UK). The dictionaries are in the package, so nothing is downloaded; macOS uses its own.</li>
-      <li><strong>Progress:</strong> a bar on the taskbar button and the waiting page during update downloads, backup and restore. Not every Linux desktop shows the taskbar one.</li>
       <li><strong>Opening files:</strong> double-click a <code>.pmisproject</code> or <code>.pmisbackup</code> file. Nothing is imported or replaced until you confirm it. An AppImage needs your desktop to register the file types.</li>
       <li><strong>Recent projects in the taskbar (Windows):</strong> right-click the PMIS button. The entries show client names; <em>Preferences &gt; Show recent projects in the taskbar</em> turns this off.</li>
       <li><strong>Repair:</strong> run the installer again. Your data is not touched.</li>
@@ -104,7 +99,6 @@
       <li><strong>AppImage:</strong> the file is replaced where it is and PMIS restarts, so it must be in a folder you can write to.</li>
     </ul>
     <p><strong>Without internet:</strong> copy the package, its description and the <code>.sig</code> from a release into one folder and choose <em>File &gt; Install update from file</em>. The description is <code>PMIS-update.json</code> on Windows and <code>PMIS-update-linux-&lt;x64|arm64&gt;-&lt;deb|appimage&gt;.json</code> on Linux. The same checks apply.</p>
-    <p>A build made before the maintainer creates the update key cannot update itself: run the newer installer instead.</p>
   </section>
 
   <section id="troubleshooting">
@@ -123,29 +117,6 @@
     </table></div>
   </section>
 
-  <section id="platforms">
-    <h2>Which changes reach Docker and desktop</h2>
-    <p>Features flow one way. A change under <code>apps/</code> reaches both products; a change under <code>desktop/</code> reaches the desktop edition only.</p>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Where the change is made</th><th>Docker PMIS</th><th>Desktop</th></tr></thead>
-      <tbody>
-        <tr><td><code>apps/</code> (for example bulk template upload)</td><td>Yes</td><td>Yes, with the exceptions below</td></tr>
-        <tr><td><code>desktop/</code> (for example Report Contacts, backup, installer)</td><td>No</td><td>Yes</td></tr>
-      </tbody>
-    </table></div>
-    <p>A change under <code>apps/</code> does not carry over by itself when:</p>
-    <ul class="plain">
-      <li>it is inside an area the desktop edition leaves out (listed <a href="#about">above</a>);</li>
-      <li>it changes code the desktop edition replaces or patches: the desktop build stops until <code>desktop/</code> is updated;</li>
-      <li>it needs a new server component, or a new Redis or queue feature. The desktop stand-ins need work, and a gap may only show when that code runs.</li>
-    </ul>
-    <p>A new module or page appears on desktop unless it is excluded. Installed systems do not update by themselves: Docker needs a rebuild or new images, and desktop users need a new installer or a signed release.</p>
-  </section>
-
-  <section id="releasing">
-    <h2>For maintainers</h2>
-    <p>Building, the update key and releasing are described in <a href="https://github.com/sneakywarwolf/PMIS/blob/master/desktop/README.md"><code>desktop/README.md</code></a>.</p>
-  </section>
 
 </main>
 

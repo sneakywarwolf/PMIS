@@ -42,3 +42,27 @@ describe('reset defaults stay in sync with prisma/seed.ts', () => {
     expect(seed).toContain("'vulnerabilities.json'");
   });
 });
+
+// New installations get the library from the seed file, existing ones from a migration: both must be the same.
+describe('the default vulnerability library', () => {
+  const library = loadDefaultVulnerabilities();
+  const sql = fs.readFileSync(path.resolve(__dirname, '../../../prisma/migrations/20261231000100_replace_vulnerability_library/migration.sql'), 'utf-8');
+
+  it('has unique names, a known severity and category, and a score that matches it', () => {
+    const band = (score: number) => (score === 0 ? 'Info' : score < 4 ? 'Low' : score < 7 ? 'Medium' : score < 9 ? 'High' : 'Critical');
+    expect(new Set(library.map((v) => v.name.toLowerCase())).size).toBe(library.length);
+    for (const v of library) {
+      expect(v.severity).toBe(band(v.cvssScore!));
+      expect(['APPLICATION_API', 'NETWORK']).toContain(v.category);
+      expect(v.cveId === null || /^CVE-\d{4}-\d+$/.test(v.cveId!)).toBe(true);
+    }
+  });
+
+  it('is what the replacing migration inserts', () => {
+    expect(sql.match(/^\('libv119_\d{4}',/gm)).toHaveLength(library.length);
+    const quoted = (v: string) => `'${v.replace(/'/g, "''")}'`;
+    for (const v of library) {
+      for (const value of [v.name, v.severity, v.description, v.impact, v.remediation, v.references, v.category]) expect(sql).toContain(quoted(value));
+    }
+  });
+});

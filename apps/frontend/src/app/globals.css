@@ -240,6 +240,28 @@ html, body {
   border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
 }
 
+/* A project under the pointer, or holding keyboard focus, in the theme's accent colour: a solid border, a ring and glow
+   around it, a tinted fill and a small lift. `translate` leaves the card's own entrance animation alone. */
+.glass-card.card-hover {
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s, translate 0.15s;
+}
+.glass-card.card-hover:hover,
+.glass-card.card-hover:focus-within {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  box-shadow: 0 0 0 1px var(--color-accent), 0 8px 28px rgb(var(--color-accent-rgb) / 0.3);
+  translate: 0 -3px;
+}
+.row-hover:hover,
+.row-hover:focus-within {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-card.card-hover:hover,
+  .glass-card.card-hover:focus-within { translate: none; }
+}
+
 /* Cyber grid pattern */
 .cyber-grid {
   background-image:
@@ -363,7 +385,9 @@ button:disabled {
   .pmis-processing { animation: none; }
 }
 
-/* Native date/time picker icon is dark by default and vanishes on dark themes. */
+/* Native date/time controls follow the dark themes (color-scheme also draws their pop-up dark). The calendar button is
+   painted in the theme's accent colour, so it stands out from the field in every theme. No filter here: color-scheme
+   already draws the built-in icon light, and inverting that made it dark on dark. */
 input[type='date'],
 input[type='datetime-local'],
 input[type='time'],
@@ -372,9 +396,16 @@ input[type='month'] {
 }
 input[type='date']::-webkit-calendar-picker-indicator,
 input[type='datetime-local']::-webkit-calendar-picker-indicator,
-input[type='time']::-webkit-calendar-picker-indicator,
 input[type='month']::-webkit-calendar-picker-indicator {
-  filter: invert(1);
-  opacity: 0.85;
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0;
+  background-image: none;
+  background-color: var(--color-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") center / contain no-repeat;
+  cursor: pointer;
+}
+input[type='time']::-webkit-calendar-picker-indicator {
   cursor: pointer;
 }

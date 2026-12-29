@@ -64,6 +64,9 @@ async function main() {
             impact: vuln.impact,
             remediation: vuln.remediation,
             references: vuln.references,
+            cveId: vuln.cveId,
+            cweId: vuln.cweId,
+            category: vuln.category,
             source: 'imported',
           },
         });

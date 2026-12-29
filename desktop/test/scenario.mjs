@@ -28,6 +28,7 @@ export async function wordTemplate() {
     p('Dates: {Start Date} to {End Date}; issued {Report Date}; version {Document Version}'),
     p('Owner: {Engagement Owner}'),
     p('{#internal}Internal scope.{/internal}{#external}External scope.{/external}'),
+    p('{#AI}'), p('AI features were in scope.'), p('{/AI}'),
     table([['Vulnerability Name', 'Score Value'], ['{Vulnerability Name}', '{Score Value}']]),
     table([
       ['{Vulnerability Name}', 'CVE/CWE {CVE/CWE}'],
@@ -164,11 +165,11 @@ export async function runScenario(API, adminPassword) {
     return { fileName: status.fileName, parts: await contents(Buffer.from(await download.arrayBuffer())) };
   }
 
-  const web = await project('WEB');
+  const web = await project('WEB', { aiFeatures: true });
   const network = await project('NETWORK');
   const word = await report(web.id, 'WORD');
   const xml = word.parts['word/document.xml'];
-  for (const expected of [/Parity Client/, /Parity High Finding/, /Steps for Parity Low Finding/, /Owner: /]) assert.match(xml, expected);
+  for (const expected of [/AI features were in scope/, /Parity Client/, /Parity High Finding/, /Steps for Parity Low Finding/, /Owner: /]) assert.match(xml, expected);
   assert.deepEqual(xml.match(/\{[#/A-Za-z][^}<]{0,60}\}/g) ?? [], [], 'placeholders were left in the Word report');
   // Bulk upload: preview a .zip, then import and activate what it holds.
   const bundle = new JSZip();

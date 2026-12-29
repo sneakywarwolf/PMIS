@@ -266,6 +266,7 @@ model Project {
   /// SCR projects: lines of code of the reviewed application ({LOC} in reports).
   loc                String?  @map("loc")
   externalInternal   String?  @map("external_internal")
+  aiFeatures         Boolean  @default(false) @map("ai_features")
   networkActivityType String? @map("network_activity_type")
   totalScopeCount    Int?     @map("total_scope_count")
   networkScope       Json?    @map("network_scope")

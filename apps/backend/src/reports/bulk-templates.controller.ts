@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { TemplateCategory, TemplateSubType, User } from '@prisma/client';
@@ -49,6 +49,13 @@ export class BulkTemplatesController {
     return this.bulk.preview(zipBuffer(file));
   }
 
+  @Get('progress/:id')
+  @Permission('templates.upload')
+  @ApiOperation({ summary: 'How many templates of a running bulk import are done' })
+  progress(@Param('id') id: string, @CurrentUser() user: User) {
+    return { progress: this.bulk.progress(user.id, id) };
+  }
+
   @Post('import')
   @Permission('templates.upload')
   @UseInterceptors(zipUpload())
@@ -56,7 +63,7 @@ export class BulkTemplatesController {
   @ApiOperation({ summary: 'Upload the selected templates of a .zip, optionally activating those that pass validation' })
   import(
     @UploadedFile() file: Express.Multer.File,
-    @Body() body: { items: string; activate?: string; effectiveFrom: string },
+    @Body() body: { items: string; activate?: string; effectiveFrom: string; progressId?: string },
     @CurrentUser() user: User,
     @Req() request: any,
   ) {
@@ -68,6 +75,6 @@ export class BulkTemplatesController {
       id: user.id,
       ipAddress: request.ip || 'unknown',
       userAgent: request.headers['user-agent'] || 'unknown',
-    });
+    }, body.progressId);
   }
 }

@@ -32,19 +32,16 @@ FROM node:22-alpine AS production
 
 WORKDIR /app
 
-# Pull patched Alpine packages (musl, zlib, openssl) and a pinned, current npm (the base image's bundled copy
-# carries vulnerable tar/minimatch/etc.); Prisma's query engine needs OpenSSL on Alpine
-RUN apk upgrade --no-cache && apk add --no-cache openssl && npm install -g npm@12.2.2
-
-# npm@latest still bundles undici 6.29.0 (three HIGH advisories, fixed in 6.29.1; same major, so npm is unaffected).
-# Swap the bundled copy until npm ships a fixed one; drop this block then.
-RUN cd /tmp && npm pack undici@6.29.1 >/dev/null && tar -xzf undici-6.29.1.tgz \
-    && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
-    && mv package /usr/local/lib/node_modules/npm/node_modules/undici \
-    && rm undici-6.29.1.tgz
+# Pull patched Alpine packages (musl, zlib, openssl) and remove npm: nothing in this image runs it, and the tar and undici
+# bundled inside it carry known advisories. Prisma's query engine needs OpenSSL on Alpine
+RUN apk upgrade --no-cache && apk add --no-cache openssl \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx \
+    /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn* /usr/local/bin/pnpm*
 
 # Set Node.js to production
 ENV NODE_ENV=production
+# `docker compose exec backend prisma ...` works without npx.
+ENV PATH=/app/node_modules/.bin:$PATH
 
 # The release version this image was built from (the release workflow passes the tag). The About page and the
 # update check read it; without it they fall back to package.json, which is not bumped per release.
@@ -72,8 +69,8 @@ EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD node -e "require('http').get('http://localhost:4000/settings/public-theme', (r) => r.statusCode === 200 ? process.exit(0) : process.exit(1))"
 
-# Apply migrations, seed (idempotent; creates the admin user on first run), then start. `db:migrate` first checks whether
+# Apply migrations, seed (idempotent; creates the admin user on first run), then start. The baseline guard first checks whether
 # the database predates the baseline migration (and stamps it if the schema matches exactly), then runs
 # `prisma migrate deploy`. If either step fails the chain stops: the container exits and does not start the app on a
 # half-migrated database.
-CMD ["sh", "-c", "npm run db:migrate && npx prisma db seed && node dist/src/main"]
+CMD ["sh", "-c", "node prisma/baseline-guard.js && prisma migrate deploy && ts-node --transpile-only prisma/seed.ts && exec node dist/src/main"]

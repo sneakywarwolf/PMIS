@@ -1,15 +1,14 @@
 'use client';
 
-import { useState } from 'react';
-import { Loader2, Upload } from 'lucide-react';
-import { api } from '@/contexts/auth-context';
+import { useState, useSyncExternalStore } from 'react';
+import { AlertCircle, CheckCircle2, Loader2, Upload } from 'lucide-react';
+import { api, useAuth } from '@/contexts/auth-context';
+import { bulkImportState, clearBulkImport, idleBulkImport, startBulkImport, subscribeBulkImport } from '@/lib/bulk-import-store';
 import { useBranding } from '@/contexts/branding-context';
 import { useToast } from '@/components/toast-provider';
 import { toDateInputValue } from '@/lib/datetime';
 
 type Item = { path: string; reportFormat: 'WORD' | 'EXCEL'; category: string | null; subTypes: string[]; include: boolean };
-type Result = { path: string; status: 'activated' | 'uploaded' | 'failed'; message?: string };
-
 const CATEGORIES: [string, string][] = [['PCI', 'PCI'], ['VAPT', 'VAPT'], ['CERT_IN', 'Cert-In'], ['NPCI', 'NPCI']];
 const SUB_TYPES: [string, string][] = [['WEB', 'Web'], ['API', 'API'], ['MOBILE', 'Mobile'], ['THICK_CLIENT', 'Thick Client'], ['NETWORK', 'Network'], ['SCR', 'SCR']];
 const select = 'px-2 py-1 rounded-lg bg-gray-800/50 border border-gray-700 text-xs';
@@ -25,42 +24,49 @@ export function BulkTemplateUpload() {
   const { can } = useBranding();
   const [file, setFile] = useState<File | null>(null);
   const [items, setItems] = useState<Item[]>([]);
-  const [results, setResults] = useState<Result[]>([]);
   const [ignored, setIgnored] = useState<string[]>([]);
   const [activate, setActivate] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(toDateInputValue(new Date()));
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('');
+  const [reading, setReading] = useState(false);
+  const [note, setNote] = useState('');
+  const { user } = useAuth();
+  // The import lives outside this page, so it is still here after looking elsewhere. Another user sees none of it.
+  const shared = useSyncExternalStore(subscribeBulkImport, bulkImportState, idleBulkImport);
+  const mine = shared.userId === user?.id ? shared : idleBulkImport();
+  const { progress, results } = mine;
+  const busy = reading || shared.running;
+  const status = note || mine.summary;
 
-  const send = async (url: string, fields: Record<string, string>, zip: File) => {
+  const preview = async (zip: File) => {
     const data = new FormData();
     data.append('file', zip);
-    for (const [k, v] of Object.entries(fields)) data.append(k, v);
-    setBusy(true);
+    setReading(true);
     try {
-      return (await api.post(url, data, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+      return (await api.post('/reports/templates/bulk/preview', data, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
     } catch (error: any) {
       const reason = [error.response?.data?.message || error.message || 'Bulk upload failed'].flat().join(' ');
-      setStatus(`Failed: ${reason}`);
+      setNote(`Failed: ${reason}`);
       toast(reason, 'error');
       return null;
     } finally {
-      setBusy(false);
+      setReading(false);
     }
   };
 
   const choose = async (zip: File | null) => {
     setFile(zip);
     setItems([]);
-    setResults([]);
     setIgnored([]);
-    setStatus('');
+    setNote('');
+    clearBulkImport();
     if (!zip) return;
-    setStatus('Reading the .zip…');
-    const preview = await send('/reports/templates/bulk/preview', {}, zip);
-    if (preview) { setIgnored(preview.ignored); setStatus(''); }
-    if (preview) toast(`${preview.items.length} template(s) found. Check the types, then import.`, 'info');
-    if (preview) setItems(preview.items.map((i: any) => ({ ...i, include: Boolean(i.category && i.subTypes.length) })));
+    setNote('Reading the .zip…');
+    const found = await preview(zip);
+    if (!found) return;
+    setIgnored(found.ignored);
+    setNote('');
+    toast(`${found.items.length} template(s) found. Check the types, then import.`, 'info');
+    setItems(found.items.map((i: any) => ({ ...i, include: Boolean(i.category && i.subTypes.length) })));
   };
 
   const change = (path: string, patch: Partial<Item>) => setItems((all) => all.map((i) => (i.path === path ? { ...i, ...patch } : i)));
@@ -69,26 +75,12 @@ export function BulkTemplateUpload() {
   const clashing = activate ? conflicts(items) : new Set<string>();
   const blocked = selected.length === 0 || selected.some((i) => !ready(i)) || clashing.size > 0;
 
-  const run = async () => {
-    if (!file || blocked) return;
+  const run = () => {
+    if (!file || !user || blocked) return;
     const chosen = selected.map(({ path, category, subTypes }) => ({ path, category, subTypes }));
-    setStatus(`Importing ${chosen.length} template(s). Each one is checked, so this can take a while…`);
-    toast(`Importing ${chosen.length} template(s)…`, 'info');
-    const done = await send('/reports/templates/bulk/import', { items: JSON.stringify(chosen), activate: String(activate), effectiveFrom }, file);
-    if (!done) return;
-    const list: Result[] = done.results;
-    const failed = list.filter((r) => r.status === 'failed');
-    // Uploaded, but not activated although that was asked for: the message says why.
-    const held = list.filter((r) => r.status !== 'failed' && r.message);
-    const imported = list.length - failed.length;
-    setResults(list);
     setItems([]);
-    const summary = `${imported} of ${list.length} template(s) imported successfully${activate ? `, ${list.filter((r) => r.status === 'activated').length} activated` : ''}.`;
-    setStatus(summary);
-    if (imported) toast(summary, held.length ? 'info' : 'success');
-    for (const r of failed.slice(0, 3)) toast(`${r.path} failed: ${r.message}`, 'error');
-    if (failed.length > 3) toast(`${failed.length - 3} more template(s) failed. See the list below.`, 'error');
-    if (held.length) toast(`${held.length} template(s) were uploaded but not activated. See the list below.`, 'info');
+    setNote('');
+    void startBulkImport(user.id, file, chosen, { activate, effectiveFrom }, toast);
   };
 
   return (
@@ -102,7 +94,25 @@ export function BulkTemplateUpload() {
         </p>
       </div>
       <input type="file" accept=".zip" disabled={busy} onChange={(e) => choose(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-400" />
-      {(busy || status) && (
+      {progress && (
+        <div className="space-y-2 rounded-xl border border-gray-700 bg-gray-800/40 p-4" data-testid="bulk-progress">
+          <div className="flex items-center gap-2 text-sm font-medium text-white">
+            {!progress.finished ? <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+              : progress.failed ? <AlertCircle className="w-4 h-4 text-amber-400" /> : <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
+            <span role="status">
+              {progress.finished ? (progress.failed ? `Import complete: ${progress.failed} of ${progress.total} failed` : 'Import complete')
+                : progress.sent < 100 ? `Uploading the .zip: ${progress.sent}%`
+                : `Importing templates: ${progress.done} of ${progress.total} done`}
+            </span>
+            <span className="ml-auto font-mono text-xs text-gray-400 tabular-nums">{Math.round((progress.done / progress.total) * 100)}%</span>
+          </div>
+          <div role="progressbar" aria-label="Templates imported" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done} className="h-2 w-full overflow-hidden rounded-full bg-gray-700">
+            <div className={`h-full rounded-full transition-[width] duration-300 ${progress.failed ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+          </div>
+          {progress.current && <p className="break-all text-xs text-gray-400">Now: {progress.current}</p>}
+        </div>
+      )}
+      {((busy && !progress) || status) && (
         <p role="status" className={`flex items-center gap-2 text-sm ${status.startsWith('Failed') ? 'text-red-400' : 'text-gray-300'}`}>
           {busy && <Loader2 className="w-4 h-4 animate-spin" />}{status || 'Working…'}
         </p>

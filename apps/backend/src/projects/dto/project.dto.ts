@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEnum, IsDateString, IsObject, IsArray, IsInt, IsIn, ValidateNested, IsEmail, MaxLength, ValidateIf, Matches } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsDateString, IsObject, IsArray, IsInt, IsIn, ValidateNested, IsEmail, MaxLength, ValidateIf, Matches, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TemplateCategory, TemplateSubType, ComplianceType } from '@prisma/client';
 
@@ -153,6 +153,10 @@ export class CreateProjectDto {
   loc?: string;
 
   @IsOptional()
+  @IsBoolean()
+  aiFeatures?: boolean;
+
+  @IsOptional()
   @IsString()
   externalInternal?: string;
 
@@ -202,7 +206,8 @@ export class UpdateProjectDto {
   @IsDateString()
   startDate?: string;
 
-  @IsOptional()
+  // Empty means "no end date": the edit forms send the field as it stands.
+  @ValidateIf((_, v) => v !== undefined && v !== null && v !== '')
   @IsDateString()
   endDate?: string;
 
@@ -304,6 +309,10 @@ export class UpdateProjectDto {
   @MaxLength(30)
   @Matches(/^\s*(\d[\d,._ ]*)?$/, { message: 'LOC must be a number of lines of code' })
   loc?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  aiFeatures?: boolean;
 
   @IsOptional()
   @IsString()

@@ -210,6 +210,9 @@ async function resetDatabase(
         impact: v.impact,
         remediation: v.remediation,
         references: v.references,
+        cveId: v.cveId,
+        cweId: v.cweId,
+        category: v.category,
         source: 'imported',
       })),
     });

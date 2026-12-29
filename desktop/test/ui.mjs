@@ -4,7 +4,9 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import JSZip from 'jszip';
 import { _electron } from 'playwright-core';
+import { wordTemplate } from './scenario.mjs';
 
 const [program, folder, ...args] = process.argv.slice(2);
 if (!program || !folder) throw new Error('Give the program and an empty folder');
@@ -168,13 +170,20 @@ await check('unsaved changes are noticed', async () => {
   await win.waitForURL(/\/reports/);
 });
 
-await check('template .zip upload offered', async () => {
+await check('template .zip import shows how far it is, and that it has finished', async () => {
+  const names = ['PCI', 'VAPT', 'CERT-IN', 'NPCI'].flatMap((c) => ['Web', 'API', 'Mobile', 'Thick Client', 'Network', 'SCR'].map((t) => `${c}/${t}.docx`));
+  const template = await wordTemplate();
+  const zip = new JSZip();
+  for (const name of names) zip.file(name, template);
+  const file = path.join(folder, 'templates.zip');
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
   await nav('Reports');
-  await win.locator('text=/\\.zip/i').first().waitFor().catch(async () => {
-    await win.getByRole('button', { name: /upload template/i }).first().click();
-    await win.locator('text=/\\.zip/i').first().waitFor();
-    await win.keyboard.press('Escape');
-  });
+  await win.getByRole('button', { name: /upload template/i }).first().click();
+  await win.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+  await win.getByRole('button', { name: `Import ${names.length} template(s)` }).click();
+  await win.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
+  const done = await win.getByRole('progressbar', { name: 'Templates imported' }).getAttribute('aria-valuenow');
+  expect(done === String(names.length), `the bar ends at ${done}`);
 });
 
 await check('Cyberdigest without the verification tab', async () => {

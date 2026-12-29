@@ -142,6 +142,22 @@ jobs:
           if (-not (Get-ChildItem "$data\backups")) { throw 'No database backup was made before the upgrade' }
           Write-Host "Upgraded to $env:NEXT_VERSION and restarted, with a backup"
           Get-Process PMIS -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Uninstalling keeps the data, unless asked to delete it
+        shell: pwsh
+        run: |
+          Get-Process PMIS, postgres, node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$env:LOCALAPPDATA\Programs\PMIS\*" } | Stop-Process -Force
+          $program = "$env:LOCALAPPDATA\Programs\PMIS"
+          $data = "$env:LOCALAPPDATA\PMIS"
+          if (-not (Test-Path "$data\pgdata\PG_VERSION")) { throw 'There is no data to test with' }
+          # _?= makes the uninstaller run in place, so that waiting for it waits for the whole uninstall. It must come last.
+          Start-Process "$program\Uninstall PMIS.exe" -ArgumentList '/S', "_?=$program" -Wait
+          if (Test-Path "$program\PMIS.exe") { throw 'PMIS was not uninstalled' }
+          if (-not (Test-Path "$data\pgdata\PG_VERSION")) { throw 'A plain uninstall removed the data' }
+          Write-Host 'ok    uninstall keeps the data'
+          Start-Process (Get-ChildItem desktop/.build/dist-next/PMIS-Setup-*.exe).FullName -ArgumentList '/S' -Wait
+          Start-Process "$program\Uninstall PMIS.exe" -ArgumentList '/S', '--delete-app-data', "_?=$program" -Wait
+          if (Test-Path $data) { throw "The data is still there: $(Get-ChildItem $data -Name)" }
+          Write-Host 'ok    uninstall --delete-app-data removes it'
       - name: Build the installer to download
         working-directory: desktop/shell
         shell: pwsh

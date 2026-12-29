@@ -65,6 +65,16 @@ describe('project export and import', () => {
     }
   });
 
+  it('carries the AI Features tick, and a file made before it existed means no', async () => {
+    for (const [stored, subType, expected] of [[true, 'WEB', true], [undefined, 'WEB', false], [true, 'NETWORK', false]] as const) {
+      const { service, tx } = setup(true);
+      (service as any).prisma.project.findUnique.mockResolvedValue({ ...source, subType, category: 'VAPT', aiFeatures: stored });
+      const { file } = await service.export('p1', undefined, user, actor);
+      await service.import(file, undefined, user, actor);
+      expect(tx.project.create.mock.calls[0][0].data.aiFeatures).toBe(expected);
+    }
+  });
+
   it('never writes to the shared Vulnerability DB: a different or missing entry becomes a copy owned by the project', async () => {
     const { service, tx } = setup(false);
     const { file } = await service.export('p1', undefined, user, actor);
@@ -121,4 +131,16 @@ describe('project file size limits', () => {
     const long = await file(`{"format":"pmis-project","version":1,"x":"${'a'.repeat(70 * 1024 * 1024)}"}`);
     await expect(readPackage(long)).rejects.toThrow('too large');
   }, 60_000);
+});
+
+// A short file must not turn into a short authentication tag, which is far easier to forge.
+it('refuses an encrypted project file cut short inside its header', async () => {
+  const whole = await writePackage({ project: {}, findings: [] } as any, new Map(), 'a long passphrase');
+  const crypto = require('crypto');
+  const spy = jest.spyOn(crypto, 'createDecipheriv');
+  for (const length of [8, 24, 36, 40, 52]) {
+    await expect(readPackage(whole.subarray(0, length), 'a long passphrase')).rejects.toThrow('damaged');
+  }
+  for (const call of spy.mock.calls) expect(call[3]).toEqual({ authTagLength: 16 });
+  spy.mockRestore();
 });

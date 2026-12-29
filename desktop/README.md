@@ -137,7 +137,7 @@ run the installer again; data is not touched.
 
 ## Data
 
-Each Windows user's database, files and logs are in `%LOCALAPPDATA%\PMIS`. Uninstalling keeps them. The database password is
+Each Windows user's database, files and logs are in `%LOCALAPPDATA%\PMIS`. Uninstalling keeps them, unless you answer Yes when the Windows uninstaller asks whether to delete all data (the default is No; a silent uninstall needs `--delete-app-data`). Updates and repair installs never delete it. Removing a Linux package keeps the data: delete `~/.local/share/PMIS` to remove it. The database password is
 encrypted with the Windows credential store; the database and files themselves are not encrypted, so use BitLocker.
 
 ## Installer contents

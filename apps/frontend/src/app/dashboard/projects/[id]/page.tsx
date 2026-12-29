@@ -1,5 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
+import { AiFeaturesField } from '@/components/ai-features-field';
+import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { ExportProjectButton } from '@/components/project-transfer';
 import { createPortal } from 'react-dom';
@@ -152,6 +154,7 @@ interface Project {
   loginSystemTypes?: string;
   applicationNature?: string;
   testingLimitation?: string;
+  aiFeatures?: boolean;
   mobilePlatform?: string;
   sha1?: string;
   codeLocation?: string;
@@ -194,7 +197,7 @@ const CHANGE_LABELS: Record<string, string> = {
   applicationDetails: 'Application Details', testingType: 'Testing Type', loginSystemTypes: 'Login Systems',
   applicationNature: 'Application Nature', testingLimitation: 'Testing Limitation', mobilePlatform: 'Android/iOS',
   sha1: 'SHA-1', codeLocation: 'Code Location', systemUsername: 'Scanning System Username', systemHostname: 'Scanning System Hostname', loc: 'Line of Code (LOC)', externalInternal: 'Scope Exposure', networkActivityType: 'Network Activity Type',
-  totalScopeCount: 'Total Scope Count', networkScope: 'Network Scope', quarter: 'Quarter/Frequency',
+  totalScopeCount: 'Total Scope Count', networkScope: 'Network Scope', quarter: 'Quarter/Frequency', aiFeatures: 'AI Features',
 };
 
 const REPORT_BLOCKED_MESSAGE = 'Add findings, or set the project status to Compliant, before generating a report.';
@@ -203,7 +206,7 @@ const changeLabel = (field: string) =>
   field.startsWith('customFieldValues.') ? field.slice('customFieldValues.'.length) : CHANGE_LABELS[field] || field;
 
 const changeValue = (v: unknown) =>
-  v === null || v === undefined ? 'empty' : typeof v === 'string' ? v : JSON.stringify(v);
+  v === null || v === undefined ? 'empty' : typeof v === 'string' ? v : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : JSON.stringify(v);
 
 interface SiteMapImportStatus {
   id: string;
@@ -759,6 +762,9 @@ export default function ProjectDetailPage() {
               <InfoField label="Testing Type" value={project.testingType || 'N/A'} changes={changesFor('testingType')} />
               <InfoField label="Login Systems" value={project.loginSystemTypes || 'N/A'} changes={changesFor('loginSystemTypes')} />
             </>
+          )}
+          {asksAboutAiFeatures(project.subType) && (
+            <InfoField label="AI Features" value={project.aiFeatures ? 'Yes' : 'No'} changes={changesFor('aiFeatures')} />
           )}
           {project.subType === 'MOBILE' && (
             <InfoField label="Android/iOS" value={project.mobilePlatform || 'N/A'} changes={changesFor('mobilePlatform')} />
@@ -1324,6 +1330,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
   });
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const [aiFeatures, setAiFeatures] = useState(Boolean(project.aiFeatures));
 
   // Defends against rows saved before a past validation bug, which could
   // store malformed entries (e.g. []) instead of {ip, domainHostname, purpose}.
@@ -1389,6 +1396,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
     setSubmitting(true);
     try {
       const payload: any = { ...form, customFieldValues };
+      if (asksAboutAiFeatures(project.subType)) payload.aiFeatures = aiFeatures;
       if (!canEditStartDate || !form.startDate) delete payload.startDate;
       payload.totalScopeCount = form.totalScopeCount ? parseInt(form.totalScopeCount, 10) : undefined;
       if (project.subType === 'NETWORK') payload.networkScope = networkScope;
@@ -1542,6 +1550,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                 </div>
               </>
             )}
+            {asksAboutAiFeatures(project.subType) && <AiFeaturesField checked={aiFeatures} onChange={setAiFeatures} />}
             {(project.subType === 'MOBILE' || project.subType === 'THICK_CLIENT' || project.subType === 'SCR') && (
               <div>
                 <label className={labelCls}>SHA-1</label>

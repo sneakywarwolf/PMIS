@@ -1,6 +1,23 @@
 # Changelog
 
-## 1.1.8 (Unreleased)
+## 1.1.9 (2026-12-30)
+
+- Change: **new default Vulnerability Library** of 349 entries (240 Application/API, 109 Network) with CVSS vectors and CWE IDs. **It replaces the library in existing installations on upgrade**: the entries in use before are retired, including edited and own entries; findings and reports that use them are unchanged, and requests waiting for approval are kept.
+- Fix: saving an edit of a project that has no end date was refused ("endDate must be a valid ISO 8601 date string").
+- New: **AI Features** tick box on Web, API, Mobile and Thick Client projects, and the conditional block `{#AI}...{/AI}` for Word templates: its content is printed only when the box is ticked. Network and SCR projects are not asked and never print it. Existing projects start unticked. It is carried by project export and import.
+- Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
+- Change: the report generation date (`{Month DD, YYYY}` in templates) is now YYYY-MM-DD by default, like 2026-10-05. A format other than the old default that was chosen in Settings > Formatting stays.
+- New: project cards show the compliance and testing type and the date range, say why *Report* is unavailable, and keep *Delete* in a menu; the list can be sorted; a project can be opened from the keyboard.
+- Change: the project under the pointer on the Projects page is clearly highlighted, in the theme's accent colour, in grid and table view.
+- New: **search and filters in Reports > Browse Templates**: search by name, Compliance Type, Testing Type, Word or Excel, and Active or Draft, and filter by testing type and status. Each template is titled by what it is for, with its name below.
+- Fix: **bulk template import shows live progress**: the upload percentage, how many templates are done and which one is being checked, and a result that stays. It is still shown after leaving the Reports page and coming back.
+- Fix: the calendar button in date fields was nearly invisible on the dark themes. It is now drawn in each theme's accent colour.
+- New (desktop, Windows): uninstalling can also delete all PMIS data, settings included. It asks, keeps the data by default, and never deletes during an update or a repair.
+- Security: updated dependencies with published advisories: `ws`, `engine.io`, `engine.io-client`, `socket.io-adapter`, `axios`, `semver` and Next.js (15.5.31).
+- Security: the backend image no longer contains npm, whose bundled `tar` has published advisories. Inside the container use `prisma` and `node` directly, not `npm` or `npx`.
+- Security: an encrypted project file must carry a full-length authentication tag.
+
+## 1.1.8 (2026-12-29)
 
 - New: **Desktop edition** (single user, no Docker), Windows first. Built from the same code as the server product, with a bundled PostgreSQL, local file storage and no login screen. Linux (.deb, AppImage) packages are built and tested in CI. macOS is not released.
   - Report Contacts page (Tester, Team Lead, Manager/AVP); settings and pages that have no meaning for one user are left out, including Logout, the inactivity sign-out and the retention periods; nothing is deleted by age.
