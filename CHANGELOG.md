@@ -2,6 +2,9 @@
 
 ## 1.1.9 (Unreleased)
 
+- Security: updated dependencies with published advisories: `ws`, `engine.io`, `engine.io-client`, `socket.io-adapter`, `axios`, `semver` and Next.js (15.5.31).
+- Security: the backend image no longer contains npm, whose bundled `tar` has published advisories. Inside the container use `prisma` and `node` directly, not `npm` or `npx`.
+- Security: an encrypted project file must carry a full-length authentication tag.
 - New (desktop, Windows): uninstalling can also delete all PMIS data, settings included. It asks, keeps the data by default, and never deletes during an update or a repair.
 - Fix: the new default severity colours and date formats of 1.1.8 did not appear on an installation that had saved any setting before, because saving stored every default. A one-time database migration moves values still equal to an old default; a colour or format that was chosen stays.
 

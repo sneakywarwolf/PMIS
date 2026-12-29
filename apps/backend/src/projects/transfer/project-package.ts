@@ -61,7 +61,8 @@ function decrypt(file: Buffer, passphrase?: string): Buffer {
   if (!passphrase) throw bad('This file is protected. Enter its passphrase.');
   const at = MAGIC.length;
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key(passphrase, file.subarray(at, at + 16)), file.subarray(at + 16, at + 28));
+    // The tag length is fixed: a cut-off file would otherwise give a short tag, which Node accepts and is weak.
+    const decipher = createDecipheriv('aes-256-gcm', key(passphrase, file.subarray(at, at + 16)), file.subarray(at + 16, at + 28), { authTagLength: 16 });
     decipher.setAuthTag(file.subarray(at + 28, at + 44));
     return Buffer.concat([decipher.update(file.subarray(at + 44)), decipher.final()]);
   } catch {

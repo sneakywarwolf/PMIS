@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Runs BEFORE `prisma migrate deploy` (see `npm run db:migrate` and the Docker CMD).
+ * Runs BEFORE `prisma migrate deploy` (see the db:migrate script and the Docker CMD).
  *
  * The 61 incremental migrations that preceded 1.1.3 were replaced by one baseline. A database created before that has some or
  * all of them recorded in `_prisma_migrations` but not the baseline, and the baseline would fail on it ("table already

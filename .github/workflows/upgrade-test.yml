@@ -31,7 +31,7 @@ jobs:
           done
           mkdir old && git archive "$FROM" apps/backend/prisma | tar x -C old
           docker compose build backend
-          docker compose run --rm -v "$PWD/old/apps/backend/prisma:/old:ro" backend npx prisma migrate deploy --schema=/old/schema.prisma
+          docker compose run --rm -v "$PWD/old/apps/backend/prisma:/old:ro" backend prisma migrate deploy --schema=/old/schema.prisma
           docker compose up -d --build
           for i in $(seq 1 90); do
             curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null && break
@@ -40,4 +40,4 @@ jobs:
           docker compose logs backend | tee backend.log | tail -n 40
           curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null
           grep -q 'recorded as applied' backend.log
-          docker compose exec -T backend npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+          docker compose exec -T backend prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code

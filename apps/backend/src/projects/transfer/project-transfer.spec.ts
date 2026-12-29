@@ -122,3 +122,15 @@ describe('project file size limits', () => {
     await expect(readPackage(long)).rejects.toThrow('too large');
   }, 60_000);
 });
+
+// A short file must not turn into a short authentication tag, which is far easier to forge.
+it('refuses an encrypted project file cut short inside its header', async () => {
+  const whole = await writePackage({ project: {}, findings: [] } as any, new Map(), 'a long passphrase');
+  const crypto = require('crypto');
+  const spy = jest.spyOn(crypto, 'createDecipheriv');
+  for (const length of [8, 24, 36, 40, 52]) {
+    await expect(readPackage(whole.subarray(0, length), 'a long passphrase')).rejects.toThrow('damaged');
+  }
+  for (const call of spy.mock.calls) expect(call[3]).toEqual({ authTagLength: 16 });
+  spy.mockRestore();
+});
