@@ -121,6 +121,32 @@ jobs:
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           if (-not (Test-Path $broken)) { throw 'Running the installer again did not restore a missing file' }
           if (-not (Test-Path "$env:LOCALAPPDATA\PMIS\pgdata\PG_VERSION")) { throw 'The repair removed user data' }
+      - name: Download now, install when PMIS is closed
+        shell: pwsh
+        run: |
+          $server = Start-Process node -ArgumentList 'desktop/test/fake-releases.mjs', 'desktop/.build/dist-next', '45200' -PassThru
+          $env:PMIS_UPDATE_API = 'http://127.0.0.1:45200/releases'
+          $data = "$env:LOCALAPPDATA\PMIS"
+          $before = Get-Content "$data\version"
+          Start-Process $env:PMIS_EXE -ArgumentList '--apply-update', '--on-close'
+          $done = $false
+          for ($i = 0; $i -lt 120 -and -not $done; $i++) {
+            Start-Sleep 5
+            if (Test-Path "$data\update-error.txt") { break }
+            $installed = (Get-Item $env:PMIS_EXE -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            $done = $installed -like "$env:NEXT_VERSION*" -and -not (Get-Process PMIS, PMIS-Setup* -ErrorAction SilentlyContinue)
+          }
+          Stop-Process -Id $server.Id
+          if (-not $done) {
+            Get-Content "$data\update-error.txt", "$data\logs\*.log" -Tail 60 -ErrorAction SilentlyContinue
+            throw "Closing PMIS did not install version $env:NEXT_VERSION"
+          }
+          Start-Sleep 20
+          if (Get-Process PMIS -ErrorAction SilentlyContinue) { throw 'PMIS started again after an install-on-close' }
+          if ((Get-Content "$data\version") -ne $before) { throw 'The new version ran, although PMIS was to stay closed' }
+          Write-Host "Version $env:NEXT_VERSION went in as PMIS closed, and PMIS stayed closed"
+          # Back to the older version for the update that restarts.
+          Start-Process (Get-ChildItem desktop/.build/dist-test/PMIS-Setup-*.exe).FullName -ArgumentList '/S' -Wait
       - name: Upgrade through the app's own updater
         shell: pwsh
         run: |

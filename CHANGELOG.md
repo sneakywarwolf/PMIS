@@ -2,6 +2,7 @@
 
 ## 1.1.11
 
+- New (desktop): when a newer version exists, About has an **Update now** button with a menu: download now and install when PMIS is closed, or schedule a date and time. A waiting update can be cancelled, and its signature is checked again before it is installed.
 - Change: *Check for updates* only checks. Where a server has an updater configured, PMIS asks before starting the update; it used to schedule it at once.
 - Change: About says plainly when a server cannot install updates itself, and the documentation explains how to upgrade a Docker installation.
 
