@@ -1,5 +1,6 @@
 'use client';
 
+import { ScopeChip } from '@/components/scope-warning';
 import { categoryOptions } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
@@ -67,6 +68,7 @@ interface Project {
   tester?: { id: string; username: string; email: string; fullName?: string | null };
   tl?: { id: string; username: string; email: string; fullName?: string | null };
   _count?: { findings: number };
+  scopeMismatches?: number;
   startDateChangedAt?: string | null;
 }
 
@@ -379,7 +381,10 @@ function ProjectsPageContent() {
 
               <div className="flex items-center justify-between text-xs text-gray-500 mb-3">
                 <span>Tester: {project.tester?.fullName || project.tester?.username}</span>
-                <span>{project._count?.findings || 0} findings</span>
+                <span className="flex items-center gap-2">
+                    <ScopeChip count={project.scopeMismatches} />
+                    {project._count?.findings || 0} findings
+                  </span>
               </div>
 
               <div className="space-y-2 mb-3" onClick={(e) => e.stopPropagation()}>
@@ -475,7 +480,7 @@ function ProjectsPageContent() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-400">{project.tester?.fullName || project.tester?.username}</td>
-                    <td className="px-4 py-3 text-sm text-white">{project._count?.findings || 0}</td>
+                    <td className="px-4 py-3 text-sm text-white"><span className="flex items-center gap-2">{project._count?.findings || 0}<ScopeChip count={project.scopeMismatches} /></span></td>
                     <td className="px-4 py-3 text-sm text-gray-400">
                       <span className="flex items-center gap-1">
                         {formatDate(project.startDate)}

@@ -479,7 +479,8 @@ export class FindingsService {
         projectId: data.projectId,
         vulnId: data.vulnId,
         projectVulnId: data.projectVulnId,
-        testerNotes: data.testerNotes,
+        // Free text the database requires: a request without it is a finding without notes, not a server error.
+        testerNotes: data.testerNotes ?? '',
         evidencePaths: data.evidencePaths ? assertPocKeys(data.evidencePaths) : [],
         affectedInstances: data.affectedInstances || [],
         authenticationType: data.authenticationType,

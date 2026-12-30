@@ -472,6 +472,20 @@ await check('each menu entry is one Tab stop, and the menu can be skipped', asyn
   expect(new Set(stops).size === stops.length, `repeated stops: ${stops}`);
 });
 
+await check('findings outside the scope are pointed out on the project and in the list', async () => {
+  const made = await call('POST', '/projects', { name: 'Scoped', clientName: 'Fence Co', scope: 'https://app.fence.test', startDate: '2026-03-01', category: 'VAPT', subType: 'WEB', complianceType: 'VAPT' });
+  const library = await call('GET', '/vulnerabilities');
+  const vulnerability = (Array.isArray(library) ? library : library.items ?? library.data)[0];
+  await call('POST', '/findings', { projectId: made.id, vulnId: vulnerability.id, affectedInstances: ['https://app.fence.test/login', 'https://other.fence.test/'] });
+  await page.goto(`${site}/dashboard/projects/${made.id}`);
+  const warning = page.getByRole('alert').filter({ hasText: 'do not match' });
+  await warning.waitFor();
+  expect((await warning.innerText()).includes('https://other.fence.test/') && !(await warning.innerText()).includes('app.fence.test/login'), await warning.innerText());
+  await page.getByText('Outside scope').waitFor();
+  await openProjects();
+  await page.locator('.card-hover', { hasText: 'Scoped' }).getByText('Scope mismatch').waitFor();
+});
+
 await check('no field or label shares an id, and every linked label reaches a control', async () => {
   const bad = [];
   for (const where of ['projects', 'projects/new', `projects/${project}`, 'reports', 'vulnerabilities', 'users', 'profile', 'settings', 'cyberdigest']) {

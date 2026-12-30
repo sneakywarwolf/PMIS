@@ -1,5 +1,6 @@
 'use client';
 export const dynamic = 'force-dynamic';
+import { ScopeWarning, OutOfScopeBadge } from '@/components/scope-warning';
 import { categoryOptions } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
@@ -105,6 +106,8 @@ const pocFileLabel = (path: string) => path.replace(/^poc\/[0-9a-f-]{36}_/, '');
 
 interface Finding {
   id: string;
+  /** Affected instances that are not in the project's scope. */
+  outOfScope?: string[];
   projectId: string;
   vulnId: string;
   vulnerability: Vulnerability;
@@ -130,6 +133,7 @@ interface Finding {
 }
 
 interface Project {
+  scopeUnchecked?: boolean;
   id: string;
   name: string;
   clientName: string;
@@ -692,6 +696,9 @@ export default function ProjectDetailPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Above the details, so that it is seen when the project is opened. */}
+      <ScopeWarning findings={project.findings} unchecked={project.scopeUnchecked} />
 
       {/* Project Info Card */}
       <div className="glass-card rounded-xl p-5 space-y-4">
@@ -1834,6 +1841,7 @@ function FindingCard({ finding, index, canEdit, canDelete, network, typeIndicato
             <span className="px-2 py-0.5 rounded-full text-xs font-medium border" style={sev.badgeStyle(severity)}>
               {sev.label(severity)}
             </span>
+            <OutOfScopeBadge instances={finding.outOfScope} />
             {!network && finding.classification && (
               <span className="px-2 py-0.5 rounded-full text-xs font-medium border bg-cyan-500/10 text-cyan-400 border-cyan-500/20">
                 {finding.classification}
@@ -1948,9 +1956,14 @@ function FindingCard({ finding, index, canEdit, canDelete, network, typeIndicato
                 <div>
                   <p className="text-gray-500 text-xs">Affected Instances</p>
                   <div className="flex flex-wrap gap-2 mt-1">
-                    {finding.affectedInstances.map((inst, i) => (
-                      <span key={i} className="px-2 py-0.5 rounded bg-gray-800 text-xs text-gray-300">{inst}</span>
-                    ))}
+                    {finding.affectedInstances.map((inst, i) => {
+                      const out = finding.outOfScope?.includes(inst);
+                      return (
+                        <span key={i} title={out ? 'Not in the project scope' : undefined} className={`px-2 py-0.5 rounded text-xs ${out ? 'border border-amber-500/60 bg-amber-500/15 text-amber-300' : 'bg-gray-800 text-gray-300'}`}>
+                          {inst}{out && <span className="sr-only"> (not in the project scope)</span>}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}
