@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
@@ -30,4 +31,14 @@ test('a start during an install says so instead of naming a missing file', () =>
   assert.equal(startFailure(error, { platform: 'win32', programComplete: false }).title, 'PMIS is still being installed');
   assert.deepEqual(startFailure(error, { platform: 'win32', programComplete: true }), { title: 'PMIS could not start', detail: error.message });
   assert.equal(startFailure(error, { platform: 'linux', programComplete: false }).title, 'PMIS could not start');
+});
+
+test('every file the shell loads is packaged with it', () => {
+  const shell = new URL('../shell/', import.meta.url);
+  const packaged = JSON.parse(readFileSync(new URL('package.json', shell), 'utf8')).build.files;
+  for (const name of packaged.filter((n) => n.endsWith('.cjs'))) {
+    for (const [, loaded] of readFileSync(new URL(name, shell), 'utf8').matchAll(/require\('\.\/([\w-]+\.cjs)'\)/g)) {
+      assert.ok(packaged.includes(loaded), `${name} loads ${loaded}, which is not packaged`);
+    }
+  }
 });

@@ -203,13 +203,14 @@ export class UpdateService implements OnModuleInit {
   }
 
   /**
-   * "Check for updates": always a fresh check. When an Admin runs it and a newer version exists, the update is
-   * scheduled for now (the 20s tick runs it), reusing schedule()'s guards. Other roles only get the status.
-   * If an update cannot be started (no updater configured, one already running) the check result is still returned.
+   * "Check for updates": always a fresh check, and by itself nothing more. With `install`, which the About page sends
+   * only after the person has confirmed, a newer version is scheduled for now (the 20s tick runs it), reusing
+   * schedule()'s guards. If it cannot be started (no updater configured, one already running) the check result is
+   * still returned.
    */
-  async checkAndUpdate(isAdmin: boolean, userId: string, canInstall: boolean = isAdmin) {
+  async checkAndUpdate(isAdmin: boolean, userId: string, canInstall: boolean = isAdmin, install = false) {
     const status = await this.getStatus(true, isAdmin);
-    if (!canInstall || !status.latest?.available || !status.updaterConfigured) return status;
+    if (!install || !canInstall || !status.latest?.available || !status.updaterConfigured) return status;
     if (status.update.status === 'SCHEDULED' || status.update.status === 'IN_PROGRESS') return status;
     try {
       await this.schedule(new Date().toISOString(), userId);

@@ -18,9 +18,9 @@ export class UpdateController {
   }
 
   @Post('check')
-  @ApiOperation({ summary: 'Force a fresh check for a newer version; when an Admin checks and one is available, the update starts right away' })
-  check(@CurrentUser('role') role: UserRole, @CurrentUser('id') userId: string) {
-    return this.updates.checkAndUpdate(role === UserRole.ADMIN, userId, permissionRules.can(role, 'updates.install_now'));
+  @ApiOperation({ summary: 'Force a fresh check for a newer version; with { install: true }, also start an available update right away' })
+  check(@CurrentUser('role') role: UserRole, @CurrentUser('id') userId: string, @Body('install') install?: unknown) {
+    return this.updates.checkAndUpdate(role === UserRole.ADMIN, userId, permissionRules.can(role, 'updates.install_now'), install === true);
   }
 
   @Post('schedule')

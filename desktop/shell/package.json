@@ -1,7 +1,7 @@
 {
   "name": "pmis-desktop",
   "productName": "PMIS",
-  "version": "1.1.10",
+  "version": "1.1.11",
   "private": true,
   "description": "PMIS desktop edition",
   "author": "Sneakywarwolf",
@@ -15,7 +15,7 @@
   },
   "build": {
     "appId": "io.github.sneakywarwolf.pmis",
-    "files": ["main.cjs", "update.cjs", "install.cjs", "features.cjs", "preload.cjs", "picker.cjs", "picker.html", "picker.js", "picker-preload.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
+    "files": ["main.cjs", "update.cjs", "install.cjs", "pending.cjs", "features.cjs", "preload.cjs", "picker.cjs", "picker.html", "picker.js", "picker-preload.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
     "afterPack": "./after-pack.cjs",
     "electronLanguages": ["en-US"],
     "fileAssociations": [

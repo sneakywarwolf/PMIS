@@ -31,7 +31,8 @@ function parseSelections(raw: unknown): BulkSelection[] {
     }
     if (!(Object.values(TemplateCategory) as unknown[]).includes(i.category)) throw new BadRequestException(`"${i.path}": choose a Compliance Type.`);
     for (const subType of i.subTypes) assertValidClassification(i.category, subType);
-    return { path: i.path, category: i.category, subTypes: [...new Set<TemplateSubType>(i.subTypes)] };
+    // A file can be held back as a draft while the others are activated.
+    return { path: i.path, category: i.category, subTypes: [...new Set<TemplateSubType>(i.subTypes)], activate: i.activate !== false };
   });
 }
 

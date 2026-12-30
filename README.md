@@ -31,11 +31,27 @@ Open http://localhost:3000, sign in as `admin` with that password, and set a new
 
 **Prebuilt images:** instead of building, you can pull `sneakywarwolf/pmis-backend` and `sneakywarwolf/pmis-frontend` from Docker Hub with no source checkout: download `docker-compose.yml` and `.env.example`, set the secrets, then run `docker pull sneakywarwolf/pmis-frontend:latest`, `docker pull sneakywarwolf/pmis-backend:latest`, `docker compose pull` and `docker compose up -d --no-build`. Full commands: [Install from Docker Hub](https://sneakywarwolf.github.io/PMIS/installation.html#dockerhub). The `latest` images follow the newest release. Use v1.1.9 or later: earlier images carry dependency advisories that it fixes.
 
+## Upgrading a Docker installation
+
+A standard Docker installation does not update itself from the About page. [Back up](https://sneakywarwolf.github.io/PMIS/deployment.html#backup), then on the host:
+
+```bash
+# Prebuilt images: set PMIS_VERSION in .env to the new release if you pin it, then
+docker compose pull
+docker compose up -d --no-build
+
+# Built from source:
+git pull
+docker compose up -d --build
+```
+
+Database migrations run when the backend starts. See [Upgrading](https://sneakywarwolf.github.io/PMIS/deployment.html#upgrade).
+
 ## Desktop edition
 
 For one person on one computer: no Docker, no login, data kept locally. It is built from the same code as the server product and produces the same reports for the cases CI compares. **Download it from the [releases page](https://github.com/sneakywarwolf/PMIS/releases) (first released in v1.1.8).** The installers are not code-signed. Windows x64 is the primary target. Linux packages (.deb, AppImage; x64 and ARM64) are built and tested in CI but have not been run on real machines. macOS is not released.
 
-It includes encrypted backup and restore, signed updates on Windows and Linux, and project export/import to and from a server installation. Uninstalling keeps your data unless you choose to delete it (Windows). Changes in v1.1.10: [release notes](release-notes/v1.1.10.md) and [changelog](CHANGELOG.md).
+It includes encrypted backup and restore, signed updates on Windows and Linux (now, when you close PMIS, or at a time you choose), and project export/import to and from a server installation. Uninstalling keeps your data unless you choose to delete it (Windows). Changes in v1.1.11: [release notes](release-notes/v1.1.11.md) and [changelog](CHANGELOG.md).
 
 See [Desktop edition](https://sneakywarwolf.github.io/PMIS/desktop.html) for users and [desktop/README.md](desktop/README.md) for building, signing updates and releasing.
 

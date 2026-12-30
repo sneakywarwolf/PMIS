@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.11
+
+- New: **Import and approve all** for bulk template upload, with a review first: approve, keep as draft or leave out each file, and keep or replace the template it would supersede. It replaces the *Activate templates that pass validation* tick box.
+- New (desktop): when a newer version exists, About has an **Update now** button with a menu: download now and install when PMIS is closed, or schedule a date and time. A waiting update can be cancelled, and its signature is checked again before it is installed.
+- Change: *Check for updates* only checks. Where a server has an updater configured, PMIS asks before starting the update; it used to schedule it at once.
+- Change: About says plainly when a server cannot install updates itself, and the documentation explains how to upgrade a Docker installation.
+
 ## 1.1.10
 
 - Fix (desktop): before closing to install an update, PMIS says that it starts again by itself. Opened while still installing on Windows, it says so instead of naming a missing file.

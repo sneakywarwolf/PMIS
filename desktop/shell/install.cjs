@@ -50,9 +50,10 @@ const finished = (child) => new Promise((resolve, reject) => {
 });
 const startAgain = (program, args) => spawn(program, args.filter((a) => a !== '--apply-update'), { detached: true, stdio: 'ignore' }).unref();
 
-async function apply({ target, installer, manifest, args, elevate, beforeRestart, env = process.env }) {
+/** @param restart  false when PMIS is being closed anyway: the update goes in and PMIS stays closed. */
+async function apply({ target, installer, manifest, args, elevate, beforeRestart, env = process.env, restart = true }) {
   if (target === 'win-x64') {
-    spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    spawn(installer, ['--updated', '/S', ...(restart ? ['--force-run'] : [])], { detached: true, stdio: 'ignore' }).unref();
     return;
   }
   if (target.endsWith('-appimage')) {
@@ -62,6 +63,7 @@ async function apply({ target, installer, manifest, args, elevate, beforeRestart
     fs.copyFileSync(installer, next);
     fs.chmodSync(next, 0o755);
     fs.renameSync(next, env.APPIMAGE);
+    if (!restart) return;
     beforeRestart();
     startAgain(env.APPIMAGE, args);
     return;
@@ -70,6 +72,7 @@ async function apply({ target, installer, manifest, args, elevate, beforeRestart
     throw new Error(`Could not ask for permission to install (${error.message}). Install it by hand: sudo apt install "${installer}"`);
   });
   if (code !== 0) throw new Error(`The update was not installed. You can install it by hand: sudo apt install "${path.resolve(installer)}"`);
+  if (!restart) return;
   beforeRestart();
   startAgain(process.execPath, args);
 }

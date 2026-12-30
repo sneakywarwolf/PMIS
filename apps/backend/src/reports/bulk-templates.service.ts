@@ -4,7 +4,7 @@ import { assertAttachmentSize } from '../common/attachment-upload';
 import { BulkEntry, conflictingPaths, readTemplateBundle } from './bulk-templates';
 import { ReportsService } from './reports.service';
 
-export type BulkSelection = { path: string; category: TemplateCategory; subTypes: TemplateSubType[] };
+export type BulkSelection = { path: string; category: TemplateCategory; subTypes: TemplateSubType[]; activate?: boolean };
 export type BulkResult = { path: string; status: 'activated' | 'uploaded' | 'failed'; message?: string };
 export type BulkProgress = { total: number; done: number; current: string | null };
 
@@ -46,10 +46,11 @@ export class BulkTemplatesService {
     const chosen = selections.map((s) => {
       const entry = byPath.get(s.path);
       if (!entry) throw new BadRequestException(`"${s.path}" is not a template in this .zip.`);
-      return { ...entry, category: s.category, subTypes: s.subTypes };
+      return { ...entry, category: s.category, subTypes: s.subTypes, activate: options.activate && s.activate !== false };
     });
-    if (options.activate && conflictingPaths(chosen).size > 0) {
-      throw new BadRequestException(`These files would replace each other; import one of them per type, or do not activate: ${[...conflictingPaths(chosen)].join(', ')}`);
+    const clashing = conflictingPaths(chosen.filter((c) => c.activate));
+    if (clashing.size > 0) {
+      throw new BadRequestException(`These files would replace each other; activate only one of them per type: ${[...clashing].join(', ')}`);
     }
 
     const results: BulkResult[] = [];
@@ -81,7 +82,7 @@ export class BulkTemplatesService {
         file, entry.name, entry.category, entry.subTypes[0], options.effectiveFrom, null,
         actor.id, actor.ipAddress, actor.userAgent, entry.reportFormat ?? ReportFormat.WORD, entry.subTypes.slice(1),
       );
-      if (!options.activate) return { path: entry.path, status: 'uploaded' };
+      if (!entry.activate) return { path: entry.path, status: 'uploaded' };
       if (!template.validation?.canActivate) {
         const missing = template.validation?.missingMandatory?.join(', ');
         return { path: entry.path, status: 'uploaded', message: `Not activated: it has validation problems${missing ? ` (missing ${missing})` : ''}. Review it in Browse Templates.` };

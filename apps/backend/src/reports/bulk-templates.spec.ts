@@ -96,6 +96,15 @@ describe('bulk template upload', () => {
     await expect(service.import(await zipOf(['a.docx', 'b.docx']), [pick('a.docx'), pick('b.docx')], options, actor)).rejects.toThrow('replace each other');
     expect(reports.uploadTemplate).not.toHaveBeenCalled();
   });
+
+  it('a file held back stays a draft, and does not count as a clash', async () => {
+    const pick = (path: string) => ({ path, category: 'VAPT' as const, subTypes: ['WEB' as const] });
+    const reports = { uploadTemplate: jest.fn().mockResolvedValue({ id: 't', validation: { canActivate: true } }), activateTemplate: jest.fn() };
+    const service = new BulkTemplatesService(reports as any);
+    const { results } = await service.import(await zipOf(['a.docx', 'b.docx']), [pick('a.docx'), { ...pick('b.docx'), activate: false }], options, actor);
+    expect(results.map((r) => r.status)).toEqual(['activated', 'uploaded']);
+    expect(reports.activateTemplate).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('bulk import progress', () => {

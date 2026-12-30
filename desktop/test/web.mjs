@@ -339,6 +339,48 @@ await check('ASV takes NPCI\'s place on a new project and offers Network only', 
   expect(refused.status === 400, `an ASV Web project answered ${refused.status}`);
 });
 
+await check('Import and approve all asks first, keeps what is told to, and leaves the rest out', async () => {
+  const template = await wordTemplate();
+  const upload = async (names) => {
+    const zip = new JSZip();
+    for (const name of names) zip.file(name, template);
+    const file = path.join(folder, 'approve.zip');
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+    await page.goto(`${site}/dashboard/reports`);
+    await page.getByRole('button', { name: /upload template/i }).first().click();
+    await page.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+    await page.getByRole('button', { name: 'Import and approve all' }).click();
+  };
+  const dialog = page.getByRole('dialog', { name: 'Import and approve' });
+  const confirm = dialog.getByRole('button', { name: 'Confirm import' });
+  const active = async () => (await call('GET', '/reports/templates?category=ASV')).map((t) => t.name).sort();
+  const run = async () => {
+    await confirm.click();
+    await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
+  };
+
+  // Two files of one type: nothing can be confirmed until one of them is picked.
+  await upload(['ASV/first.docx', 'ASV/second.docx']);
+  expect(await confirm.isDisabled(), 'two templates of one type could be approved unasked');
+  await dialog.getByLabel('What to do with ASV/first.docx').selectOption('approve');
+  await run();
+  const one = await active();
+  expect(one.length === 1, `active after the first import: ${one}`);
+
+  // A newer file: keeping the existing one leaves it active.
+  await upload(['ASV/third.docx']);
+  await dialog.getByRole('button', { name: 'Keep all existing' }).click();
+  await run();
+  expect(String(await active()) === String(one), `keeping existing changed the active template: ${await active()}`);
+
+  // Replacing swaps it.
+  await upload(['ASV/fourth.docx']);
+  await dialog.getByRole('button', { name: 'Replace all existing' }).click();
+  await run();
+  const after = await active();
+  expect(after.length === 1 && after[0] !== one[0], `after replacing: ${after}`);
+});
+
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));
 
 await browser.close();
