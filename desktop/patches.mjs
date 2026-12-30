@@ -44,6 +44,17 @@ export const PATCHES = [
   { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { DesktopShortcuts } from '@/components/desktop-shortcuts';\nimport { DesktopSaved } from '@/components/desktop-saved';\nimport { DesktopRecent } from '@/components/desktop-recent';\nimport { useEffect" },
   { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n          <DesktopShortcuts />\n          <DesktopSaved />\n          <DesktopRecent />\n' },
 
+  // One person: no role under the name, no filter by Team Lead, and no colours for roles.
+  { file: LAYOUT, find: "case 'ADMIN': return 'Administrator';", replace: "case 'ADMIN': return '';" },
+  { file: PROJECTS, find: '        {isAdminOrAvp && (\n', replace: '        {false && isAdminOrAvp && (\n' },
+  { file: SETTINGS, find: 'Branding & Role Accent Colors', replace: 'Branding' },
+  { file: SETTINGS, find: '<div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">\n          {Object.keys(b.roleAccentColors)', replace: '<div className="hidden">\n          {Object.keys(b.roleAccentColors)' },
+  { file: SETTINGS, find: '{Object.entries(b.roleAccentColors).map(', replace: '{Object.entries({}).map(' },
+
+  // The last backup, and one a click away, at the foot of the menu.
+  { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackup } from '@/components/desktop-backup';\nimport { useEffect" },
+  { file: LAYOUT, find: '          {/* Bottom */}\n          <div className="p-2 border-t border-cyber-border">\n', replace: '          {/* Bottom */}\n          <div className="p-2 border-t border-cyber-border">\n            {!slim && <DesktopBackup />}\n' },
+
   // Cyberdigest without the Verification & source health tab.
   {
     file: CYBERDIGEST,

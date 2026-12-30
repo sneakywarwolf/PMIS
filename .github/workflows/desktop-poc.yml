@@ -155,8 +155,10 @@ jobs:
           Start-Process $env:PMIS_EXE -ArgumentList '--apply-update'
           $data = "$env:LOCALAPPDATA\PMIS"
           $done = $false
-          for ($i = 0; $i -lt 120 -and -not $done; $i++) {
-            Start-Sleep 5
+          $banner = $false
+          for ($i = 0; $i -lt 600 -and -not $done; $i++) {
+            Start-Sleep 1
+            if (Get-Process PMIS-Setup* -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) { $banner = $true }
             if (Test-Path "$data\update-error.txt") { break }
             $done = (Get-Content "$data\version" -ErrorAction SilentlyContinue) -eq $env:NEXT_VERSION
           }
@@ -167,6 +169,7 @@ jobs:
           }
           if (-not (Get-ChildItem "$data\backups")) { throw 'No database backup was made before the upgrade' }
           Write-Host "Upgraded to $env:NEXT_VERSION and restarted, with a backup"
+          Write-Host "A window was on screen while the installer ran: $banner"
           Get-Process PMIS -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Uninstalling keeps the data, unless asked to delete it
         shell: pwsh
@@ -482,6 +485,8 @@ jobs:
         run: |
           # A fresh installation: the report scenario changed the Admin password.
           docker compose down -v
+          # The clicking below asks far more in a minute than a person would; the request limit is not what is under test.
+          printf 'services:\n  backend:\n    environment:\n      RATE_LIMIT_PER_MIN: "3000"\n      HEAVY_RATE_LIMIT_PER_MIN: "300"\n' > docker-compose.override.yml
           docker compose up -d
           for i in $(seq 1 90); do curl -fsS http://127.0.0.1:3000/api/settings/public-theme >/dev/null && break; sleep 2; done
           export ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' .env)"

@@ -472,6 +472,38 @@ await check('each menu entry is one Tab stop, and the menu can be skipped', asyn
   expect(new Set(stops).size === stops.length, `repeated stops: ${stops}`);
 });
 
+await check('no field or label shares an id, and every linked label reaches a control', async () => {
+  const bad = [];
+  for (const where of ['projects', 'projects/new', `projects/${project}`, 'reports', 'vulnerabilities', 'users', 'profile', 'settings', 'cyberdigest']) {
+    await page.goto(`${site}/dashboard/${where}`);
+    await page.waitForTimeout(1500);
+    bad.push(...(await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+      return [...ids.filter((id, i) => ids.indexOf(id) !== i), ...[...document.querySelectorAll('label[for]')].filter((l) => !l.control).map((l) => `label "${l.innerText}" reaches nothing`)];
+    })).map((x) => `${where}: ${x}`));
+  }
+  expect(bad.length === 0, bad.slice(0, 6).join(' | '));
+});
+
+await check('a page load refused for too many requests does not sign the user out', async () => {
+  let refused = 0;
+  const busy = (route) => (refused++ < 2 ? route.fulfill({ status: 429, body: '{}', contentType: 'application/json' }) : route.fallback());
+  await page.route('**/api/auth/me', busy);
+  await openProjects();
+  expect(refused > 2 && new URL(page.url()).pathname === '/dashboard/projects', `at ${page.url()} after ${refused} asks`);
+  await page.unroute('**/api/auth/me', busy);
+});
+
+// Last: it ends the session.
+await check('a session that has ended is left at once, even with typed text on screen', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  await page.getByLabel('Client Name *').click();
+  await page.keyboard.type('unsaved and unattended');
+  await page.context().clearCookies();
+  await page.keyboard.press('Control+k');
+  await page.waitForURL(/\/login/, { timeout: 15_000 });
+});
+
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));
 
 await browser.close();

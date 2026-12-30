@@ -379,6 +379,12 @@ async function offline(message, work) {
   }
 }
 
+/** Remembered for the menu's "Last backup", however the backup was made. */
+function noteBackup() {
+  change({ lastBackup: new Date().toISOString() });
+  if (!win.isDestroyed()) win.webContents.send('backed-up');
+}
+
 const fileFilters = [{ name: 'PMIS backup', extensions: ['pmisbackup'] }];
 
 async function backUp() {
@@ -391,6 +397,7 @@ async function backUp() {
   if (canceled) return;
   await assertSpace(path.dirname(filePath), await features.folderBytes(path.join(dataDir, 'pgdata')), 'back up');
   await offline('Backing up…', ({ createBackup }) => createBackup({ dataDir, target: filePath, passphrase, protector, version: app.getVersion() }));
+  noteBackup();
   await dialog.showMessageBox(win, { type: 'info', message: 'Backup saved', detail: filePath });
 }
 
@@ -520,6 +527,7 @@ async function autoBackup() {
     await createBackup({ dataDir, target: path.join(auto.folder, features.autoBackupName()), passphrase, protector, version: app.getVersion() });
     features.pruneBackups(auto.folder);
     change({ autoBackup: { ...auto, last: new Date().toISOString() } });
+    noteBackup();
   } catch (error) {
     dialog.showErrorBox('Automatic backup failed', String(error.message || error));
   }
@@ -733,8 +741,10 @@ function restoredWindow() {
 
 async function createWindow() {
   const last = restoredWindow();
+  const area = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
     ...last.bounds, show: false, title: 'PMIS',
+    minWidth: Math.min(1100, area.width), minHeight: Math.min(650, area.height),
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   win.once('ready-to-show', () => {
@@ -758,6 +768,12 @@ async function createWindow() {
   // The colour of the pixel the user clicks. The page never sees the screen image.
   fromPmis('pick-color', () => pickScreenColor({ BrowserWindow, desktopCapturer, ipcMain, screen }, __dirname));
   fromPmis('show-saved', () => { if (lastSaved && existsSync(lastSaved)) shell.showItemInFolder(lastSaved); });
+  fromPmis('backup-info', () => ({ last: preferences().lastBackup ?? preferences().autoBackup.last ?? null }));
+  ipcMain.handle('backup-now', (event) => {
+    if (event.sender !== win.webContents || new URL(event.senderFrame.url).origin !== stack?.url) return null;
+    run(backUp)();
+    return null;
+  });
   fromPmis('backup-status', () => preferences().autoBackup.frequency !== 'off');
   // The same dialogs as Preferences > Automatic backup: nothing is chosen by the page.
   fromPmis('set-up-backup', () => chooseFrequency('daily'));

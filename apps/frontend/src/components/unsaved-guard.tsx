@@ -1,6 +1,7 @@
 'use client';
 
 // Ask before leaving a page, or closing it, with typed changes that were not saved.
+import { SIGNED_OUT } from '@/lib/unsaved';
 import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useConfirm } from '@/components/confirm-provider';
@@ -62,6 +63,8 @@ export function UnsavedGuard() {
       if (unsaved() && !(window as any).pmisDesktop) { event.preventDefault(); event.returnValue = ''; }
     };
     window.addEventListener('beforeunload', unload);
+    const forget = () => edited.clear();
+    window.addEventListener(SIGNED_OUT, forget);
     (window as any).pmisLeave = ask;
     (window as any).pmisUnsaved = unsaved;
     window.addEventListener('input', note, true);
@@ -70,6 +73,7 @@ export function UnsavedGuard() {
     return () => {
       api.interceptors.response.eject(saved);
       window.removeEventListener('beforeunload', unload);
+      window.removeEventListener(SIGNED_OUT, forget);
       window.removeEventListener('input', note, true);
       window.removeEventListener('change', note, true);
       window.removeEventListener('click', click, true);

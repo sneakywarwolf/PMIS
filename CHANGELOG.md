@@ -2,6 +2,10 @@
 
 ## 1.1.13
 
+- Fix: loading a page while over the request limit, or during a server error, sent a signed-in user to the login page.
+- Fix (desktop): settings are written so that a half-written file can never reset them.
+- Desktop: the window has a smallest size; team features a single user has no use for (role under the name, Team Lead filter, role colours) are gone; the menu shows when the data was last backed up, with *Back up now*.
+- Desktop (Windows): while an update installs, a small window says so instead of nothing being on screen.
 - Fix: Ctrl+K did not find a project by its application name when it had a scope. Projects are now shown as *Application · Client* there and under *Pinned and recent*.
 - New: the server edition also asks before you leave a page, reload or close it with typed changes that were not saved.
 - Fix: severity badges are solid, with black or white text, so that Critical can be read.
