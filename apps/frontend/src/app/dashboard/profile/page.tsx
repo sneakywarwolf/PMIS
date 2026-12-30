@@ -152,8 +152,8 @@ export default function ProfilePage() {
           <h3 className="text-sm font-medium text-emerald-400 uppercase tracking-wide">Edit Profile</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs text-gray-400 mb-1">Full Name</label>
-              <input
+              <label htmlFor="f-profile-full-name" className="block text-xs text-gray-400 mb-1">Full Name</label>
+              <input id="f-profile-full-name"
                 type="text"
                 value={editForm.fullName}
                 onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
@@ -166,8 +166,8 @@ export default function ProfilePage() {
               <PhoneInput value={editForm.phone} onChange={(phone) => setEditForm({ ...editForm, phone })} />
             </div>
             <div>
-              <label className="block text-xs text-gray-400 mb-1">Designation</label>
-              <input
+              <label htmlFor="f-profile-designation" className="block text-xs text-gray-400 mb-1">Designation</label>
+              <input id="f-profile-designation"
                 type="text"
                 value={editForm.designation}
                 onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}
@@ -248,6 +248,7 @@ function PasswordInput({ label, value, onChange, visible, onToggle }: {
       <label className="block text-xs text-gray-400 mb-1">{label}</label>
       <div className="relative">
         <input
+          aria-label={label}
           type={visible ? 'text' : 'password'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -256,6 +257,7 @@ function PasswordInput({ label, value, onChange, visible, onToggle }: {
         <button
           type="button"
           onClick={onToggle}
+          aria-label={`${visible ? 'Hide' : 'Show'} ${label}`}
           className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-gray-400 hover:text-white transition-all"
         >
           {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

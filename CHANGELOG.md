@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.13
+
+- Fix: Ctrl+K did not find a project by its application name when it had a scope. Projects are now shown as *Application · Client* there and under *Pinned and recent*.
+- New: the server edition also asks before you leave a page, reload or close it with typed changes that were not saved.
+- Fix: severity badges are solid, with black or white text, so that Critical can be read.
+- Fix: form fields are linked to their labels, each menu entry is one `Tab` stop, and *Skip to content* passes the menu.
+
 ## 1.1.12
 
 - Change: Bulk upload has a redesigned card: a drop area for the `.zip`, select all or none, a filter for files that still need types, clearer rows and a result summary with failures first.

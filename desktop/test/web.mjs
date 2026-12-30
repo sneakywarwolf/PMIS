@@ -120,8 +120,8 @@ await check('pin, recent, and Ctrl+K finding search', async () => {
   await page.goto(`${site}/dashboard/projects/${project}`);
   await page.getByRole('button', { name: 'Export' }).waitFor();
   await openProjects();
-  await page.getByRole('button', { name: 'Pin Zenith Pay' }).first().click();
-  await page.getByRole('button', { name: 'Unpin Zenith Pay' }).first().waitFor();
+  await page.getByRole('button', { name: /^Pin .*Zenith Pay$/ }).first().click();
+  await page.getByRole('button', { name: /^Unpin .*Zenith Pay$/ }).first().waitFor();
   await page.keyboard.press('Control+k');
   await page.keyboard.type('quokka');
   await page.waitForTimeout(1500);
@@ -431,6 +431,45 @@ await check('the bulk upload takes a dropped .zip, selects in one click and summ
   await page.getByRole('checkbox', { name: 'Import unnamed.docx' }).uncheck();
   await page.getByRole('button', { name: 'Import 1 template(s)' }).click();
   await page.getByText('1 saved as draft').waitFor({ timeout: 120_000 });
+});
+
+await check('Ctrl+K finds a project by application name, and Critical badges can be read', async () => {
+  await openProjects();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search pages, projects and findings' }).fill('gatew');
+  await page.getByRole('option', { name: /Gateway · Zenith Pay/ }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.goto(`${site}/dashboard/vulnerabilities`);
+  const badge = page.locator('tbody span', { hasText: /^Critical$/ }).first();
+  await badge.waitFor();
+  const [text, fill] = await badge.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+  expect(text === 'rgb(255, 255, 255)' && fill === 'rgb(192, 0, 0)', `Critical is ${text} on ${fill}`);
+});
+
+await check('typed work is not left behind without asking', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  const client = page.getByLabel('Client Name *');
+  await client.click();
+  await page.keyboard.type('half typed');
+  await page.locator('aside a[href="/dashboard/reports"]').click();
+  await page.getByText('Leave without saving?').waitFor();
+  await page.getByRole('button', { name: 'Cancel' }).last().click();
+  expect(new URL(page.url()).pathname === '/dashboard/projects/new', 'it left anyway');
+  await page.locator('aside a[href="/dashboard/reports"]').click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await page.waitForURL(/reports/);
+});
+
+await check('each menu entry is one Tab stop, and the menu can be skipped', async () => {
+  await openProjects();
+  await page.waitForTimeout(800);
+  const stops = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    stops.push(await page.evaluate(() => document.activeElement.innerText.trim()));
+  }
+  expect(stops[0] === 'Skip to content', `first stop is ${stops[0]}`);
+  expect(new Set(stops).size === stops.length, `repeated stops: ${stops}`);
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

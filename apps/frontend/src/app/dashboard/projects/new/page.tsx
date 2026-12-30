@@ -174,7 +174,8 @@ export default function NewProjectPage() {
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
         <button
-          onClick={() => router.push('/dashboard/projects')}
+          aria-label="Back to Projects"
+          onClick={() => ((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.push('/dashboard/projects'))}
           className="p-2 rounded-lg bg-gray-800/50 hover:bg-gray-800 text-gray-400 transition-all"
         >
           <ArrowLeft className="w-5 h-5" />
@@ -203,8 +204,8 @@ export default function NewProjectPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className={labelCls}>Compliance Category *</label>
-              <select
+              <label htmlFor="f-new-compliance-category" className={labelCls}>Compliance Category *</label>
+              <select id="f-new-compliance-category"
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, complianceType: e.target.value, subType: testingTypesFor(e.target.value).includes(f.subType) ? f.subType : testingTypesFor(e.target.value)[0] }))}
                 className={inputCls}
@@ -213,67 +214,67 @@ export default function NewProjectPage() {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Testing Type (Platform) *</label>
-              <select value={form.subType} onChange={(e) => set('subType', e.target.value)} className={inputCls}>
+              <label htmlFor="f-new-testing-type-platform" className={labelCls}>Testing Type (Platform) *</label>
+              <select id="f-new-testing-type-platform" value={form.subType} onChange={(e) => set('subType', e.target.value)} className={inputCls}>
                 {testingTypesFor(form.category).map((v) => <option key={v} value={v}>{TESTING_TYPE_NAMES[v]}</option>)}
               </select>
             </div>
             {form.subType !== 'NETWORK' && (
               <div>
-                <label className={labelCls}>Application Name *</label>
-                <input type="text" required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} placeholder={form.subType === 'SCR' ? 'Enter Application Name' : 'e.g. Payments Portal'} />
+                <label htmlFor="f-new-application-name" className={labelCls}>Application Name *</label>
+                <input id="f-new-application-name" type="text" required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} placeholder={form.subType === 'SCR' ? 'Enter Application Name' : 'e.g. Payments Portal'} />
               </div>
             )}
             <div>
-              <label className={labelCls}>App Version</label>
-              <input type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} placeholder="e.g. 4.2.1" />
+              <label htmlFor="f-new-app-version" className={labelCls}>App Version</label>
+              <input id="f-new-app-version" type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} placeholder="e.g. 4.2.1" />
             </div>
             <div>
-              <label className={labelCls}>Client Name *</label>
-              <input type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} placeholder="e.g. Acme Bank" />
+              <label htmlFor="f-new-client-name" className={labelCls}>Client Name *</label>
+              <input id="f-new-client-name" type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} placeholder="e.g. Acme Bank" />
             </div>
             <div>
-              <label className={labelCls}>Location</label>
-              <input type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} placeholder="e.g. Mumbai, India" />
+              <label htmlFor="f-new-location" className={labelCls}>Location</label>
+              <input id="f-new-location" type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} placeholder="e.g. Mumbai, India" />
             </div>
             {form.category === 'CERT_IN' && (
               <>
             <div>
-              <label className={labelCls}>Client SPOC Name</label>
-              <input type="text" value={form.clientSpocName} onChange={(e) => set('clientSpocName', e.target.value)} className={inputCls} placeholder="e.g. Priya Nair" />
+              <label htmlFor="f-new-client-spoc-name" className={labelCls}>Client SPOC Name</label>
+              <input id="f-new-client-spoc-name" type="text" value={form.clientSpocName} onChange={(e) => set('clientSpocName', e.target.value)} className={inputCls} placeholder="e.g. Priya Nair" />
             </div>
             <div>
-              <label className={labelCls}>Client SPOC Designation</label>
-              <input type="text" value={form.clientSpocDesignation} onChange={(e) => set('clientSpocDesignation', e.target.value)} className={inputCls} placeholder="e.g. Head of IT Security" />
+              <label htmlFor="f-new-client-spoc-designation" className={labelCls}>Client SPOC Designation</label>
+              <input id="f-new-client-spoc-designation" type="text" value={form.clientSpocDesignation} onChange={(e) => set('clientSpocDesignation', e.target.value)} className={inputCls} placeholder="e.g. Head of IT Security" />
             </div>
             <div>
-              <label className={labelCls}>Client SPOC Email ID</label>
-              <input type="email" value={form.clientSpocEmail} onChange={(e) => set('clientSpocEmail', e.target.value)} className={inputCls} placeholder="e.g. priya@acme.com" />
+              <label htmlFor="f-new-client-spoc-email-id" className={labelCls}>Client SPOC Email ID</label>
+              <input id="f-new-client-spoc-email-id" type="email" value={form.clientSpocEmail} onChange={(e) => set('clientSpocEmail', e.target.value)} className={inputCls} placeholder="e.g. priya@acme.com" />
             </div>
               </>
             )}
             <div>
-              <label className={labelCls}>Start Date *</label>
-              <input type="date" required value={form.startDate} onChange={(e) => set('startDate', e.target.value)} className={inputCls} />
+              <label htmlFor="f-new-start-date" className={labelCls}>Start Date *</label>
+              <input id="f-new-start-date" type="date" required value={form.startDate} onChange={(e) => set('startDate', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>End Date</label>
-              <input type="date" value={form.endDate} min={form.startDate || undefined} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
+              <label htmlFor="f-new-end-date" className={labelCls}>End Date</label>
+              <input id="f-new-end-date" type="date" value={form.endDate} min={form.startDate || undefined} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Current Document Version</label>
-              <input type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
+              <label htmlFor="f-new-current-document-version" className={labelCls}>Current Document Version</label>
+              <input id="f-new-current-document-version" type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
             </div>
             <div>
-              <label className={labelCls}>QA Reviewer Name</label>
-              <input type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
+              <label htmlFor="f-new-qa-reviewer-name" className={labelCls}>QA Reviewer Name</label>
+              <input id="f-new-qa-reviewer-name" type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
             </div>
           </div>
 
           {form.subType !== 'NETWORK' && (
             <div>
-              <label className={labelCls}>Scope *</label>
-              <textarea rows={3} required value={form.scope} onChange={(e) => set('scope', e.target.value)} className={inputCls} placeholder={form.subType === 'SCR' ? 'Enter File/zip name whose SHA1 is calculated.' : 'In-scope URLs, endpoints, IP ranges...'} />
+              <label htmlFor="f-new-scope" className={labelCls}>Scope *</label>
+              <textarea id="f-new-scope" rows={3} required value={form.scope} onChange={(e) => set('scope', e.target.value)} className={inputCls} placeholder={form.subType === 'SCR' ? 'Enter File/zip name whose SHA1 is calculated.' : 'In-scope URLs, endpoints, IP ranges...'} />
             </div>
           )}
         </motion.section>
@@ -289,8 +290,8 @@ export default function NewProjectPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className={labelCls}>Testing Environment</label>
-              <select value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
+              <label htmlFor="f-new-testing-environment" className={labelCls}>Testing Environment</label>
+              <select id="f-new-testing-environment" value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
                 <option value="">Select environment</option>
                 <option value="Staging">Staging</option>
                 <option value="UAT">UAT</option>
@@ -300,8 +301,8 @@ export default function NewProjectPage() {
             </div>
             {form.subType !== 'SCR' && (
               <div>
-                <label className={labelCls}>Testing Approach</label>
-                <select value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
+                <label htmlFor="f-new-testing-approach" className={labelCls}>Testing Approach</label>
+                <select id="f-new-testing-approach" value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
                   <option value="">Select approach</option>
                   <option value="Black Box">Black Box</option>
                   <option value="Grey Box">Grey Box</option>
@@ -311,15 +312,15 @@ export default function NewProjectPage() {
             )}
             {form.subType !== 'NETWORK' && form.subType !== 'SCR' && (
               <div>
-                <label className={labelCls}>Types of Login System</label>
-                <input type="text" value={form.loginSystemTypes} onChange={(e) => set('loginSystemTypes', e.target.value)} className={inputCls} placeholder="e.g. Admin, Manager, Customer roles" />
+                <label htmlFor="f-new-types-of-login-system" className={labelCls}>Types of Login System</label>
+                <input id="f-new-types-of-login-system" type="text" value={form.loginSystemTypes} onChange={(e) => set('loginSystemTypes', e.target.value)} className={inputCls} placeholder="e.g. Admin, Manager, Customer roles" />
               </div>
             )}
             {asksAboutAiFeatures(form.subType) && <AiFeaturesField checked={aiFeatures} onChange={setAiFeatures} />}
             {form.subType === 'MOBILE' && (
               <div>
-                <label className={labelCls}>Android/iOS</label>
-                <select value={form.mobilePlatform} onChange={(e) => set('mobilePlatform', e.target.value)} className={inputCls}>
+                <label htmlFor="f-new-android-ios" className={labelCls}>Android/iOS</label>
+                <select id="f-new-android-ios" value={form.mobilePlatform} onChange={(e) => set('mobilePlatform', e.target.value)} className={inputCls}>
                   <option value="">Select platform</option>
                   <option value="Android">Android</option>
                   <option value="iOS">iOS</option>
@@ -329,42 +330,42 @@ export default function NewProjectPage() {
             {form.subType === 'SCR' && (
               <>
                 <div>
-                  <label className={labelCls}>Code Location</label>
-                  <input type="text" maxLength={500} value={form.codeLocation} onChange={(e) => set('codeLocation', e.target.value)} className={inputCls} placeholder="Enter location of source code" />
+                  <label htmlFor="f-new-code-location" className={labelCls}>Code Location</label>
+                  <input id="f-new-code-location" type="text" maxLength={500} value={form.codeLocation} onChange={(e) => set('codeLocation', e.target.value)} className={inputCls} placeholder="Enter location of source code" />
                 </div>
                 <div>
-                  <label className={labelCls}>Scanning System Username</label>
-                  <input type="text" maxLength={255} value={form.systemUsername} onChange={(e) => set('systemUsername', e.target.value)} className={inputCls} placeholder="Logged in Username of user during scanning." />
+                  <label htmlFor="f-new-scanning-system-username" className={labelCls}>Scanning System Username</label>
+                  <input id="f-new-scanning-system-username" type="text" maxLength={255} value={form.systemUsername} onChange={(e) => set('systemUsername', e.target.value)} className={inputCls} placeholder="Logged in Username of user during scanning." />
                 </div>
                 <div>
-                  <label className={labelCls}>Scanning System Hostname</label>
-                  <input type="text" maxLength={255} value={form.systemHostname} onChange={(e) => set('systemHostname', e.target.value)} className={inputCls} placeholder="Hostname of system where scanning was performed." />
+                  <label htmlFor="f-new-scanning-system-hostname" className={labelCls}>Scanning System Hostname</label>
+                  <input id="f-new-scanning-system-hostname" type="text" maxLength={255} value={form.systemHostname} onChange={(e) => set('systemHostname', e.target.value)} className={inputCls} placeholder="Hostname of system where scanning was performed." />
                 </div>
                 <div>
-                  <label className={labelCls}>Line of Code (LOC)</label>
-                  <input type="text" inputMode="numeric" maxLength={30} value={form.loc} onChange={(e) => set('loc', e.target.value)} className={inputCls} placeholder="e.g. 125000" />
+                  <label htmlFor="f-new-line-of-code-loc" className={labelCls}>Line of Code (LOC)</label>
+                  <input id="f-new-line-of-code-loc" type="text" inputMode="numeric" maxLength={30} value={form.loc} onChange={(e) => set('loc', e.target.value)} className={inputCls} placeholder="e.g. 125000" />
                 </div>
               </>
             )}
             {(form.subType === 'MOBILE' || form.subType === 'THICK_CLIENT' || form.subType === 'SCR') && (
               <div>
-                <label className={labelCls}>SHA-1</label>
-                <input type="text" value={form.sha1} onChange={(e) => set('sha1', e.target.value)} className={inputCls} placeholder="e.g. AA:BB:CC:..." />
+                <label htmlFor="f-new-sha-1" className={labelCls}>SHA-1</label>
+                <input id="f-new-sha-1" type="text" value={form.sha1} onChange={(e) => set('sha1', e.target.value)} className={inputCls} placeholder="e.g. AA:BB:CC:..." />
               </div>
             )}
             {form.subType === 'NETWORK' && (
               <>
                 <div>
-                  <label className={labelCls}>Scope Exposure</label>
-                  <select value={form.externalInternal} onChange={(e) => set('externalInternal', e.target.value)} className={inputCls}>
+                  <label htmlFor="f-new-scope-exposure" className={labelCls}>Scope Exposure</label>
+                  <select id="f-new-scope-exposure" value={form.externalInternal} onChange={(e) => set('externalInternal', e.target.value)} className={inputCls}>
                     <option value="">Select exposure</option>
                     <option value="External">External</option>
                     <option value="Internal">Internal</option>
                   </select>
                 </div>
                 <div>
-                  <label className={labelCls}>Network Activity Type</label>
-                  <select value={form.networkActivityType} onChange={(e) => set('networkActivityType', e.target.value)} className={inputCls}>
+                  <label htmlFor="f-new-network-activity-type" className={labelCls}>Network Activity Type</label>
+                  <select id="f-new-network-activity-type" value={form.networkActivityType} onChange={(e) => set('networkActivityType', e.target.value)} className={inputCls}>
                     <option value="">Select activity type</option>
                     <option value="VA">VA</option>
                     <option value="PT">PT</option>
@@ -372,8 +373,8 @@ export default function NewProjectPage() {
                   </select>
                 </div>
                 <div>
-                  <label className={labelCls}>Total Scope Count</label>
-                  <input type="number" min="0" value={form.totalScopeCount} onChange={(e) => set('totalScopeCount', e.target.value)} className={inputCls} />
+                  <label htmlFor="f-new-total-scope-count" className={labelCls}>Total Scope Count</label>
+                  <input id="f-new-total-scope-count" type="number" min="0" value={form.totalScopeCount} onChange={(e) => set('totalScopeCount', e.target.value)} className={inputCls} />
                 </div>
               </>
             )}
@@ -427,23 +428,23 @@ export default function NewProjectPage() {
 
           {form.subType !== 'NETWORK' && (
             <div>
-              <label className={labelCls}>Application / Build Details</label>
-              <textarea rows={2} value={form.applicationDetails} onChange={(e) => set('applicationDetails', e.target.value)} className={inputCls} placeholder="Tech stack, platform, build info..." />
+              <label htmlFor="f-new-application-build-details" className={labelCls}>Application / Build Details</label>
+              <textarea id="f-new-application-build-details" rows={2} value={form.applicationDetails} onChange={(e) => set('applicationDetails', e.target.value)} className={inputCls} placeholder="Tech stack, platform, build info..." />
             </div>
           )}
           <div>
-            <label className={labelCls}>Quarter/Frequency</label>
-            <input type="text" value={form.quarter} onChange={(e) => set('quarter', e.target.value)} className={inputCls} placeholder="e.g. Q1, H1, Annually, Half-yearly" />
+            <label htmlFor="f-new-quarter-frequency" className={labelCls}>Quarter/Frequency</label>
+            <input id="f-new-quarter-frequency" type="text" value={form.quarter} onChange={(e) => set('quarter', e.target.value)} className={inputCls} placeholder="e.g. Q1, H1, Annually, Half-yearly" />
           </div>
           {form.subType !== 'NETWORK' && (
             <div>
-              <label className={labelCls}>Nature / Purpose of the Application</label>
-              <textarea rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="What the application is used for..." />
+              <label htmlFor="f-new-nature-purpose-of-the-application" className={labelCls}>Nature / Purpose of the Application</label>
+              <textarea id="f-new-nature-purpose-of-the-application" rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="What the application is used for..." />
             </div>
           )}
           <div>
-            <label className={labelCls}>Testing Limitation</label>
-            <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
+            <label htmlFor="f-new-testing-limitation" className={labelCls}>Testing Limitation</label>
+            <textarea id="f-new-testing-limitation" rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
             {form.subType === 'NETWORK' && <NetworkLimitationCaution />}
           </div>
         </motion.section>
@@ -482,7 +483,8 @@ export default function NewProjectPage() {
         <div className="flex justify-end gap-3">
           <button
             type="button"
-            onClick={() => router.push('/dashboard/projects')}
+            aria-label="Back to Projects"
+          onClick={() => ((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.push('/dashboard/projects'))}
             className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-sm"
           >
             Cancel

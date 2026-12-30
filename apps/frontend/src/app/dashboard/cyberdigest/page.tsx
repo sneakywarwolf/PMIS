@@ -142,10 +142,10 @@ function NewsTab({ canReview }: { canReview: boolean }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title or CVE id" className={`${inputCls} w-64`} />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
+        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
           <option value="">All categories</option>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-        <select value={state} onChange={(e) => setState(e.target.value)} className={inputCls}>
+        <select aria-label="State" value={state} onChange={(e) => setState(e.target.value)} className={inputCls}>
           <option value="">All states (except rejected)</option>{Object.entries(STORY_STATE).map(([k, [, l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <label className="text-xs text-gray-400">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} ml-1`} /></label>
@@ -206,7 +206,7 @@ function CvesTab() {
       <div className="flex flex-wrap items-center gap-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="CVE id or text" className={`${inputCls} w-56`} />
         <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Vendor (e.g. apache)" className={`${inputCls} w-44`} />
-        <select value={severity} onChange={(e) => setSeverity(e.target.value)} className={inputCls}>
+        <select aria-label="Provider severity" value={severity} onChange={(e) => setSeverity(e.target.value)} className={inputCls}>
           <option value="">Any provider severity</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option>
         </select>
         <select value={kev} onChange={(e) => setKev(e.target.value)} className={inputCls}>
@@ -533,7 +533,7 @@ function DigestTab({ canReview }: { canReview: boolean }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <select value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} disabled={!list.length}>
+        <select aria-label="Digest date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} disabled={!list.length}>
           {list.length === 0 && <option value="">No digests yet</option>}
           {list.map((d) => <option key={d.date} value={d.date}>{d.date}{d.status !== 'PUBLISHED' ? ` (${d.status.toLowerCase()})` : ''}</option>)}
         </select>

@@ -615,8 +615,8 @@ function TemplateUploader() {
         </p>
         <form onSubmit={handleUpload} className="space-y-4">
           <div>
-            <label className="block text-sm text-gray-300 mb-1">Template Name</label>
-            <input
+            <label htmlFor="f-reports-template-name" className="block text-sm text-gray-300 mb-1">Template Name</label>
+            <input id="f-reports-template-name"
               type="text"
               required
               value={formData.name}
@@ -626,8 +626,8 @@ function TemplateUploader() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm text-gray-300 mb-1">Category</label>
-              <select
+              <label htmlFor="f-reports-category" className="block text-sm text-gray-300 mb-1">Category</label>
+              <select id="f-reports-category"
                 value={formData.category}
                 onChange={(e) => {
                   const category = e.target.value;
@@ -653,8 +653,8 @@ function TemplateUploader() {
             </div>
           </div>
           <div>
-            <label className="block text-sm text-gray-300 mb-1">Report Type</label>
-            <select
+            <label htmlFor="f-reports-report-type" className="block text-sm text-gray-300 mb-1">Report Type</label>
+            <select id="f-reports-report-type"
               value={formData.reportFormat}
               onChange={(e) => { setFormData({ ...formData, reportFormat: e.target.value }); setFile(null); }}
               className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700"
@@ -664,8 +664,8 @@ function TemplateUploader() {
             </select>
           </div>
           <div>
-            <label className="block text-sm text-gray-300 mb-1">Effective From</label>
-            <input
+            <label htmlFor="f-reports-effective-from" className="block text-sm text-gray-300 mb-1">Effective From</label>
+            <input id="f-reports-effective-from"
               type="date"
               value={formData.effectiveFrom}
               onChange={(e) => setFormData({ ...formData, effectiveFrom: e.target.value })}
@@ -674,7 +674,7 @@ function TemplateUploader() {
           </div>
           <div>
             <label className="block text-sm text-gray-300 mb-1">{formData.reportFormat === 'EXCEL' ? 'XLSX File' : 'DOCX File'}</label>
-            <input
+            <input aria-label={formData.reportFormat === 'EXCEL' ? 'XLSX File' : 'DOCX File'}
               type="file"
               key={formData.reportFormat}
               accept={formData.reportFormat === 'EXCEL' ? '.xlsx' : '.docx'}
@@ -879,8 +879,8 @@ function TemplateMapping() {
       ) : (
         <>
           <div className="max-w-md">
-            <label className="block text-xs text-gray-400 mb-1">Template</label>
-            <select className={mappingSelectCls} value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+            <label htmlFor="f-reports-template" className="block text-xs text-gray-400 mb-1">Template</label>
+            <select id="f-reports-template" className={mappingSelectCls} value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} ({t.category} / {t.subType}){!t.isActive ? ' — inactive' : ''}

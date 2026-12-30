@@ -229,8 +229,8 @@ function GeneralTab({ settings, setCategory }: any) {
         <h3 className="text-sm font-medium text-white mb-3">Application Identity</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>Application Name</label>
-            <input value={g.appName} onChange={(e) => setCategory('general', { appName: e.target.value })} className={inputCls} />
+            <label htmlFor="f-settings-application-name" className={labelCls}>Application Name</label>
+            <input id="f-settings-application-name" value={g.appName} onChange={(e) => setCategory('general', { appName: e.target.value })} className={inputCls} />
           </div>
           <ImageField label="Logo" value={g.logoUrl} onChange={(v) => setCategory('general', { logoUrl: v })} hint="Shown in the sidebar and on the login page." />
           <ImageField label="Favicon" value={g.faviconUrl} onChange={(v) => setCategory('general', { faviconUrl: v })} hint="Shown in the browser tab." />
@@ -241,10 +241,10 @@ function GeneralTab({ settings, setCategory }: any) {
         <h3 className="text-sm font-medium text-white mb-3">Branding & Role Accent Colors</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>Primary Color</label>
+            <label htmlFor="f-settings-primary-color" className={labelCls}>Primary Color</label>
             <div className="flex items-center gap-2">
-              <input type="color" value={b.primaryColor} onChange={(e) => setCategory('branding', { primaryColor: e.target.value })} className="w-10 h-10 rounded cursor-pointer bg-transparent" />
-              <input value={b.primaryColor} onChange={(e) => setCategory('branding', { primaryColor: e.target.value })} className={inputCls} />
+              <input id="f-settings-primary-color" type="color" value={b.primaryColor} onChange={(e) => setCategory('branding', { primaryColor: e.target.value })} className="w-10 h-10 rounded cursor-pointer bg-transparent" />
+              <input aria-label="Primary Color code" value={b.primaryColor} onChange={(e) => setCategory('branding', { primaryColor: e.target.value })} className={inputCls} />
             </div>
           </div>
         </div>
@@ -254,6 +254,7 @@ function GeneralTab({ settings, setCategory }: any) {
               <label className={labelCls}>{role.replace('_', ' ')}</label>
               <div className="flex items-center gap-2">
                 <input
+                  aria-label={`${role.replace('_', ' ')} colour`}
                   type="color"
                   value={b.roleAccentColors[role]}
                   onChange={(e) => setCategory('branding', { roleAccentColors: { ...b.roleAccentColors, [role]: e.target.value } })}
@@ -305,21 +306,21 @@ function AppearanceTab({ settings, setCategory }: any) {
         </div>
       </div>
       <div>
-        <label className={labelCls}>Table Density</label>
-        <select value={a.tableDensity} onChange={(e) => setCategory('appearance', { tableDensity: e.target.value })} className={inputCls}>
+        <label htmlFor="f-settings-table-density" className={labelCls}>Table Density</label>
+        <select id="f-settings-table-density" value={a.tableDensity} onChange={(e) => setCategory('appearance', { tableDensity: e.target.value })} className={inputCls}>
           <option value="compact">Compact</option>
           <option value="comfortable">Comfortable</option>
           <option value="spacious">Spacious</option>
         </select>
       </div>
       <div>
-        <label className={labelCls}>Dashboard Refresh Interval (seconds)</label>
-        <input type="number" min={5} max={3600} value={a.dashboardRefreshIntervalSeconds} onChange={(e) => setCategory('appearance', { dashboardRefreshIntervalSeconds: parseInt(e.target.value) || 0 })} className={inputCls} />
+        <label htmlFor="f-settings-dashboard-refresh-interval-seconds" className={labelCls}>Dashboard Refresh Interval (seconds)</label>
+        <input id="f-settings-dashboard-refresh-interval-seconds" type="number" min={5} max={3600} value={a.dashboardRefreshIntervalSeconds} onChange={(e) => setCategory('appearance', { dashboardRefreshIntervalSeconds: parseInt(e.target.value) || 0 })} className={inputCls} />
         <p className={hintCls}>Allowed range: 5–3600 seconds</p>
       </div>
       <div>
-        <label className={labelCls}>Default Pagination Size</label>
-        <input type="number" min={5} max={200} value={a.paginationDefault} onChange={(e) => setCategory('appearance', { paginationDefault: parseInt(e.target.value) || 0 })} className={inputCls} />
+        <label htmlFor="f-settings-default-pagination-size" className={labelCls}>Default Pagination Size</label>
+        <input id="f-settings-default-pagination-size" type="number" min={5} max={200} value={a.paginationDefault} onChange={(e) => setCategory('appearance', { paginationDefault: parseInt(e.target.value) || 0 })} className={inputCls} />
         <p className={hintCls}>Allowed range: 5–200 rows per page</p>
       </div>
     </div>
@@ -369,13 +370,13 @@ function WorkflowTab({ settings, setCategory }: any) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {Object.keys(w.severityLabels).map((sev) => (
             <div key={sev} className="flex items-center gap-2">
-              <input
+              <input aria-label={`${sev} colour`}
                 type="color"
                 value={w.severityColors[sev]}
                 onChange={(e) => setCategory('workflow', { severityColors: { ...w.severityColors, [sev]: e.target.value } })}
                 className="w-9 h-9 rounded cursor-pointer bg-transparent shrink-0"
               />
-              <input
+              <input aria-label={`${sev} name`}
                 value={w.severityLabels[sev]}
                 onChange={(e) => setCategory('workflow', { severityLabels: { ...w.severityLabels, [sev]: e.target.value } })}
                 className={inputCls}
@@ -389,13 +390,13 @@ function WorkflowTab({ settings, setCategory }: any) {
         <h3 className="text-sm font-medium text-white mb-3">Retention &amp; Deletion</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>Attachment Retention Period (days)</label>
-            <input type="number" min={1} max={3650} value={sys.attachmentRetentionDays} onChange={(e) => setCategory('system', { attachmentRetentionDays: parseInt(e.target.value) || 0 })} className={inputCls} />
+            <label htmlFor="f-settings-attachment-retention-period-days" className={labelCls}>Attachment Retention Period (days)</label>
+            <input id="f-settings-attachment-retention-period-days" type="number" min={1} max={3650} value={sys.attachmentRetentionDays} onChange={(e) => setCategory('system', { attachmentRetentionDays: parseInt(e.target.value) || 0 })} className={inputCls} />
             <p className={hintCls}>Allowed range: 1–3650 days. PoC attachments on findings older than this are automatically deleted.</p>
           </div>
           <div>
-            <label className={labelCls}>Project Retention Period (days)</label>
-            <input type="number" min={1} max={3650} value={sys.projectRetentionDays} onChange={(e) => setCategory('system', { projectRetentionDays: parseInt(e.target.value) || 0 })} className={inputCls} />
+            <label htmlFor="f-settings-project-retention-period-days" className={labelCls}>Project Retention Period (days)</label>
+            <input id="f-settings-project-retention-period-days" type="number" min={1} max={3650} value={sys.projectRetentionDays} onChange={(e) => setCategory('system', { projectRetentionDays: parseInt(e.target.value) || 0 })} className={inputCls} />
             <p className={hintCls}>Allowed range: 1–3650 days. Countdown starts when a project becomes Completed; the project, its generated reports, and issue log are then automatically deleted.</p>
           </div>
         </div>
@@ -409,20 +410,20 @@ function SecurityTab({ settings, setCategory }: any) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div>
-        <label className={labelCls}>Session Timeout (minutes)</label>
-        <input type="number" min={1} max={1440} value={s.sessionTimeoutMinutes} onChange={(e) => setCategory('security', { sessionTimeoutMinutes: parseInt(e.target.value) || 0 })} className={inputCls} />
+        <label htmlFor="f-settings-session-timeout-minutes" className={labelCls}>Session Timeout (minutes)</label>
+        <input id="f-settings-session-timeout-minutes" type="number" min={1} max={1440} value={s.sessionTimeoutMinutes} onChange={(e) => setCategory('security', { sessionTimeoutMinutes: parseInt(e.target.value) || 0 })} className={inputCls} />
         <p className={hintCls}>Allowed range: 1–1440 minutes. Applies to new logins and access-token refreshes.</p>
       </div>
       <div>
-        <label className={labelCls}>Inactivity Behavior</label>
-        <select value={s.inactivityAction} onChange={(e) => setCategory('security', { inactivityAction: e.target.value })} className={inputCls}>
+        <label htmlFor="f-settings-inactivity-behavior" className={labelCls}>Inactivity Behavior</label>
+        <select id="f-settings-inactivity-behavior" value={s.inactivityAction} onChange={(e) => setCategory('security', { inactivityAction: e.target.value })} className={inputCls}>
           <option value="logout">Auto Logout</option>
           <option value="warn">Warn Only</option>
         </select>
       </div>
       <div>
-        <label className={labelCls}>Password Minimum Length</label>
-        <input type="number" min={8} max={64} value={s.passwordMinLength} onChange={(e) => setCategory('security', { passwordMinLength: parseInt(e.target.value) || 0 })} className={inputCls} />
+        <label htmlFor="f-settings-password-minimum-length" className={labelCls}>Password Minimum Length</label>
+        <input id="f-settings-password-minimum-length" type="number" min={8} max={64} value={s.passwordMinLength} onChange={(e) => setCategory('security', { passwordMinLength: parseInt(e.target.value) || 0 })} className={inputCls} />
         <p className={hintCls}>Allowed range: 8–64 characters. Enforced on password change and new-user creation.</p>
       </div>
       <div className="flex items-center gap-3 pt-6">
@@ -673,8 +674,8 @@ function EasterEggTab({ settings, setCategory }: any) {
         </label>
       ))}
       <div className="max-w-xs">
-        <label className={labelCls}>Max terminal attempts</label>
-        <input
+        <label htmlFor="f-settings-max-terminal-attempts" className={labelCls}>Max terminal attempts</label>
+        <input id="f-settings-max-terminal-attempts"
           type="number"
           min={30}
           max={50}
@@ -698,27 +699,27 @@ function FormattingTab({ settings, setCategory }: any) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div>
-        <label className={labelCls}>Date Format</label>
-        <select value={f.dateFormat} onChange={(e) => setCategory('formatting', { dateFormat: e.target.value })} className={inputCls}>
+        <label htmlFor="f-settings-date-format" className={labelCls}>Date Format</label>
+        <select id="f-settings-date-format" value={f.dateFormat} onChange={(e) => setCategory('formatting', { dateFormat: e.target.value })} className={inputCls}>
           <option value="DD/MM/YYYY">DD/MM/YYYY</option>
           <option value="MM/DD/YYYY">MM/DD/YYYY</option>
           <option value="YYYY-MM-DD">YYYY-MM-DD</option>
         </select>
       </div>
       <div>
-        <label className={labelCls}>Time Format</label>
-        <select value={f.timeFormat} onChange={(e) => setCategory('formatting', { timeFormat: e.target.value })} className={inputCls}>
+        <label htmlFor="f-settings-time-format" className={labelCls}>Time Format</label>
+        <select id="f-settings-time-format" value={f.timeFormat} onChange={(e) => setCategory('formatting', { timeFormat: e.target.value })} className={inputCls}>
           <option value="24h">24-hour</option>
           <option value="12h">12-hour (AM/PM)</option>
         </select>
       </div>
       <div>
-        <label className={labelCls}>Number Format Locale</label>
-        <input value={f.numberFormat} onChange={(e) => setCategory('formatting', { numberFormat: e.target.value })} className={inputCls} placeholder="e.g. en-IN" />
+        <label htmlFor="f-settings-number-format-locale" className={labelCls}>Number Format Locale</label>
+        <input id="f-settings-number-format-locale" value={f.numberFormat} onChange={(e) => setCategory('formatting', { numberFormat: e.target.value })} className={inputCls} placeholder="e.g. en-IN" />
       </div>
       <div>
-        <label className={labelCls}>Report Date Format</label>
-        <select value={f.reportDateFormat} onChange={(e) => setCategory('formatting', { reportDateFormat: e.target.value })} className={inputCls}>
+        <label htmlFor="f-settings-report-date-format" className={labelCls}>Report Date Format</label>
+        <select id="f-settings-report-date-format" value={f.reportDateFormat} onChange={(e) => setCategory('formatting', { reportDateFormat: e.target.value })} className={inputCls}>
           <option value="YYYY-MM-DD">YYYY-MM-DD</option>
           <option value="DD-MM-YYYY">DD-MM-YYYY</option>
           <option value="MM-DD-YYYY">MM-DD-YYYY</option>
@@ -742,8 +743,9 @@ function FormattingTab({ settings, setCategory }: any) {
             ['generationDate', '{Month DD, YYYY} / Report Generation Date'],
           ] as const).map(([key, label]) => (
             <div key={key}>
-              <label className={labelCls}>{label}</label>
+              <label htmlFor={`f-settings-${key}`} className={labelCls}>{label}</label>
               <select
+                id={`f-settings-${key}`}
                 value={f.placeholderDates?.[key] ?? PLACEHOLDER_DATE_DEFAULTS[key]}
                 onChange={(e) => setCategory('formatting', { placeholderDates: { ...PLACEHOLDER_DATE_DEFAULTS, ...f.placeholderDates, [key]: e.target.value } })}
                 className={inputCls}
@@ -895,13 +897,13 @@ function SystemTab({ settings, setCategory }: any) {
         <h3 className="text-sm font-medium text-white mb-3">Storage Quotas</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>Total Storage Quota (MB)</label>
-            <input type="number" min={1} value={sys.totalStorageQuotaMb} onChange={(e) => setCategory('system', { totalStorageQuotaMb: parseInt(e.target.value) || 0 })} className={inputCls} />
+            <label htmlFor="f-settings-total-storage-quota-mb" className={labelCls}>Total Storage Quota (MB)</label>
+            <input id="f-settings-total-storage-quota-mb" type="number" min={1} value={sys.totalStorageQuotaMb} onChange={(e) => setCategory('system', { totalStorageQuotaMb: parseInt(e.target.value) || 0 })} className={inputCls} />
             <p className={hintCls}>Enforced: once the storage bucket (reports, PoC attachments, Nessus files) reaches this size, new uploads are refused until files are deleted or the quota is raised.</p>
           </div>
           <div>
-            <label className={labelCls}>Total Database Quota (MB)</label>
-            <input type="number" min={1} value={sys.totalDatabaseQuotaMb} onChange={(e) => setCategory('system', { totalDatabaseQuotaMb: parseInt(e.target.value) || 0 })} className={inputCls} />
+            <label htmlFor="f-settings-total-database-quota-mb" className={labelCls}>Total Database Quota (MB)</label>
+            <input id="f-settings-total-database-quota-mb" type="number" min={1} value={sys.totalDatabaseQuotaMb} onChange={(e) => setCategory('system', { totalDatabaseQuotaMb: parseInt(e.target.value) || 0 })} className={inputCls} />
             <p className={hintCls}>Enforced: once the PostgreSQL database reaches this size, requests that create or change data are refused (HTTP 507); viewing, deleting, login and settings still work.</p>
           </div>
         </div>
