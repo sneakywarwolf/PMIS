@@ -93,7 +93,7 @@ export function BulkTemplateUpload() {
   };
 
   return (
-    <div className="glass-card rounded-xl p-6 mt-6 space-y-4 max-w-2xl">
+    <div className="glass-card rounded-xl p-6 space-y-4 max-w-2xl">
       <div>
         <h2 className="text-lg font-semibold text-white">Bulk Upload (.zip)</h2>
         <p className="text-xs text-gray-400 mt-1">

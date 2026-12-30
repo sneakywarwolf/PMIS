@@ -133,7 +133,7 @@ await check('project with a finding and a PoC image, exported encrypted and impo
 await check('Export and Import buttons', async () => {
   await nav('Reports');
   await nav('Projects');
-  expect(await win.getByRole('button', { name: 'Import' }).count() === 1, 'no Import button');
+  expect(await win.getByRole('button', { name: 'Import Project' }).count() === 1, 'no Import Project button');
   await win.locator('main a', { hasText: 'View' }).first().click().catch(() => win.locator('text=View').first().click());
   await win.getByRole('button', { name: 'Export' }).waitFor();
 });

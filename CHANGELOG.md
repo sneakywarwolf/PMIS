@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.12
+
+- Change: the Projects button is now **Import Project**, and only PMIS project files (`.pmisproject`) are accepted.
+- Change: on *Upload Template*, bulk upload sits beside the single upload on wide windows instead of below it.
+
 ## 1.1.11
 
 - New: **Import and approve all** for bulk template upload, with a review first: approve, keep as draft or leave out each file, and keep or replace the template it would supersede. It replaces the *Activate templates that pass validation* tick box.
