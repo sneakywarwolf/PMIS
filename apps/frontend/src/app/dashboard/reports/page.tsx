@@ -103,8 +103,11 @@ export default function ReportsPage() {
         )}
         {activeTab === 'upload' && (
           <motion.div key="upload" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <TemplateUploader />
-            <BulkTemplateUpload />
+            {/* Side by side where there is room for both, one under the other where there is not. */}
+            <div className="grid items-start gap-6 xl:grid-cols-2">
+              <TemplateUploader />
+              <BulkTemplateUpload />
+            </div>
           </motion.div>
         )}
         {activeTab === 'mapping' && (

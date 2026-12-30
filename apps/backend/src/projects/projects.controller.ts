@@ -80,6 +80,7 @@ export class ProjectsController {
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Create a project from a .pmisproject file' })
   async importProject(@UploadedFile() file: Express.Multer.File, @Body('passphrase') passphrase: string, @CurrentUser() user: User, @Req() request: any) {
+    if (file && !/\.pmisproject$/i.test(file.originalname)) throw new BadRequestException('Only a PMIS project file (.pmisproject) can be imported.');
     return this.transfer.import(file?.buffer, passphrase, user, { ipAddress: request.ip || 'unknown', userAgent: request.headers['user-agent'] || 'unknown' });
   }
 

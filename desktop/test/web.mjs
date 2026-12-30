@@ -59,7 +59,7 @@ if ((await api(page, 'GET', '/projects/search')).status === 403) await ownPasswo
 await page.goto(`${site}/dashboard/projects`);
 let project;
 const projects = async () => (await call('GET', '/projects/search')).length;
-const openProjects = async () => { await page.goto(`${site}/dashboard/projects`); await page.getByRole('button', { name: 'Import' }).waitFor(); };
+const openProjects = async () => { await page.goto(`${site}/dashboard/projects`); await page.getByRole('button', { name: 'Import Project' }).waitFor(); };
 
 await check('a project with a finding', async () => {
   project = (await call('POST', '/projects', { name: 'Gateway', clientName: 'Zenith Pay', scope: 'https://z.test', startDate: '2026-02-02', category: 'VAPT', subType: 'WEB', complianceType: 'VAPT' })).id;
@@ -265,7 +265,7 @@ await check('a bulk import is still shown after leaving Reports and coming back'
   await page.getByText(/^Importing templates: [1-9]\d* of 96 done$/).waitFor({ timeout: 60_000 });
   // By the menu, not by address: a reload of the whole page would end what is being tested.
   await page.locator('nav a', { hasText: 'Projects' }).click();
-  await page.getByRole('button', { name: 'Import' }).waitFor();
+  await page.getByRole('button', { name: 'Import Project' }).waitFor();
   await page.locator('nav a', { hasText: 'Reports' }).click();
   await page.getByTestId('bulk-progress').waitFor();
   await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
@@ -379,6 +379,58 @@ await check('Import and approve all asks first, keeps what is told to, and leave
   await run();
   const after = await active();
   expect(after.length === 1 && after[0] !== one[0], `after replacing: ${after}`);
+});
+
+await check('Import Project takes only PMIS project files, and the two template uploads sit side by side', async () => {
+  await openProjects();
+  const other = path.join(folder, 'findings.zip');
+  writeFileSync(other, 'not a project');
+  await page.locator('input[type=file][accept=".pmisproject"]').setInputFiles(other);
+  await page.getByText('Choose a PMIS project file (.pmisproject).').waitFor();
+  expect(await page.getByRole('dialog').count() === 0, 'a passphrase was asked for a file that is not a project');
+  const status = await page.evaluate(async () => {
+    const csrf = decodeURIComponent((document.cookie.match(/(?:^|; )[^=;]*csrf[^=;]*=([^;]+)/i) || [])[1] || '');
+    const body = new FormData();
+    body.append('file', new Blob(['x']), 'project.zip');
+    const response = await fetch('/api/projects/import', { method: 'POST', credentials: 'include', headers: { 'x-csrf-token': csrf }, body });
+    return { status: response.status, text: await response.text() };
+  });
+  expect(status.status === 429 || (status.status === 400 && status.text.includes('.pmisproject')), `the server answered ${status.status} ${status.text.slice(0, 120)} to another kind of file`);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  const single = await page.getByRole('heading', { name: 'Upload Report Template' }).boundingBox();
+  const bulk = await page.getByRole('heading', { name: 'Bulk Upload (.zip)' }).boundingBox();
+  expect(bulk.x > single.x + 300 && Math.abs(bulk.y - single.y) < 10, `single at ${JSON.stringify(single)}, bulk at ${JSON.stringify(bulk)}`);
+  await page.screenshot({ path: path.join(folder, 'upload-side-by-side.png') });
+});
+
+await check('the bulk upload takes a dropped .zip, selects in one click and summarises the result', async () => {
+  const zip = new JSZip();
+  const template = await wordTemplate();
+  for (const name of ['VAPT/Mobile.docx', 'unnamed.docx']) zip.file(name, template);
+  const bytes = [...(await zip.generateAsync({ type: 'uint8array' }))];
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  const zone = page.locator('label', { hasText: 'Drop a .zip here' });
+  const dropped = await page.evaluateHandle((data) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(data)], 'dropped.zip', { type: 'application/zip' }));
+    return transfer;
+  }, bytes);
+  await zone.dispatchEvent('drop', { dataTransfer: dropped });
+  await page.getByText('dropped.zip').waitFor();
+  await page.getByText('1 without types').waitFor();
+  await page.getByRole('button', { name: 'Select none' }).click();
+  expect(await page.getByRole('button', { name: 'Import 0 template(s)' }).isDisabled(), 'nothing selected can be imported');
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Show only those' }).click();
+  const rows = page.getByRole('list', { name: 'Templates in the .zip' }).getByRole('listitem');
+  expect(await rows.count() === 1, `filtered to ${await rows.count()} rows`);
+  await page.screenshot({ path: path.join(folder, 'bulk-list.png'), fullPage: true });
+  await page.getByRole('checkbox', { name: 'Import unnamed.docx' }).uncheck();
+  await page.getByRole('button', { name: 'Import 1 template(s)' }).click();
+  await page.getByText('1 saved as draft').waitFor({ timeout: 120_000 });
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));
