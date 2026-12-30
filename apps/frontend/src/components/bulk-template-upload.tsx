@@ -8,24 +8,22 @@ import { bulkImportState, clearBulkImport, idleBulkImport, startBulkImport, subs
 import { useBranding } from '@/contexts/branding-context';
 import { useToast } from '@/components/toast-provider';
 import { toDateInputValue } from '@/lib/datetime';
+import { BulkApprovalDialog } from '@/components/bulk-approval-dialog';
+import type { Active, Choice } from '@/lib/template-approval';
 
 type Item = { path: string; reportFormat: 'WORD' | 'EXCEL'; category: string | null; subTypes: string[]; include: boolean };
 const SUB_TYPES: [string, string][] = [['WEB', 'Web'], ['API', 'API'], ['MOBILE', 'Mobile'], ['THICK_CLIENT', 'Thick Client'], ['NETWORK', 'Network'], ['SCR', 'SCR']];
 const select = 'px-2 py-1 rounded-lg bg-gray-800/50 border border-gray-700 text-xs';
 
 const ready = (i: Item) => Boolean(i.category && i.subTypes.length);
-// Selected files that would replace each other if activated (same compliance type, format and a shared Testing Type).
-const conflicts = (items: Item[]) => new Set(items.filter((a) => a.include && ready(a)).filter((a) => items.some(
-  (b) => b !== a && b.include && b.category === a.category && b.reportFormat === a.reportFormat && b.subTypes.some((s) => a.subTypes.includes(s)),
-)).map((a) => a.path));
-
 export function BulkTemplateUpload() {
   const toast = useToast();
   const { can } = useBranding();
   const [file, setFile] = useState<File | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [ignored, setIgnored] = useState<string[]>([]);
-  const [activate, setActivate] = useState(false);
+  // The templates already active, fetched when approving is asked for; null while the review is closed.
+  const [review, setReview] = useState<Active[] | null>(null);
   const [effectiveFrom, setEffectiveFrom] = useState(toDateInputValue(new Date()));
   const [reading, setReading] = useState(false);
   const [note, setNote] = useState('');
@@ -72,15 +70,26 @@ export function BulkTemplateUpload() {
   const change = (path: string, patch: Partial<Item>) => setItems((all) => all.map((i) => (i.path === path ? { ...i, ...patch } : i)));
 
   const selected = items.filter((i) => i.include);
-  const clashing = activate ? conflicts(items) : new Set<string>();
-  const blocked = selected.length === 0 || selected.some((i) => !ready(i)) || clashing.size > 0;
+  const blocked = selected.length === 0 || selected.some((i) => !ready(i));
 
-  const run = () => {
+  // Without choices everything selected goes in as a draft.
+  const run = (choices?: Record<string, Choice>) => {
     if (!file || !user || blocked) return;
-    const chosen = selected.map(({ path, category, subTypes }) => ({ path, category, subTypes }));
+    const chosen = selected
+      .filter((i) => choices?.[i.path] !== 'skip')
+      .map(({ path, category, subTypes }) => ({ path, category, subTypes, ...(choices && { activate: choices[path] === 'approve' }) }));
+    setReview(null);
     setItems([]);
     setNote('');
-    void startBulkImport(user.id, file, chosen, { activate, effectiveFrom }, toast);
+    void startBulkImport(user.id, file, chosen, { activate: Boolean(choices) && chosen.some((i) => i.activate), effectiveFrom }, toast);
+  };
+
+  const approve = async () => {
+    try {
+      setReview((await api.get('/reports/templates')).data);
+    } catch (error: any) {
+      toast(error.response?.data?.message || 'Could not read the current templates', 'error');
+    }
   };
 
   return (
@@ -139,7 +148,6 @@ export function BulkTemplateUpload() {
                   {SUB_TYPES.filter(([v]) => testingTypesFor(i.category ?? '').includes(v)).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                 </select>
                 {i.include && !ready(i) && <span className="w-full text-xs text-amber-400">Choose both types.</span>}
-                {clashing.has(i.path) && <span className="w-full text-xs text-amber-400">Another selected file has the same types: activating both would delete one.</span>}
               </li>
             ))}
           </ul>
@@ -147,17 +155,19 @@ export function BulkTemplateUpload() {
             <label className="flex items-center gap-2">Effective from
               <input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} className={select} />
             </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => run()} disabled={busy || blocked} className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm disabled:opacity-50">
+              <Upload className="w-4 h-4" /> Import {selected.length} template(s)
+            </button>
             {can('templates.activate') && (
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={activate} onChange={(e) => setActivate(e.target.checked)} />
-                Activate templates that pass validation
-              </label>
+              <button type="button" onClick={approve} disabled={busy || blocked} className="flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-500/60 text-sm text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50">
+                <CheckCircle2 className="w-4 h-4" /> Import and approve all
+              </button>
             )}
           </div>
-          {activate && <p className="text-xs text-amber-400/90">Activating replaces the current active template of the same types.</p>}
-          <button type="button" onClick={run} disabled={busy || blocked} className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm disabled:opacity-50">
-            <Upload className="w-4 h-4" /> Import {selected.length} template(s)
-          </button>
+          <p className="text-xs text-gray-500">Import keeps them as drafts. Import and approve all asks first which to approve or leave out.</p>
+          {review && <BulkApprovalDialog uploads={selected} active={review} onCancel={() => setReview(null)} onConfirm={run} />}
         </>
       )}
 
