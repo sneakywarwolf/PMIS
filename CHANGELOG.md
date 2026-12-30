@@ -2,6 +2,7 @@
 
 ## 1.1.13
 
+- Fix: creating a finding without tester notes (through the API) returned a server error.
 - New: a warning when a finding's affected instances are not in the project's scope: on the project, on the finding and on the project's card. Hosts and IP addresses are compared (with wildcards, address blocks and ranges); paths and ports are not.
 - Fix: loading a page while over the request limit, or during a server error, sent a signed-in user to the login page.
 - Fix (desktop): settings are written so that a half-written file can never reset them.
