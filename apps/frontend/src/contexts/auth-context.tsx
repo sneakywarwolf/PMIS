@@ -1,5 +1,7 @@
 'use client';
 
+import { askWhoAmI } from '@/lib/who-am-i';
+import { discardUnsaved } from '@/lib/unsaved';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import axios from 'axios';
 
@@ -68,6 +70,7 @@ api.interceptors.response.use(
         return api(config);
       }
       if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        discardUnsaved();
         window.location.href = '/login?sessionExpired=1';
       }
     }
@@ -86,8 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const checkAuth = async () => {
     try {
-      const response = await api.get('/auth/me');
-      setUser(response.data.user);
+      setUser((await askWhoAmI(() => api.get('/auth/me'))).data.user);
     } catch {
       setUser(null);
     } finally {

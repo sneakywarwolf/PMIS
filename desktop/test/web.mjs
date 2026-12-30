@@ -120,8 +120,8 @@ await check('pin, recent, and Ctrl+K finding search', async () => {
   await page.goto(`${site}/dashboard/projects/${project}`);
   await page.getByRole('button', { name: 'Export' }).waitFor();
   await openProjects();
-  await page.getByRole('button', { name: 'Pin Zenith Pay' }).first().click();
-  await page.getByRole('button', { name: 'Unpin Zenith Pay' }).first().waitFor();
+  await page.getByRole('button', { name: /^Pin .*Zenith Pay$/ }).first().click();
+  await page.getByRole('button', { name: /^Unpin .*Zenith Pay$/ }).first().waitFor();
   await page.keyboard.press('Control+k');
   await page.keyboard.type('quokka');
   await page.waitForTimeout(1500);
@@ -431,6 +431,91 @@ await check('the bulk upload takes a dropped .zip, selects in one click and summ
   await page.getByRole('checkbox', { name: 'Import unnamed.docx' }).uncheck();
   await page.getByRole('button', { name: 'Import 1 template(s)' }).click();
   await page.getByText('1 saved as draft').waitFor({ timeout: 120_000 });
+});
+
+await check('Ctrl+K finds a project by application name, and Critical badges can be read', async () => {
+  await openProjects();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search pages, projects and findings' }).fill('gatew');
+  await page.getByRole('option', { name: /Gateway · Zenith Pay/ }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.goto(`${site}/dashboard/vulnerabilities`);
+  const badge = page.locator('tbody span', { hasText: /^Critical$/ }).first();
+  await badge.waitFor();
+  const [text, fill] = await badge.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+  expect(text === 'rgb(255, 255, 255)' && fill === 'rgb(192, 0, 0)', `Critical is ${text} on ${fill}`);
+});
+
+await check('typed work is not left behind without asking', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  const client = page.getByLabel('Client Name *');
+  await client.click();
+  await page.keyboard.type('half typed');
+  await page.locator('aside a[href="/dashboard/reports"]').click();
+  await page.getByText('Leave without saving?').waitFor();
+  await page.getByRole('button', { name: 'Cancel' }).last().click();
+  expect(new URL(page.url()).pathname === '/dashboard/projects/new', 'it left anyway');
+  await page.locator('aside a[href="/dashboard/reports"]').click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await page.waitForURL(/reports/);
+});
+
+await check('each menu entry is one Tab stop, and the menu can be skipped', async () => {
+  await openProjects();
+  await page.waitForTimeout(800);
+  const stops = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    stops.push(await page.evaluate(() => document.activeElement.innerText.trim()));
+  }
+  expect(stops[0] === 'Skip to content', `first stop is ${stops[0]}`);
+  expect(new Set(stops).size === stops.length, `repeated stops: ${stops}`);
+});
+
+await check('findings outside the scope are pointed out on the project and in the list', async () => {
+  const made = await call('POST', '/projects', { name: 'Scoped', clientName: 'Fence Co', scope: 'https://app.fence.test', startDate: '2026-03-01', category: 'VAPT', subType: 'WEB', complianceType: 'VAPT' });
+  const library = await call('GET', '/vulnerabilities');
+  const vulnerability = (Array.isArray(library) ? library : library.items ?? library.data)[0];
+  await call('POST', '/findings', { projectId: made.id, vulnId: vulnerability.id, affectedInstances: ['https://app.fence.test/login', 'https://other.fence.test/'] });
+  await page.goto(`${site}/dashboard/projects/${made.id}`);
+  const warning = page.getByRole('alert').filter({ hasText: 'do not match' });
+  await warning.waitFor();
+  expect((await warning.innerText()).includes('https://other.fence.test/') && !(await warning.innerText()).includes('app.fence.test/login'), await warning.innerText());
+  await page.getByText('Outside scope').waitFor();
+  await openProjects();
+  await page.locator('.card-hover', { hasText: 'Scoped' }).getByText('Scope mismatch').waitFor();
+});
+
+await check('no field or label shares an id, and every linked label reaches a control', async () => {
+  const bad = [];
+  for (const where of ['projects', 'projects/new', `projects/${project}`, 'reports', 'vulnerabilities', 'users', 'profile', 'settings', 'cyberdigest']) {
+    await page.goto(`${site}/dashboard/${where}`);
+    await page.waitForTimeout(1500);
+    bad.push(...(await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+      return [...ids.filter((id, i) => ids.indexOf(id) !== i), ...[...document.querySelectorAll('label[for]')].filter((l) => !l.control).map((l) => `label "${l.innerText}" reaches nothing`)];
+    })).map((x) => `${where}: ${x}`));
+  }
+  expect(bad.length === 0, bad.slice(0, 6).join(' | '));
+});
+
+await check('a page load refused for too many requests does not sign the user out', async () => {
+  let refused = 0;
+  const busy = (route) => (refused++ < 2 ? route.fulfill({ status: 429, body: '{}', contentType: 'application/json' }) : route.fallback());
+  await page.route('**/api/auth/me', busy);
+  await openProjects();
+  expect(refused > 2 && new URL(page.url()).pathname === '/dashboard/projects', `at ${page.url()} after ${refused} asks`);
+  await page.unroute('**/api/auth/me', busy);
+});
+
+// Last: it ends the session.
+await check('a session that has ended is left at once, even with typed text on screen', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  await page.getByLabel('Client Name *').click();
+  await page.keyboard.type('unsaved and unattended');
+  await page.context().clearCookies();
+  await page.keyboard.press('Control+k');
+  await page.waitForURL(/\/login/, { timeout: 15_000 });
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

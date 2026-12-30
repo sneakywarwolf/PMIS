@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.13
+
+- Fix: creating a finding without tester notes (through the API) returned a server error.
+- New: a warning when a finding's affected instances are not in the project's scope: on the project, on the finding and on the project's card. Hosts and IP addresses are compared (with wildcards, address blocks and ranges); paths and ports are not.
+- Fix: loading a page while over the request limit, or during a server error, sent a signed-in user to the login page.
+- Fix (desktop): settings are written so that a half-written file can never reset them.
+- Desktop: the window has a smallest size; team features a single user has no use for (role under the name, Team Lead filter, role colours) are gone; the menu shows when the data was last backed up, with *Back up now*.
+- Desktop (Windows): while an update installs, a small window says so instead of nothing being on screen.
+- Fix: Ctrl+K did not find a project by its application name when it had a scope. Projects are now shown as *Application · Client* there and under *Pinned and recent*.
+- New: the server edition also asks before you leave a page, reload or close it with typed changes that were not saved.
+- Fix: severity badges are solid, with black or white text, so that Critical can be read.
+- Fix: form fields are linked to their labels, each menu entry is one `Tab` stop, and *Skip to content* passes the menu.
+
 ## 1.1.12
 
 - Change: Bulk upload has a redesigned card: a drop area for the `.zip`, select all or none, a filter for files that still need types, clearer rows and a result summary with failures first.

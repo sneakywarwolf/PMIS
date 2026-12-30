@@ -1,5 +1,6 @@
 'use client';
 
+import { ScopeChip } from '@/components/scope-warning';
 import { categoryOptions } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
@@ -67,6 +68,7 @@ interface Project {
   tester?: { id: string; username: string; email: string; fullName?: string | null };
   tl?: { id: string; username: string; email: string; fullName?: string | null };
   _count?: { findings: number };
+  scopeMismatches?: number;
   startDateChangedAt?: string | null;
 }
 
@@ -236,7 +238,7 @@ function ProjectsPageContent() {
       <div className="flex gap-4 items-center">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-          <input
+          <input aria-label="Search projects"
             type="text"
             placeholder="Search projects..."
             value={search}
@@ -244,7 +246,7 @@ function ProjectsPageContent() {
             className="w-full pl-10 pr-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 transition-all"
           />
         </div>
-        <select
+        <select aria-label="Filter by status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="px-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 transition-all"
@@ -256,7 +258,7 @@ function ProjectsPageContent() {
           <option value="COMPLETED">Completed</option>
         </select>
         {isAdminOrAvp && (
-          <select
+          <select aria-label="Filter by Team Lead"
             value={tlFilter}
             onChange={(e) => setTlFilter(e.target.value)}
             className="px-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 transition-all"
@@ -379,7 +381,10 @@ function ProjectsPageContent() {
 
               <div className="flex items-center justify-between text-xs text-gray-500 mb-3">
                 <span>Tester: {project.tester?.fullName || project.tester?.username}</span>
-                <span>{project._count?.findings || 0} findings</span>
+                <span className="flex items-center gap-2">
+                    <ScopeChip count={project.scopeMismatches} />
+                    {project._count?.findings || 0} findings
+                  </span>
               </div>
 
               <div className="space-y-2 mb-3" onClick={(e) => e.stopPropagation()}>
@@ -475,7 +480,7 @@ function ProjectsPageContent() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-400">{project.tester?.fullName || project.tester?.username}</td>
-                    <td className="px-4 py-3 text-sm text-white">{project._count?.findings || 0}</td>
+                    <td className="px-4 py-3 text-sm text-white"><span className="flex items-center gap-2">{project._count?.findings || 0}<ScopeChip count={project.scopeMismatches} /></span></td>
                     <td className="px-4 py-3 text-sm text-gray-400">
                       <span className="flex items-center gap-1">
                         {formatDate(project.startDate)}
@@ -650,54 +655,54 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className={labelCls}>Project Name</label>
-              <input type="text" required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-project-name" className={labelCls}>Project Name</label>
+              <input id="f-projects-edit-project-name" type="text" required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Client Name</label>
-              <input type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-client-name" className={labelCls}>Client Name</label>
+              <input id="f-projects-edit-client-name" type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>App Version</label>
-              <input type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-app-version" className={labelCls}>App Version</label>
+              <input id="f-projects-edit-app-version" type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Location</label>
-              <input type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-location" className={labelCls}>Location</label>
+              <input id="f-projects-edit-location" type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} />
             </div>
             {form.complianceType === 'CERT_IN' && (
               <>
             <div>
-              <label className={labelCls}>Client SPOC Name</label>
-              <input type="text" value={form.clientSpocName} onChange={(e) => set('clientSpocName', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-client-spoc-name" className={labelCls}>Client SPOC Name</label>
+              <input id="f-projects-edit-client-spoc-name" type="text" value={form.clientSpocName} onChange={(e) => set('clientSpocName', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Client SPOC Designation</label>
-              <input type="text" value={form.clientSpocDesignation} onChange={(e) => set('clientSpocDesignation', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-client-spoc-designation" className={labelCls}>Client SPOC Designation</label>
+              <input id="f-projects-edit-client-spoc-designation" type="text" value={form.clientSpocDesignation} onChange={(e) => set('clientSpocDesignation', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Client SPOC Email ID</label>
-              <input type="email" value={form.clientSpocEmail} onChange={(e) => set('clientSpocEmail', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-client-spoc-email-id" className={labelCls}>Client SPOC Email ID</label>
+              <input id="f-projects-edit-client-spoc-email-id" type="email" value={form.clientSpocEmail} onChange={(e) => set('clientSpocEmail', e.target.value)} className={inputCls} />
             </div>
               </>
             )}
             <div>
-              <label className={labelCls}>Document Version</label>
-              <input type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
+              <label htmlFor="f-projects-edit-document-version" className={labelCls}>Document Version</label>
+              <input id="f-projects-edit-document-version" type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
             </div>
             <div>
-              <label className={labelCls}>QA Reviewer Name</label>
-              <input type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-qa-reviewer-name" className={labelCls}>QA Reviewer Name</label>
+              <input id="f-projects-edit-qa-reviewer-name" type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Compliance Type</label>
-              <select value={form.complianceType} onChange={(e) => set('complianceType', e.target.value)} className={inputCls}>
+              <label htmlFor="f-projects-edit-compliance-type" className={labelCls}>Compliance Type</label>
+              <select id="f-projects-edit-compliance-type" value={form.complianceType} onChange={(e) => set('complianceType', e.target.value)} className={inputCls}>
                 {categoryOptions(form.complianceType, project.subType).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             </div>
             <div>
-              <label className={labelCls}>Report Template</label>
-              <select value={form.templateId} onChange={(e) => set('templateId', e.target.value)} className={inputCls}>
+              <label htmlFor="f-projects-edit-report-template" className={labelCls}>Report Template</label>
+              <select id="f-projects-edit-report-template" value={form.templateId} onChange={(e) => set('templateId', e.target.value)} className={inputCls}>
                 <option value="">{templates.length > 0 ? 'Select template' : 'No templates'}</option>
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
@@ -706,21 +711,21 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
             </div>
             {canEditStartDate && (
               <div>
-                <label className={labelCls}>Start Date</label>
-                <input type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} className={inputCls} />
+                <label htmlFor="f-projects-edit-start-date" className={labelCls}>Start Date</label>
+                <input id="f-projects-edit-start-date" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} className={inputCls} />
               </div>
             )}
             <div>
-              <label className={labelCls}>End Date</label>
-              <input type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
+              <label htmlFor="f-projects-edit-end-date" className={labelCls}>End Date</label>
+              <input id="f-projects-edit-end-date" type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Tools Used</label>
-              <input type="text" value={form.toolsUsed} onChange={(e) => set('toolsUsed', e.target.value)} className={inputCls} placeholder="Burp Suite Pro, Nmap..." />
+              <label htmlFor="f-projects-edit-tools-used" className={labelCls}>Tools Used</label>
+              <input id="f-projects-edit-tools-used" type="text" value={form.toolsUsed} onChange={(e) => set('toolsUsed', e.target.value)} className={inputCls} placeholder="Burp Suite Pro, Nmap..." />
             </div>
             <div>
-              <label className={labelCls}>Testing Environment</label>
-              <select value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
+              <label htmlFor="f-projects-edit-testing-environment" className={labelCls}>Testing Environment</label>
+              <select id="f-projects-edit-testing-environment" value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
                 <option value="">Select</option>
                 <option value="Staging">Staging</option>
                 <option value="UAT">UAT</option>
@@ -731,8 +736,8 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
             {project?.subType !== 'SCR' && (
               <>
                 <div>
-                  <label className={labelCls}>Testing Approach</label>
-                  <select value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
+                  <label htmlFor="f-projects-edit-testing-approach" className={labelCls}>Testing Approach</label>
+                  <select id="f-projects-edit-testing-approach" value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
                     <option value="">Select</option>
                     <option value="Black Box">Black Box</option>
                     <option value="Grey Box">Grey Box</option>
@@ -740,8 +745,8 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
                   </select>
                 </div>
                 <div>
-                  <label className={labelCls}>Types of Login System</label>
-                  <input type="text" value={form.loginSystemTypes} onChange={(e) => set('loginSystemTypes', e.target.value)} className={inputCls} />
+                  <label htmlFor="f-projects-edit-types-of-login-system" className={labelCls}>Types of Login System</label>
+                  <input id="f-projects-edit-types-of-login-system" type="text" value={form.loginSystemTypes} onChange={(e) => set('loginSystemTypes', e.target.value)} className={inputCls} />
                 </div>
               </>
             )}
@@ -750,20 +755,20 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
           {asksAboutAiFeatures(project.subType) && <AiFeaturesField checked={aiFeatures} onChange={setAiFeatures} />}
 
           <div>
-            <label className={labelCls}>Scope</label>
-            <textarea rows={2} value={form.scope} onChange={(e) => set('scope', e.target.value)} className={inputCls} />
+            <label htmlFor="f-projects-edit-scope" className={labelCls}>Scope</label>
+            <textarea id="f-projects-edit-scope" rows={2} value={form.scope} onChange={(e) => set('scope', e.target.value)} className={inputCls} />
           </div>
           <div>
-            <label className={labelCls}>Application / Build Details</label>
-            <textarea rows={2} value={form.applicationDetails} onChange={(e) => set('applicationDetails', e.target.value)} className={inputCls} />
+            <label htmlFor="f-projects-edit-application-build-details" className={labelCls}>Application / Build Details</label>
+            <textarea id="f-projects-edit-application-build-details" rows={2} value={form.applicationDetails} onChange={(e) => set('applicationDetails', e.target.value)} className={inputCls} />
           </div>
           <div>
-            <label className={labelCls}>Nature / Purpose of the Application</label>
-            <textarea rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} />
+            <label htmlFor="f-projects-edit-nature-purpose-of-the-application" className={labelCls}>Nature / Purpose of the Application</label>
+            <textarea id="f-projects-edit-nature-purpose-of-the-application" rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} />
           </div>
           <div>
-            <label className={labelCls}>Testing Limitation</label>
-            <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
+            <label htmlFor="f-projects-edit-testing-limitation" className={labelCls}>Testing Limitation</label>
+            <textarea id="f-projects-edit-testing-limitation" rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
             {project?.subType === 'NETWORK' && <NetworkLimitationCaution />}
           </div>
 

@@ -312,6 +312,26 @@ await check('About offers when to update, and shows how far a download has got',
   await win.getByRole('progressbar', { name: 'Update download' }).waitFor({ state: 'detached' });
 });
 
+await check('one user: no role, no Team Lead filter, no role colours, and the name follows Report Contacts', async () => {
+  await nav('Projects');
+  expect(await win.getByLabel('Filter by Team Lead').count() === 0, 'the Team Lead filter is there');
+  expect(await win.getByText('Administrator', { exact: true }).count() === 0, 'a role is shown');
+  await nav('Settings');
+  await win.getByRole('heading', { name: 'Branding', exact: true }).waitFor();
+  expect(!(await win.getByLabel('TESTER colour').isVisible().catch(() => false)), 'role colours are offered');
+  await nav('Report Contacts');
+  const name = win.getByRole('group', { name: 'Tester (you)' }).getByLabel('Full name');
+  await name.fill('Priya Raman');
+  await win.getByRole('button', { name: /^Save/ }).click();
+  await win.locator('aside').getByText('Priya Raman').waitFor();
+});
+
+await check('the menu says when the data was last backed up, and the window has a smallest size', async () => {
+  await win.getByText(/^Last backup: /).waitFor();
+  const [minimum] = await app.evaluate(({ BrowserWindow }) => [BrowserWindow.getAllWindows()[0].getMinimumSize()]);
+  expect(minimum[0] >= 800 && minimum[1] >= 500, `smallest size ${minimum}`);
+});
+
 await check('menus', async () => {
   const ids = await app.evaluate(({ Menu }) => ['backup', 'restore', 'offline-update', 'health', 'diagnostics', 'auto-daily', 'auto-weekly', 'open-after', 'download-folder'].filter((id) => !Menu.getApplicationMenu().getMenuItemById(id)));
   expect(ids.length === 0, `missing menu entries: ${ids}`);

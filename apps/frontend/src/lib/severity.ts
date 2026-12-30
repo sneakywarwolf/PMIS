@@ -1,5 +1,6 @@
 'use client';
 
+import { solidBadge } from '@/lib/severity-badge';
 import { useBranding } from '@/contexts/branding-context';
 
 export const DEFAULT_SEVERITY_COLORS: Record<string, string> = {
@@ -18,6 +19,6 @@ export function useSeverity() {
   return {
     label: (severity: string) => labels[severity] || severity,
     color,
-    badgeStyle: (severity: string) => ({ backgroundColor: `${color(severity)}1a`, color: color(severity), borderColor: `${color(severity)}33` }),
+    badgeStyle: (severity: string) => solidBadge(color(severity)),
   };
 }

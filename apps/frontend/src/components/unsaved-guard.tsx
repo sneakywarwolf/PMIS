@@ -1,6 +1,7 @@
 'use client';
 
-// Desktop edition only: ask before leaving a page or closing the window with typed changes that were not saved.
+// Ask before leaving a page, or closing it, with typed changes that were not saved.
+import { SIGNED_OUT } from '@/lib/unsaved';
 import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useConfirm } from '@/components/confirm-provider';
@@ -22,7 +23,7 @@ function counts(el: Element) {
   return el.matches('input, textarea, [contenteditable=""], [contenteditable=true]');
 }
 
-export function DesktopUnsaved() {
+export function UnsavedGuard() {
   const router = useRouter();
   const pathname = usePathname();
   const confirm = useConfirm();
@@ -56,6 +57,14 @@ export function DesktopUnsaved() {
       if (method.toLowerCase() !== 'get' && !NOT_A_SAVE.test(url)) edited.clear();
       return response;
     });
+    // Reloading or closing a browser tab. Not in the desktop app: its window asks by itself (pmisUnsaved), and there the
+    // browser's way of refusing would block it without saying anything.
+    const unload = (event: BeforeUnloadEvent) => {
+      if (unsaved() && !(window as any).pmisDesktop) { event.preventDefault(); event.returnValue = ''; }
+    };
+    window.addEventListener('beforeunload', unload);
+    const forget = () => edited.clear();
+    window.addEventListener(SIGNED_OUT, forget);
     (window as any).pmisLeave = ask;
     (window as any).pmisUnsaved = unsaved;
     window.addEventListener('input', note, true);
@@ -63,6 +72,8 @@ export function DesktopUnsaved() {
     window.addEventListener('click', click, true);
     return () => {
       api.interceptors.response.eject(saved);
+      window.removeEventListener('beforeunload', unload);
+      window.removeEventListener(SIGNED_OUT, forget);
       window.removeEventListener('input', note, true);
       window.removeEventListener('change', note, true);
       window.removeEventListener('click', click, true);

@@ -1,5 +1,6 @@
 'use client';
 
+import { discardUnsaved } from '@/lib/unsaved';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/contexts/auth-context';
 
@@ -47,6 +48,7 @@ export function useIdleTimer(enabled: boolean): IdleTimerState {
     if (endingRef.current) return;
     endingRef.current = true;
     api.post('/auth/logout').catch(() => {}).finally(() => {
+      discardUnsaved();
       window.location.href = '/login?idleTimeout=1';
     });
   }, []);

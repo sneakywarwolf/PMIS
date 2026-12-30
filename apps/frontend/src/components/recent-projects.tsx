@@ -1,5 +1,6 @@
 'use client';
 
+import { projectLabel } from '@/lib/project-label';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Pin, PinOff } from 'lucide-react';
@@ -36,9 +37,9 @@ export function RecentProjects() {
         return (
           <span key={p.id} className={`flex items-center rounded-lg border ${pinned ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-gray-700'}`}>
             <Link href={`/dashboard/projects/${p.id}`} className="max-w-[16rem] truncate px-3 py-1.5 text-sm text-gray-200 hover:text-white">
-              {p.clientName}<span className="text-gray-500"> {p.scope || p.name}</span>
+              {p.name}{!p.name.toLowerCase().includes(p.clientName.toLowerCase()) && <span className="text-gray-500"> · {p.clientName}</span>}
             </Link>
-            <button type="button" onClick={() => togglePin(user.id, p.id)} title={pinned ? 'Unpin' : 'Pin'} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${p.clientName}`}
+            <button type="button" onClick={() => togglePin(user.id, p.id)} title={pinned ? 'Unpin' : 'Pin'} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${projectLabel(p)}`}
               className="px-2 py-1.5 text-gray-500 hover:text-white">
               {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
             </button>

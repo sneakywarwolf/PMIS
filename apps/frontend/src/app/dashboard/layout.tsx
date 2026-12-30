@@ -1,5 +1,6 @@
 'use client';
 
+import { UnsavedGuard } from '@/components/unsaved-guard';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -157,6 +158,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen bg-cyber-bg flex">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-sm focus:text-white">Skip to content</a>
       {/* Sidebar */}
       <motion.aside
         initial={false}
@@ -193,6 +195,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               return (
                 <motion.div
                   key={item.href}
+                  // The animation would make this wrapper a tab stop of its own, before the link inside it.
+                  tabIndex={-1}
                   whileHover={{ scale: 1.03, x: 2 }}
                   whileTap={{ scale: 0.98 }}
                   transition={{ type: 'spring', stiffness: 500, damping: 30 }}
@@ -251,12 +255,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main content */}
       <main
-        className="flex-1 min-w-0 transition-all duration-300"
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 min-w-0 transition-all duration-300 focus:outline-none"
         style={{ marginLeft: isMobile ? 0 : slim ? 72 : 256 }}
       >
         <UpdateGate />
         {/* Top bar */}
         <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">
+          <UnsavedGuard />
           <button
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"

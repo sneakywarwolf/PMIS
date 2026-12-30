@@ -1,5 +1,6 @@
 'use client';
 
+import { solidBadge } from '@/lib/severity-badge';
 import { Fragment, Suspense, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -23,7 +24,7 @@ const DEFAULT_SEVERITY_COLORS: Record<string, string> = {
 // to the platform defaults above until settings load or for unrecognized severities.
 function severityBadgeStyle(severityColors: Record<string, string>, severity: string) {
   const hex = severityColors[severity] || severityColors.Info || DEFAULT_SEVERITY_COLORS.Info;
-  return { backgroundColor: `${hex}1a`, color: hex, borderColor: `${hex}33` };
+  return solidBadge(hex);
 }
 
 const statusColors: Record<string, string> = {
@@ -467,13 +468,13 @@ function VulnerabilitiesPage() {
       <div className="flex gap-4">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-          <input
+          <input aria-label="Search vulnerabilities"
             type="text" placeholder="Search vulnerabilities..."
             value={search} onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 transition-all"
           />
         </div>
-        <select value={severity} onChange={(e) => setSeverity(e.target.value)}
+        <select aria-label="Filter by severity" value={severity} onChange={(e) => setSeverity(e.target.value)}
           className="px-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 transition-all">
           <option value="">All Severities</option>
           <option value="Critical">{sev.label('Critical')}</option>
@@ -482,7 +483,7 @@ function VulnerabilitiesPage() {
           <option value="Low">{sev.label('Low')}</option>
           <option value="Info">{sev.label('Info')}</option>
         </select>
-        <select value={category} onChange={(e) => setCategory(e.target.value)}
+        <select aria-label="Filter by category" value={category} onChange={(e) => setCategory(e.target.value)}
           className="px-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 transition-all">
           <option value="">All Categories</option>
           <option value="APPLICATION_API">Application/API</option>
@@ -823,8 +824,8 @@ function VulnerabilitiesPage() {
                   : <>This action will <span className="text-red-400 font-medium">permanently replace</span> the existing vulnerabilities in the category you select below with the uploaded CSV file. Vulnerabilities in the other category are not affected. This action cannot be undone.</>}
               </p>
               <div className="mb-6">
-                <label className="block text-xs text-gray-400 mb-1">Category *</label>
-                <select
+                <label htmlFor="f-vulnerabilities-category" className="block text-xs text-gray-400 mb-1">Category *</label>
+                <select id="f-vulnerabilities-category"
                   value={bulkCategory}
                   onChange={(e) => setBulkCategory(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 focus:border-emerald-500 text-sm text-white"
@@ -1147,19 +1148,19 @@ function VulnModal({ vuln, onClose, onSaved, isRequest }: {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className={labelCls}>Name *</label>
-              <input type="text" required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} />
+              <label htmlFor="f-vulnerabilities-name" className={labelCls}>Name *</label>
+              <input id="f-vulnerabilities-name" type="text" required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Category *</label>
-              <select value={form.category} onChange={(e) => set('category', e.target.value)} className={inputCls}>
+              <label htmlFor="f-vulnerabilities-category-2" className={labelCls}>Category *</label>
+              <select id="f-vulnerabilities-category-2" value={form.category} onChange={(e) => set('category', e.target.value)} className={inputCls}>
                 <option value="APPLICATION_API">Application/API</option>
                 <option value="NETWORK">Network</option>
               </select>
             </div>
             <div>
-              <label className={labelCls}>Severity *</label>
-              <select value={form.severity} onChange={(e) => set('severity', e.target.value)} className={inputCls}>
+              <label htmlFor="f-vulnerabilities-severity" className={labelCls}>Severity *</label>
+              <select id="f-vulnerabilities-severity" value={form.severity} onChange={(e) => set('severity', e.target.value)} className={inputCls}>
                 <option value="Critical">{sev.label('Critical')}</option>
                 <option value="High">{sev.label('High')}</option>
                 <option value="Medium">{sev.label('Medium')}</option>
@@ -1171,14 +1172,14 @@ function VulnModal({ vuln, onClose, onSaved, isRequest }: {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className={labelCls}>CVE ID</label>
-              <input type="text" value={form.cveId}
+              <label htmlFor="f-vulnerabilities-cve-id" className={labelCls}>CVE ID</label>
+              <input id="f-vulnerabilities-cve-id" type="text" value={form.cveId}
                 onChange={(e) => set('cveId', e.target.value)}
                 className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>CWE ID</label>
-              <input type="text" value={form.cweId}
+              <label htmlFor="f-vulnerabilities-cwe-id" className={labelCls}>CWE ID</label>
+              <input id="f-vulnerabilities-cwe-id" type="text" value={form.cweId}
                 onChange={(e) => set('cweId', e.target.value)}
                 className={inputCls} />
             </div>
@@ -1205,26 +1206,26 @@ function VulnModal({ vuln, onClose, onSaved, isRequest }: {
           </div>
 
           <div>
-            <label className={labelCls}>Description *</label>
-            <textarea value={form.description} rows={3} required
+            <label htmlFor="f-vulnerabilities-description" className={labelCls}>Description *</label>
+            <textarea id="f-vulnerabilities-description" value={form.description} rows={3} required
               onChange={(e) => set('description', e.target.value)}
               className={inputCls} />
           </div>
           <div>
-            <label className={labelCls}>Impact *</label>
-            <textarea value={form.impact} rows={2} required
+            <label htmlFor="f-vulnerabilities-impact" className={labelCls}>Impact *</label>
+            <textarea id="f-vulnerabilities-impact" value={form.impact} rows={2} required
               onChange={(e) => set('impact', e.target.value)}
               className={inputCls} />
           </div>
           <div>
-            <label className={labelCls}>Remediation *</label>
-            <textarea value={form.remediation} rows={2} required
+            <label htmlFor="f-vulnerabilities-remediation" className={labelCls}>Remediation *</label>
+            <textarea id="f-vulnerabilities-remediation" value={form.remediation} rows={2} required
               onChange={(e) => set('remediation', e.target.value)}
               className={inputCls} />
           </div>
           <div>
-            <label className={labelCls}>References *</label>
-            <input type="text" value={form.references} required
+            <label htmlFor="f-vulnerabilities-references" className={labelCls}>References *</label>
+            <input id="f-vulnerabilities-references" type="text" value={form.references} required
               onChange={(e) => set('references', e.target.value)}
               className={inputCls} />
           </div>

@@ -17,6 +17,20 @@
     MessageBox MB_OK|MB_ICONSTOP "PMIS needs about 3 GB free on drive $R0 to install, and only $R1 MB is free. Free some space, then run the installer again." /SD IDOK
     Abort
   ${EndIf}
+  ; An update runs silently, for minutes: without this there is nothing on screen and PMIS looks as if it had crashed.
+  ${If} ${isUpdated}
+    ${If} ${isForceRun}
+      Banner::show /NOUNLOAD "Installing the PMIS update. This takes a few minutes; PMIS opens by itself."
+    ${Else}
+      Banner::show /NOUNLOAD "Installing the PMIS update. This takes a few minutes."
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro customInstall
+  ${If} ${isUpdated}
+    Banner::destroy
+  ${EndIf}
 !macroend
 
 ; Uninstalling keeps the data unless the user says otherwise, or passes --delete-app-data. An update and a repair install

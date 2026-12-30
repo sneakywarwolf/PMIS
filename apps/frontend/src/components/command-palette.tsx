@@ -1,5 +1,6 @@
 'use client';
 
+import { projectLabel, projectSearchText } from '@/lib/project-label';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -10,7 +11,7 @@ import { useBranding } from '@/contexts/branding-context';
 import { pinnedIds, recentIds, sortByUse } from '@/lib/recent-projects';
 
 type Page = { label: string; href: string; icon: React.ElementType };
-type Item = { key: string; label: string; hint: string; href: string; icon: React.ElementType };
+type Item = { text?: string; key: string; label: string; hint: string; href: string; icon: React.ElementType };
 
 /**
  * ⌘K / Ctrl+K quick switcher: jump to a page or a project. Nothing here is a
@@ -73,10 +74,10 @@ export function CommandPalette({ pages, open, onOpenChange }: {
   const items: Item[] = useMemo(() => {
     const all: Item[] = [
       ...pages.filter((p) => isRouteAllowed(p.href, user?.role, can)).map((p) => ({ key: p.href, label: p.label, hint: 'Page', href: p.href, icon: p.icon })),
-      ...sortByUse(projects, user ? pinnedIds(user.id) : [], user ? recentIds(user.id) : []).map((r) => ({ key: r.id, label: r.clientName, hint: r.scope || r.name, href: `/dashboard/projects/${r.id}`, icon: FolderOpen })),
+      ...sortByUse(projects, user ? pinnedIds(user.id) : [], user ? recentIds(user.id) : []).map((r) => ({ key: r.id, label: projectLabel(r), hint: r.scope || '', text: projectSearchText(r), href: `/dashboard/projects/${r.id}`, icon: FolderOpen })),
     ];
     const q = query.trim().toLowerCase();
-    const matching = q ? all.filter((i) => `${i.label} ${i.hint}`.toLowerCase().includes(q)) : all;
+    const matching = q ? all.filter((i) => (i.text ?? `${i.label} ${i.hint}`.toLowerCase()).includes(q)) : all;
     const found: Item[] = findings.map((f) => ({ key: f.id, label: f.name, hint: `${f.severity} finding · ${f.clientName}`, href: `/dashboard/projects/${f.projectId}`, icon: ShieldAlert }));
     return [...matching.slice(0, 30), ...found];
   }, [pages, projects, findings, query, user?.role, can]);
@@ -90,7 +91,7 @@ export function CommandPalette({ pages, open, onOpenChange }: {
     if (!item) return;
     if (!isRouteAllowed(item.href, user?.role, can)) return;
     onOpenChange(false);
-    router.push(item.href);
+    ((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.push(item.href));
   };
 
   return (
