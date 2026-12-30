@@ -547,6 +547,14 @@ async function requestQuit() {
     });
     if (response !== 1) return;
   }
+  // Closing now would drop the download, and the update the user asked for would silently never happen.
+  if (offer.progress && !offer.progress.installing) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Keep PMIS open', 'Close anyway'], defaultId: 0, cancelId: 0,
+      message: 'An update is still downloading', detail: 'Closing now stops the download, and nothing is installed.',
+    });
+    if (response !== 1) return;
+  }
   closing = true;
   await launching?.catch(() => {});
   const running = stack;
