@@ -10,7 +10,7 @@ export type AsvDetails = Partial<Record<'phone' | 'city' | 'state' | 'zip' | 'co
 
 const FIELDS: [keyof AsvDetails, string][] = [
   ['phone', 'Client Telephone'], ['city', 'City'], ['state', 'State / Province'], ['zip', 'ZIP / Postal Code'],
-  ['country', 'Country'], ['website', 'Website / URL'], ['hostsInAccount', 'Hosts in Account'],
+  ['country', 'Country'], ['website', 'Client Website'], ['hostsInAccount', 'Hosts in Account'],
 ];
 
 /** The client details only an ASV report prints. */

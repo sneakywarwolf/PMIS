@@ -66,7 +66,7 @@ export function ExportProjectButton({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={secondary} title="Export this project, its findings and PoC images"><Download className="w-4 h-4" /> Export</button>
+      <button type="button" onClick={() => setOpen(true)} className={secondary} title="Export this project, its findings and PoC images"><Upload className="w-4 h-4" /> Project Export</button>
       <PassphraseDialog open={open} title="Export project" action="Export" onClose={() => setOpen(false)} onSubmit={run}
         hint="The file holds the client's findings and evidence. A passphrase (8 characters or more) encrypts it; without one, anyone with the file can read it." />
     </>
@@ -98,7 +98,7 @@ export function ImportProjectButton() {
   return (
     <>
       <input ref={input} type="file" accept=".pmisproject" className="hidden" onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />
-      <button type="button" onClick={() => input.current?.click()} className={secondary}><Upload className="w-4 h-4" /> Import</button>
+      <button type="button" onClick={() => input.current?.click()} className={secondary}><Download className="w-4 h-4" /> Import</button>
       <PassphraseDialog open={Boolean(file)} title="Import project" action="Import" onClose={() => setFile(null)} onSubmit={run}
         hint={`${file?.name ?? ''}: enter its passphrase, or leave empty if it has none.`} />
     </>

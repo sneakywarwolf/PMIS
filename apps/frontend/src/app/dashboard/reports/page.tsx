@@ -637,16 +637,20 @@ function TemplateUploader() {
             </div>
             <div>
               <label className="block text-sm text-gray-300 mb-1" id="activity-types-label">Activity Type</label>
-              <select
-                aria-labelledby="activity-types-label"
-                value={formData.subTypes[0]}
-                onChange={(e) => setFormData({ ...formData, subTypes: [e.target.value] })}
-                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700"
-              >
-                {testingTypesFor(formData.category).map((st) => (
-                  <option key={st} value={st}>{subTypeLabels[st] || st}</option>
-                ))}
-              </select>
+              {formData.category === 'ASV' ? (
+                <p className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" aria-label="Activity Type">Network</p>
+              ) : (
+                <select
+                  aria-labelledby="activity-types-label"
+                  value={formData.subTypes[0]}
+                  onChange={(e) => setFormData({ ...formData, subTypes: [e.target.value] })}
+                  className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700"
+                >
+                  {testingTypesFor(formData.category).map((st) => (
+                    <option key={st} value={st}>{subTypeLabels[st] || st}</option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
           <div>

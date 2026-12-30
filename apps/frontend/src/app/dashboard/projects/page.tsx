@@ -1,6 +1,6 @@
 'use client';
 
-import { categoryOptions } from '@/lib/compliance';
+import { shows, categoryOptions } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, Suspense } from 'react';
@@ -657,12 +657,14 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
               <label className={labelCls}>Client Name</label>
               <input type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} />
             </div>
+            {shows(form.complianceType, 'appVersion') && (
             <div>
               <label className={labelCls}>App Version</label>
               <input type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} />
             </div>
+            )}
             <div>
-              <label className={labelCls}>Location</label>
+              <label className={labelCls}>{form.complianceType === 'ASV' ? 'Client Address' : 'Location'}</label>
               <input type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} />
             </div>
             {form.complianceType === 'CERT_IN' && (
@@ -681,14 +683,18 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
             </div>
               </>
             )}
+            {shows(form.complianceType, 'documentVersion') && (
             <div>
               <label className={labelCls}>Document Version</label>
               <input type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
             </div>
+            )}
+            {shows(form.complianceType, 'qaReviewer') && (
             <div>
               <label className={labelCls}>QA Reviewer Name</label>
               <input type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
             </div>
+            )}
             <div>
               <label className={labelCls}>Compliance Type</label>
               <select value={form.complianceType} onChange={(e) => set('complianceType', e.target.value)} className={inputCls}>
@@ -714,10 +720,13 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
               <label className={labelCls}>End Date</label>
               <input type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
+            {shows(form.complianceType, 'toolsUsed') && (
             <div>
               <label className={labelCls}>Tools Used</label>
               <input type="text" value={form.toolsUsed} onChange={(e) => set('toolsUsed', e.target.value)} className={inputCls} placeholder="Burp Suite Pro, Nmap..." />
             </div>
+            )}
+            {shows(form.complianceType, 'testingEnvironment') && (
             <div>
               <label className={labelCls}>Testing Environment</label>
               <select value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
@@ -728,8 +737,10 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
                 <option value="Production">Production</option>
               </select>
             </div>
+            )}
             {project?.subType !== 'SCR' && (
               <>
+                {shows(form.complianceType, 'testingApproach') && (
                 <div>
                   <label className={labelCls}>Testing Approach</label>
                   <select value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
@@ -739,6 +750,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
                     <option value="White Box">White Box</option>
                   </select>
                 </div>
+                )}
                 <div>
                   <label className={labelCls}>Types of Login System</label>
                   <input type="text" value={form.loginSystemTypes} onChange={(e) => set('loginSystemTypes', e.target.value)} className={inputCls} />

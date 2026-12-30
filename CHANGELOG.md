@@ -2,7 +2,7 @@
 
 ## [2.0.0] - Unreleased
 
-- New: **ASV** reporting. Upload the Qualys PCI scan CSV on the project, then generate the Executive or the Technical report. Severity, Pass/Fail (CVSS 4.0 and above, or Qualys `PCI Vuln`), counts, the pie chart and Compliance Status come from the scan.
+- New: **ASV** reporting. Upload the Qualys PCI scan CSV on the project, then generate the Executive or the Technical report. Severity, Pass/Fail (CVSS 4.0 and above, or Qualys `PCI Vuln`), counts, the pie chart and Compliance Status come from the scan. The scan's ports are added to Port Results, combined with Nmap imports without duplicates.
 - New: ASV report templates. Upload a `.docx` whose file name contains `Executive-Report` or `Technical-Report`; one of each stays active. New placeholders start with `ASV `; existing placeholders are unchanged.
 - Fix: a Word text box holding a placeholder is no longer lost on generation.
 - Migration `asv_reporting` (additive). Run `db:migrate` when upgrading.

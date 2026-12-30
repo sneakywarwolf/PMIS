@@ -7,7 +7,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
 import { DocxManipulatorService, FieldRule, FindingData, PocImage } from './docx-manipulator.service';
 import { RowSet, XlsxTemplateService } from './xlsx-template.service';
-import { NmapPortRecord } from '../common/nmap-parser.util';
+import { mergeQualysPorts, NmapPortRecord } from '../common/nmap-parser.util';
+import { updatePortResults } from '../common/port-results.store';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { User, UserRole, TemplateCategory, TemplateSubType, ProjectStatus, ReportGenerationStatus, ReportFormat, ReportVariant } from '@prisma/client';
@@ -1277,6 +1278,8 @@ export class ReportsService {
     const objectName = `asv-scans/${project.id}/${Date.now()}_${safeFileName(file.originalname)}`;
     await this.storage.uploadFile(objectName, file.buffer, 'text/csv');
     await this.prisma.project.update({ where: { id: project.id }, data: { asvScanPath: objectName, asvScanName: file.originalname } });
+    const { rows } = parseScan(file.buffer.toString('utf8'));
+    await updatePortResults(this.prisma, project.id, (current) => ({ next: mergeQualysPorts(current, rows), result: null }));
     if (project.asvScanPath) {
       await this.storage.deleteFile(project.asvScanPath).catch((err) => this.logger.warn(`Failed to delete replaced scan: ${err?.message}`));
     }

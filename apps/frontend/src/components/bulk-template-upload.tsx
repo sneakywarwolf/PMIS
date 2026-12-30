@@ -142,11 +142,15 @@ export function BulkTemplateUpload() {
                   <option value="">Compliance Type…</option>
                   {categoryOptions(i.category).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                 </select>
-                <select aria-label={`Testing Type of ${i.path}`} value={i.subTypes.join(',')} onChange={(e) => change(i.path, { subTypes: e.target.value ? e.target.value.split(',') : [] })} className={select}>
-                  <option value="">Testing Type…</option>
-                  {i.subTypes.length > 1 && <option value={i.subTypes.join(',')}>{i.subTypes.map((s) => SUB_TYPES.find(([v]) => v === s)?.[1] ?? s).join(' + ')}</option>}
-                  {SUB_TYPES.filter(([v]) => testingTypesFor(i.category ?? '').includes(v)).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-                </select>
+                {i.category === 'ASV' ? (
+                  <p className={select} aria-label="Testing Type">Network</p>
+                ) : (
+                  <select aria-label={`Testing Type of ${i.path}`} value={i.subTypes.join(',')} onChange={(e) => change(i.path, { subTypes: e.target.value ? e.target.value.split(',') : [] })} className={select}>
+                    <option value="">Testing Type…</option>
+                    {i.subTypes.length > 1 && <option value={i.subTypes.join(',')}>{i.subTypes.map((s) => SUB_TYPES.find(([v]) => v === s)?.[1] ?? s).join(' + ')}</option>}
+                    {SUB_TYPES.filter(([v]) => testingTypesFor(i.category ?? '').includes(v)).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  </select>
+                )}
                 {i.include && !ready(i) && <span className="w-full text-xs text-amber-400">Choose both types.</span>}
               </li>
             ))}

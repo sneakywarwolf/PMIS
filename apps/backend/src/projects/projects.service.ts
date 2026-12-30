@@ -8,7 +8,7 @@ import { Prisma, User, UserRole, ProjectStatus, NotificationType, ReportFormat, 
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateProjectDto, UpdateProjectDto, ReassignProjectDto } from './dto/project.dto';
 import { findingPocReadiness } from '../common/poc-validation.util';
-import { parseNmapScan, mergePortRecords, portIds, withPortIds } from '../common/nmap-parser.util';
+import { parseNmapScan, portSourceOf, mergePortRecords, portIds, withPortIds } from '../common/nmap-parser.util';
 import { updatePortResults } from '../common/port-results.store';
 import { SiteMapImportService } from './site-map/site-map-import.service';
 import { assertValidClassification, eligibleForProject } from '../reports/template-subtypes';
@@ -469,15 +469,16 @@ export class ProjectsService {
       throw new BadRequestException('No file uploaded');
     }
 
-    const records = parseNmapScan(file.buffer.toString('utf-8'));
+    const content = file.buffer.toString('utf-8');
+    const records = parseNmapScan(content);
     if (records.length === 0) {
-      throw new BadRequestException('No ports found in the uploaded Nmap scan');
+      throw new BadRequestException('No ports found in the uploaded port scan result');
     }
 
     // One shared merge (host + port + protocol), under the project lock: a repeated file or an overlapping Nessus
     // import adds nothing twice, even when two uploads arrive together.
     const r = await updatePortResults(this.prisma, id, (current) => {
-      const m = mergePortRecords(current, records, 'Nmap');
+      const m = mergePortRecords(current, records, portSourceOf(content));
       return { next: m.records, result: { added: m.added, merged: m.merged, total: m.records.length } };
     });
 

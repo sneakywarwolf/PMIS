@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { DOMParser } from '@xmldom/xmldom';
+import { parseCsv } from './csv-validation.util';
 
 export interface NmapPortRecord {
   ip: string;
@@ -13,7 +14,7 @@ export interface NmapPortRecord {
   bySource?: Partial<Record<PortSource, { service: string; status: string }>>;
 }
 
-export type PortSource = 'Nmap' | 'Nessus';
+export type PortSource = 'Nmap' | 'Nessus' | 'Qualys' | 'Qualys scan';
 
 /**
  * Parses an Nmap XML scan result (`nmap -oX`). Each <port> stays tied to
@@ -85,8 +86,26 @@ export function parseNmapText(text: string): NmapPortRecord[] {
   return records;
 }
 
+/** Header row of a Qualys Open Services report (CSV); summary lines come before it. */
+const QUALYS_HEADER = /^"?IP Address"?,.*"?Port"?,"?Protocol"?/m;
+
+function parseQualysServices(text: string): NmapPortRecord[] {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ''));
+  const start = rows.findIndex((r) => r[0] === 'IP Address');
+  const at = (name: string) => rows[start].indexOf(name);
+  const [port, protocol, service] = [at('Port'), at('Protocol'), at('Service')];
+  return rows
+    .slice(start + 1)
+    .filter((r) => r[0]?.trim() && r[port]?.trim())
+    .map((r) => ({ ip: r[0].trim(), port: r[port].trim(), protocol: (r[protocol] ?? '').trim().toLowerCase(), service: (r[service] ?? '').trim(), status: 'open' }));
+}
+
+/** Which scanner an uploaded port result came from. */
+export const portSourceOf = (content: string): PortSource => (QUALYS_HEADER.test(content.replace(/^\uFEFF/, '')) ? 'Qualys' : 'Nmap');
+
 /** Sniffs actual content rather than trusting the file extension. */
 export function parseNmapScan(content: string): NmapPortRecord[] {
+  if (portSourceOf(content) === 'Qualys') return parseQualysServices(content);
   return content.includes('<nmaprun') ? parseNmapXml(content) : parseNmapText(content);
 }
 
@@ -172,6 +191,23 @@ export function mergePortRecords(existing: NmapPortRecord[], incoming: NmapPortR
   let merged = 0;
   for (const r of incoming) if (!place(r, source)) merged++;
   return { records, added: records.length - before, merged };
+}
+
+/**
+ * The ports of a Qualys CSV (its finding rows) merged into Port Results. A project has one scan, so what only the previous
+ * Qualys upload reported is removed first; rows another source also reported stay.
+ */
+export function mergeQualysPorts(existing: NmapPortRecord[], rows: Record<string, string>[]): NmapPortRecord[] {
+  const kept = existing.flatMap((r) => {
+    if (!r.sources?.includes('Qualys scan')) return [r];
+    const sources = r.sources.filter((s) => s !== 'Qualys scan');
+    const { 'Qualys scan': _old, ...bySource } = r.bySource ?? {};
+    return sources.length ? [{ ...r, sources, bySource }] : [];
+  });
+  const incoming = rows
+    .filter((r) => r.IP && r.Port && r.Protocol)
+    .map((r) => ({ ip: r.IP, port: r.Port, protocol: r.Protocol, service: '', status: 'open' }));
+  return mergePortRecords(kept, incoming, 'Qualys scan').records;
 }
 
 /** Stable id of each port row: its identity key, or (incomplete identity) its own content plus an occurrence number. */

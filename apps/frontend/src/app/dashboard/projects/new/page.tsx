@@ -1,7 +1,7 @@
 'use client';
 
 import { AsvDetailFields, type AsvDetails } from '@/components/asv';
-import { categoryOptions, testingTypesFor } from '@/lib/compliance';
+import { shows, categoryOptions, testingTypesFor } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useState, useEffect } from 'react';
@@ -217,9 +217,13 @@ export default function NewProjectPage() {
             </div>
             <div>
               <label className={labelCls}>Testing Type (Platform) *</label>
-              <select value={form.subType} onChange={(e) => set('subType', e.target.value)} className={inputCls}>
-                {testingTypesFor(form.category).map((v) => <option key={v} value={v}>{TESTING_TYPE_NAMES[v]}</option>)}
-              </select>
+              {form.category === 'ASV' ? (
+                <p className={inputCls} aria-label="Testing Type">Network</p>
+              ) : (
+                <select value={form.subType} onChange={(e) => set('subType', e.target.value)} className={inputCls}>
+                  {testingTypesFor(form.category).map((v) => <option key={v} value={v}>{TESTING_TYPE_NAMES[v]}</option>)}
+                </select>
+              )}
             </div>
             {form.subType !== 'NETWORK' && (
               <div>
@@ -227,16 +231,18 @@ export default function NewProjectPage() {
                 <input type="text" required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} placeholder={form.subType === 'SCR' ? 'Enter Application Name' : 'e.g. Payments Portal'} />
               </div>
             )}
+            {shows(form.category, 'appVersion') && (
             <div>
               <label className={labelCls}>App Version</label>
               <input type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} placeholder="e.g. 4.2.1" />
             </div>
+            )}
             <div>
               <label className={labelCls}>Client Name *</label>
               <input type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} placeholder="e.g. Acme Bank" />
             </div>
             <div>
-              <label className={labelCls}>Location</label>
+              <label className={labelCls}>{form.category === 'ASV' ? 'Client Address' : 'Location'}</label>
               <input type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} placeholder="e.g. Mumbai, India" />
             </div>
             {(form.category === 'CERT_IN' || form.category === 'ASV') && (
@@ -264,14 +270,18 @@ export default function NewProjectPage() {
               <label className={labelCls}>End Date</label>
               <input type="date" value={form.endDate} min={form.startDate || undefined} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
+            {shows(form.category, 'documentVersion') && (
             <div>
               <label className={labelCls}>Current Document Version</label>
               <input type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
             </div>
+            )}
+            {shows(form.category, 'qaReviewer') && (
             <div>
               <label className={labelCls}>QA Reviewer Name</label>
               <input type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
             </div>
+            )}
           </div>
 
           {form.subType !== 'NETWORK' && (
@@ -292,6 +302,7 @@ export default function NewProjectPage() {
           <h2 className="text-base font-semibold text-white pb-3 border-b border-gray-700">Testing Details</h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {shows(form.category, 'testingEnvironment') && (
             <div>
               <label className={labelCls}>Testing Environment</label>
               <select value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
@@ -302,7 +313,8 @@ export default function NewProjectPage() {
                 <option value="Production">Production</option>
               </select>
             </div>
-            {form.subType !== 'SCR' && (
+            )}
+            {shows(form.category, 'testingApproach') && form.subType !== 'SCR' && (
               <div>
                 <label className={labelCls}>Testing Approach</label>
                 <select value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
@@ -358,6 +370,7 @@ export default function NewProjectPage() {
             )}
             {form.subType === 'NETWORK' && (
               <>
+                {shows(form.category, 'scopeExposure') && (
                 <div>
                   <label className={labelCls}>Scope Exposure</label>
                   <select value={form.externalInternal} onChange={(e) => set('externalInternal', e.target.value)} className={inputCls}>
@@ -366,6 +379,8 @@ export default function NewProjectPage() {
                     <option value="Internal">Internal</option>
                   </select>
                 </div>
+                )}
+                {shows(form.category, 'networkActivityType') && (
                 <div>
                   <label className={labelCls}>Network Activity Type</label>
                   <select value={form.networkActivityType} onChange={(e) => set('networkActivityType', e.target.value)} className={inputCls}>
@@ -375,6 +390,7 @@ export default function NewProjectPage() {
                     <option value="VAPT">VAPT</option>
                   </select>
                 </div>
+                )}
                 <div>
                   <label className={labelCls}>Total Scope Count</label>
                   <input type="number" min="0" value={form.totalScopeCount} onChange={(e) => set('totalScopeCount', e.target.value)} className={inputCls} />
@@ -408,6 +424,7 @@ export default function NewProjectPage() {
             </div>
           )}
 
+          {shows(form.category, 'toolsUsed') && (
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className={labelCls}>Tools Used</label>
@@ -428,6 +445,7 @@ export default function NewProjectPage() {
               {toolsUsedTable.length === 0 && <p className="text-xs text-gray-500">No tools added yet.</p>}
             </div>
           </div>
+          )}
 
           {form.subType !== 'NETWORK' && (
             <div>
