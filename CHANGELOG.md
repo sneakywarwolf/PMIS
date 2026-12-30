@@ -2,6 +2,7 @@
 
 ## 1.1.12
 
+- Change: Bulk upload has a redesigned card: a drop area for the `.zip`, select all or none, a filter for files that still need types, clearer rows and a result summary with failures first.
 - Change: the Projects button is now **Import Project**, and only PMIS project files (`.pmisproject`) are accepted.
 - Change: on *Upload Template*, bulk upload sits beside the single upload on wide windows instead of below it.
 

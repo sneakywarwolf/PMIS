@@ -405,6 +405,34 @@ await check('Import Project takes only PMIS project files, and the two template 
   await page.screenshot({ path: path.join(folder, 'upload-side-by-side.png') });
 });
 
+await check('the bulk upload takes a dropped .zip, selects in one click and summarises the result', async () => {
+  const zip = new JSZip();
+  const template = await wordTemplate();
+  for (const name of ['VAPT/Mobile.docx', 'unnamed.docx']) zip.file(name, template);
+  const bytes = [...(await zip.generateAsync({ type: 'uint8array' }))];
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  const zone = page.locator('label', { hasText: 'Drop a .zip here' });
+  const dropped = await page.evaluateHandle((data) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(data)], 'dropped.zip', { type: 'application/zip' }));
+    return transfer;
+  }, bytes);
+  await zone.dispatchEvent('drop', { dataTransfer: dropped });
+  await page.getByText('dropped.zip').waitFor();
+  await page.getByText('1 without types').waitFor();
+  await page.getByRole('button', { name: 'Select none' }).click();
+  expect(await page.getByRole('button', { name: 'Import 0 template(s)' }).isDisabled(), 'nothing selected can be imported');
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Show only those' }).click();
+  const rows = page.getByRole('list', { name: 'Templates in the .zip' }).getByRole('listitem');
+  expect(await rows.count() === 1, `filtered to ${await rows.count()} rows`);
+  await page.screenshot({ path: path.join(folder, 'bulk-list.png'), fullPage: true });
+  await page.getByRole('checkbox', { name: 'Import unnamed.docx' }).uncheck();
+  await page.getByRole('button', { name: 'Import 1 template(s)' }).click();
+  await page.getByText('1 saved as draft').waitFor({ timeout: 120_000 });
+});
+
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));
 
 await browser.close();
