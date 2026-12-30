@@ -149,6 +149,7 @@ interface Project {
   clientSpocEmail?: string;
   asvDetails?: AsvDetails | null;
   asvScanName?: string | null;
+  asvPdfName?: string | null;
   documentVersion?: string;
   toolsUsed?: string;
   testingEnvironment?: string;
@@ -1020,7 +1021,7 @@ export default function ProjectDetailPage() {
             <p className="text-white text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{project.applicationNature}</p>
           </div>
         )}
-        {project.testingLimitation && (
+        {project.category !== 'ASV' && project.testingLimitation && (
           <div>
             <p className="text-gray-500 text-xs mb-1">Testing Limitation</p>
             <p className="text-white text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{project.testingLimitation}</p>
@@ -1031,7 +1032,7 @@ export default function ProjectDetailPage() {
       {/* Findings Section */}
       <div className="space-y-4">
         {project.category === 'ASV' && (
-          <AsvReportPanel projectId={project.id} scanName={project.asvScanName} canGenerate={can('reports.generate')} onChanged={fetchProject} />
+          <AsvReportPanel projectId={project.id} scanName={project.asvScanName} pdfName={project.asvPdfName} canGenerate={can('reports.generate')} onChanged={fetchProject} />
         )}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <h2 className="text-lg font-semibold text-white">{shows(project.category, 'findings') ? `Findings (${project.findings.length})` : 'Scan & port results'}</h2>
@@ -1673,11 +1674,13 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <textarea rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} />
             </div>
           )}
-          <div>
-            <label className={labelCls}>Testing Limitation</label>
-            <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
-            {project.subType === 'NETWORK' && <NetworkLimitationCaution />}
-          </div>
+          {form.complianceType !== 'ASV' && (
+            <div>
+              <label className={labelCls}>Testing Limitation</label>
+              <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
+              {project.subType === 'NETWORK' && <NetworkLimitationCaution />}
+            </div>
+          )}
 
           {customFields.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-gray-700">

@@ -463,11 +463,13 @@ export default function NewProjectPage() {
               <textarea rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="What the application is used for..." />
             </div>
           )}
-          <div>
-            <label className={labelCls}>Testing Limitation</label>
-            <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
-            {form.subType === 'NETWORK' && <NetworkLimitationCaution />}
-          </div>
+          {form.category !== 'ASV' && (
+            <div>
+              <label className={labelCls}>Testing Limitation</label>
+              <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
+              {form.subType === 'NETWORK' && <NetworkLimitationCaution />}
+            </div>
+          )}
         </motion.section>
 
         {customFields.length > 0 && (

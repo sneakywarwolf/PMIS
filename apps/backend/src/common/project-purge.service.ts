@@ -8,6 +8,7 @@ export type PurgeableProject = {
   reportDocxPath: string | null;
   reportPdfPath: string | null;
   asvScanPath?: string | null;
+  asvPdfPath?: string | null;
   reportGenerations: { docxPath: string | null; pdfPath: string | null }[];
   /** Uploaded Site Map files kept after a failed import (for retry); optional so older callers still type-check. */
   siteMapImports?: { storageKey: string | null }[];
@@ -34,6 +35,7 @@ export class ProjectPurgeService {
     const filesToDelete: string[] = [];
     if (project.reportDocxPath) filesToDelete.push(project.reportDocxPath);
     if (project.asvScanPath) filesToDelete.push(project.asvScanPath);
+    if (project.asvPdfPath) filesToDelete.push(project.asvPdfPath);
     if (project.reportPdfPath) filesToDelete.push(project.reportPdfPath);
     for (const rg of project.reportGenerations) {
       if (rg.docxPath) filesToDelete.push(rg.docxPath);

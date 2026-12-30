@@ -1,4 +1,5 @@
 import { asksAboutAiFeatures } from '../common/ai-features';
+import { badgeKey, severityBadges } from './asv-badges';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { defaultRiskPair } from '../common/risk-matrix.util';
 import { replaceTags } from '../common/linear-regex.util';
@@ -77,6 +78,11 @@ export interface ToolUsedRow {
 export interface AsvOptions {
   /** Part 3a lines; the findings argument holds the detailed blocks. */
   summary: FindingData[];
+  /** One entry per host; no recommendations means the host passed. */
+  hostComments: { host: string; recommendations: string[]; patches?: string }[];
+  /** Part 3b rows and Part 3c paragraphs, from the scan's PDF; empty leaves the template's own row. */
+  specialNotes?: string[][];
+  fullNotes?: string[];
   rowSets: Record<string, string>[][];
   pass: number;
   fail: number;
@@ -119,6 +125,8 @@ export interface FindingData {
   pocSteps: PocStepData[];
   /** ASV findings only: values for their own `{ASV ...}` placeholders, by exact normalized name. */
   extra?: Record<string, string>;
+  /** ASV detailed blocks only: the host, printed in the empty bar above the table wherever it changes. */
+  heading?: string;
 }
 
 export interface TemplateAnalysis {
@@ -299,7 +307,9 @@ export class DocxManipulatorService {
     const doc = parser.parseFromString(documentXml, 'text/xml');
 
     // Step 0: register POC images (media files, relationships, content types)
-    const imageRegistry = await this.registerImages(zip, images);
+    const badges = options?.asv ? severityBadges([...options.asv.summary, ...findings].map((f) => f.severity)) : [];
+    const imageRegistry = await this.registerImages(zip, [...images, ...badges]);
+    let asvSummaryTable: Element | undefined;
 
     // Step 1: merge split highlighted runs so placeholders are whole
     this.mergeAllHighlightedRuns(doc);
@@ -337,10 +347,12 @@ export class DocxManipulatorService {
     // findings summary table, one row per scope entry, so multiple
     // IP/Domain/Purpose entries stay independently associated.
     this.fillNetworkScopeTable(doc, networkScope);
-    this.fillNmapPortsTable(doc, nmapPorts);
+    this.fillNmapPortsTable(doc, nmapPorts, !!options?.asv);
     this.fillSiteMapTable(doc, options?.siteMap ?? []);
     this.fillToolsUsedTable(doc, toolsUsed);
-    if (options?.asv) this.fillRowSets(doc, options.asv.rowSets);
+    if (options?.asv) {
+      this.fillRowSets(doc, options.asv.rowSets);
+    }
 
     // Step 3: replace {Parameter} placeholders (project-info / contact / date)
     // using the same rule set and match semantics as before — only the
@@ -371,7 +383,7 @@ export class DocxManipulatorService {
       // same as any other unmapped placeholder — never a reason to block
       // generation. Logged for developer diagnostics only.
       const unresolvedFindingParams = new Set<string>();
-      this.fillFindingsTables(doc, findings, imageRegistry, severityColors, unresolvedFindingParams, undefined, options?.asv?.summary);
+      asvSummaryTable = this.fillFindingsTables(doc, findings, imageRegistry, severityColors, unresolvedFindingParams, undefined, options?.asv?.summary);
       if (unresolvedFindingParams.size > 0) {
         this.logger.debug(`Unresolved finding-table parameter(s) left as literal: ${[...unresolvedFindingParams].join(', ')}`);
       }
@@ -386,7 +398,13 @@ export class DocxManipulatorService {
 
     this.expandLineSeparators(doc);
     if (options?.asv) {
+      // After every placeholder pass: a "{...}" inside scan text must print as written.
+      this.fillHostComments(doc, options.asv.hostComments);
+      this.fillNoteTable(doc, 'part 3b.', options.asv.specialNotes ?? []);
+      this.fillNoteTable(doc, 'part 3c.', (options.asv.fullNotes ?? []).map((note) => [note]));
       this.shadePassFail(doc);
+      // Last: w:vAlign has to follow the shading in a cell's properties.
+      if (asvSummaryTable) this.centreVertically(asvSummaryTable);
       await this.fillPassFailChart(zip, options.asv.pass, options.asv.fail);
     }
 
@@ -475,7 +493,9 @@ export class DocxManipulatorService {
       const names = kids(h, 'bookmarkStart').map((b) => b.getAttributeNS(W, 'name') || b.getAttribute('w:name') || '').filter((n) => /^_Toc/.test(n));
       // (or an entry already carries this heading's title, e.g. the template's TOC points at an older bookmark)
       const title = this.getElementText(h).trim().toLowerCase();
-      const existing = kept.find((e) => names.includes(targetOf(e)) || this.getElementText(e).trim().toLowerCase().replace(/\s*\d*$/, '').replace(/^[\d.\s]+/, '') === title.replace(/^[\d.\s]+/, ''));
+      // A title of digits and dots only (an IP address) has no words left to compare: only its bookmark can match.
+      const words = title.replace(/^[\d.\s]+/, '');
+      const existing = kept.find((e) => names.includes(targetOf(e)) || (words !== '' && this.getElementText(e).trim().toLowerCase().replace(/\s*\d*$/, '').replace(/^[\d.\s]+/, '') === words));
       if (existing) { previous = existing; continue; }
       let name = names[0];
       if (!name) {
@@ -1365,8 +1385,8 @@ export class DocxManipulatorService {
     severityColors: Record<string, string>,
     unresolved: Set<string>,
     scope?: Element[],
-    summaryFindings: FindingData[] = findings,
-  ): void {
+    asvSummary?: FindingData[],
+  ): Element | undefined {
     const body = doc.getElementsByTagNameNS(this.W_NS, 'body').item(0);
     if (!body) return;
 
@@ -1397,25 +1417,36 @@ export class DocxManipulatorService {
     if (summaryTable) {
       // Only score-style summaries get the wider S.No column; a multi-column
       // summary (e.g. Cert-In) keeps the template's own column sizing.
-      if (hasScore(this.getElementText(summaryTable).toLowerCase())) this.widenFirstColumn(summaryTable);
-      this.fillSummaryTable(doc, summaryTable, summaryFindings, severityColors, unresolved);
+      // ASV templates are laid out to one table width: nothing there is widened.
+      if (!asvSummary && hasScore(this.getElementText(summaryTable).toLowerCase())) this.widenFirstColumn(summaryTable);
+      // The column is found before filling, while its cell still reads {Severity}.
+      const severityColumn = asvSummary ? this.columnOf(summaryTable, '{severity}') : -1;
+      this.fillSummaryTable(doc, summaryTable, asvSummary ?? findings, severityColors, unresolved);
+      if (severityColumn >= 0) this.useSeverityBadges(doc, summaryTable, severityColumn, imageRegistry, 'center');
     }
 
     // Templates ship with one detailed-findings table PER finding slot
     // (pre-numbered 1..N). Fill table i with finding i; clone for extra
     // findings; remove unused placeholder tables.
     const detailedTables = tables.filter(isDetailed);
-    if (detailedTables.length === 0) return;
+    if (detailedTables.length === 0) return summaryTable;
 
     // Widen before cloning the pristine copy, so every finding's table —
     // original template slots and clones alike — gets the wider column.
-    detailedTables.forEach((t) => this.widenFirstColumn(t));
+    if (!asvSummary) detailedTables.forEach((t) => this.widenFirstColumn(t));
     const pristine = detailedTables[0].cloneNode(true) as Element;
+    const detailSeverityColumn = asvSummary ? this.columnOf(pristine, '{severity}') : -1;
 
     // `anchor` tracks the node after which the next NEW table must be
     // inserted, so clones for finding 3, 4, 5... land in order instead of
     // all being inserted right after the original last placeholder table.
     let anchor: Element = detailedTables[detailedTables.length - 1];
+
+    // The template's empty paragraph right above the first block is the bar that takes `heading`.
+    let above = detailedTables[0].previousSibling;
+    while (above && above.nodeType !== 1) above = above.previousSibling;
+    const bar = above && (above as Element).localName === 'p' && !this.getElementText(above as Element).trim() ? (above as Element) : null;
+    const pristineBar = bar?.cloneNode(true) as Element | undefined;
 
     findings.forEach((finding, i) => {
       let tbl = detailedTables[i];
@@ -1428,7 +1459,14 @@ export class DocxManipulatorService {
         tbl = pristine.cloneNode(true) as Element;
         pageBreak.parentNode?.insertBefore(tbl, pageBreak.nextSibling);
       }
+      if (bar && finding.heading && finding.heading !== findings[i - 1]?.heading) {
+        const heading = i === 0 ? bar : (pristineBar!.cloneNode(true) as Element);
+        this.boldRun(this.appendHeadingText(doc, heading, finding.heading));
+        if (i > 0) tbl.parentNode?.insertBefore(heading, tbl);
+      }
       this.fillDetailedBlock(doc, tbl, finding, imageRegistry, severityColors, unresolved);
+      if (finding.heading) this.boldHeaderRowAndColumn(tbl);
+      if (detailSeverityColumn >= 0) this.useSeverityBadges(doc, tbl, detailSeverityColumn, imageRegistry);
       anchor = tbl;
     });
 
@@ -1436,14 +1474,177 @@ export class DocxManipulatorService {
     for (let i = findings.length; i < detailedTables.length; i++) {
       detailedTables[i].parentNode?.removeChild(detailedTables[i]);
     }
+    return summaryTable;
   }
 
-  /**
-   * A page break needs a paragraph to carry it, but that paragraph's own
-   * line still reserves vertical space — inheriting the template's default
-   * paragraph spacing/font size left a visible gap around every break.
-   * Zero the spacing and shrink the run so the paragraph mark is ~1pt tall.
-   */
+  private columnOf(table: Element, placeholder: string): number {
+    for (const row of Array.from(table.getElementsByTagNameNS(this.W_NS, 'tr'))) {
+      const i = Array.from(row.getElementsByTagNameNS(this.W_NS, 'tc'))
+        .findIndex((c) => this.getElementText(c as Element).toLowerCase().includes(placeholder));
+      if (i >= 0) return i;
+    }
+    return -1;
+  }
+
+  /** ASV: the severity word becomes its pill, on an unshaded cell. */
+  private useSeverityBadges(doc: Document, table: Element, column: number, registry: Map<string, RegisteredImage>, align?: 'center'): void {
+    for (const row of Array.from(table.getElementsByTagNameNS(this.W_NS, 'tr'))) {
+      const cell = row.getElementsByTagNameNS(this.W_NS, 'tc').item(column) as Element | null;
+      const severity = cell ? this.getElementText(cell).trim() : '';
+      const image = registry.get(badgeKey(severity));
+      if (!cell || !image) continue;
+      const tcPr = this.getFirstChildByTagName(cell, 'tcPr');
+      const shade = tcPr && this.getFirstChildByTagName(tcPr, 'shd');
+      if (shade) tcPr!.removeChild(shade);
+
+      const old = Array.from(cell.getElementsByTagNameNS(this.W_NS, 'p')) as Element[];
+      const width = 685800; // 0.75 inch: fits the template's Severity column once its side margins are narrowed
+      this.narrowSideMargins(doc, cell);
+      this.appendCellImage(doc, cell, { ...image, widthEmu: width, heightEmu: Math.round((width * image.heightEmu) / image.widthEmu) }, false);
+      const paragraph = cell.lastChild as Element;
+      (paragraph.getElementsByTagNameNS(this.WP_NS, 'docPr').item(0) as Element).setAttribute('descr', severity);
+      const pPr = paragraph.insertBefore(doc.createElementNS(this.W_NS, 'w:pPr'), paragraph.firstChild) as Element;
+      if (align) (pPr.appendChild(doc.createElementNS(this.W_NS, 'w:jc')) as Element).setAttributeNS(this.W_NS, 'w:val', align);
+      for (const p of old) cell.removeChild(p);
+    }
+  }
+
+  private narrowSideMargins(doc: Document, cell: Element): void {
+    let tcPr = this.getFirstChildByTagName(cell, 'tcPr');
+    if (!tcPr) tcPr = cell.insertBefore(doc.createElementNS(this.W_NS, 'w:tcPr'), cell.firstChild) as Element;
+    const margins = doc.createElementNS(this.W_NS, 'w:tcMar') as Element;
+    for (const side of ['left', 'right']) {
+      const margin = margins.appendChild(doc.createElementNS(this.W_NS, `w:${side}`)) as Element;
+      margin.setAttributeNS(this.W_NS, 'w:w', '28');
+      margin.setAttributeNS(this.W_NS, 'w:type', 'dxa');
+    }
+    // Schema order: w:tcMar comes before these.
+    const next = ['textDirection', 'tcFitText', 'vAlign', 'hideMark'].map((n) => this.getFirstChildByTagName(tcPr!, n)).find(Boolean);
+    tcPr.insertBefore(margins, next ?? null);
+  }
+
+  private centreVertically(table: Element): void {
+    const doc = table.ownerDocument!;
+    for (const cell of Array.from(table.getElementsByTagNameNS(this.W_NS, 'tc')) as Element[]) {
+      let tcPr = this.getFirstChildByTagName(cell, 'tcPr');
+      if (!tcPr) tcPr = cell.insertBefore(doc.createElementNS(this.W_NS, 'w:tcPr'), cell.firstChild) as Element;
+      const old = this.getFirstChildByTagName(tcPr, 'vAlign');
+      if (old) tcPr.removeChild(old);
+      const vAlign = tcPr.appendChild(doc.createElementNS(this.W_NS, 'w:vAlign')) as Element;
+      vAlign.setAttributeNS(this.W_NS, 'w:val', 'center');
+    }
+  }
+
+  /** Adds text to an empty paragraph, in the paragraph mark's own font and colour. */
+  private appendHeadingText(doc: Document, paragraph: Element, text: string): Element {
+    const run = doc.createElementNS(this.W_NS, 'w:r');
+    const pPr = this.getFirstChildByTagName(paragraph, 'pPr');
+    const rPr = pPr && this.getFirstChildByTagName(pPr, 'rPr');
+    if (rPr) run.appendChild(rPr.cloneNode(true));
+    run.appendChild(doc.createElementNS(this.W_NS, 'w:t')).appendChild(doc.createTextNode(text));
+    paragraph.appendChild(run);
+    return run;
+  }
+
+  private boldRun(run: Element): void {
+    const doc = run.ownerDocument!;
+    let rPr = this.getFirstChildByTagName(run, 'rPr');
+    if (!rPr) rPr = run.insertBefore(doc.createElementNS(this.W_NS, 'w:rPr'), run.firstChild) as Element;
+    for (const tag of ['b', 'bCs']) {
+      const old = this.getFirstChildByTagName(rPr, tag);
+      if (old) old.removeAttributeNS(this.W_NS, 'val');
+      else {
+        // Schema order: rStyle, rFonts, b, bCs, ... (Word rejects some documents that break it).
+        const after = Array.from(rPr.childNodes).filter((n) => ['rStyle', 'rFonts', 'b'].includes((n as Element).localName!)).pop();
+        rPr.insertBefore(doc.createElementNS(this.W_NS, `w:${tag}`), after ? after.nextSibling : rPr.firstChild);
+      }
+    }
+  }
+
+  private boldText(element: Element): void {
+    for (const run of Array.from(element.getElementsByTagNameNS(this.W_NS, 'r')) as Element[]) this.boldRun(run);
+  }
+
+  /** ASV detailed blocks: the first row and the label column. */
+  private boldHeaderRowAndColumn(table: Element): void {
+    Array.from(table.getElementsByTagNameNS(this.W_NS, 'tr')).forEach((row, i) => {
+      const first = row.getElementsByTagNameNS(this.W_NS, 'tc').item(0);
+      if (i === 0) this.boldText(row as Element);
+      else if (first) this.boldText(first as Element);
+    });
+  }
+
+  /** ASV: the empty two-row table under "Host Comments" becomes a host row and a comment row per host. */
+  private fillHostComments(doc: Document, hosts: AsvOptions['hostComments']): void {
+    const all = Array.from(doc.getElementsByTagName('*')) as Element[];
+    const title = all.findIndex((e) => e.localName === 'p' && this.getElementText(e).trim().toLowerCase() === 'host comments');
+    const table = title < 0 ? undefined : all.slice(title + 1).find((e) => e.localName === 'tbl');
+    if (!table || this.getElementText(table).trim()) return;
+    const [hostRow, commentRow] = Array.from(table.getElementsByTagNameNS(this.W_NS, 'tr')) as Element[];
+    if (!commentRow) return;
+
+    const paragraphOf = (row: Element) => row.getElementsByTagNameNS(this.W_NS, 'p').item(0) as Element;
+    for (const { host, recommendations, patches } of hosts) {
+      const head = hostRow.cloneNode(true) as Element;
+      this.boldRun(this.appendHeadingText(doc, paragraphOf(head), host));
+      const body = commentRow.cloneNode(true) as Element;
+      const blank = paragraphOf(body);
+      for (const text of recommendations) {
+        const bullet = blank.cloneNode(true) as Element;
+        this.indentAsBullet(doc, bullet);
+        const run = this.appendHeadingText(doc, bullet, '•');
+        run.appendChild(doc.createElementNS(this.W_NS, 'w:tab'));
+        run.appendChild(doc.createElementNS(this.W_NS, 'w:t')).appendChild(doc.createTextNode(text));
+        blank.parentNode!.insertBefore(bullet, blank);
+      }
+      if (patches) {
+        const paragraph = blank.cloneNode(true) as Element;
+        this.appendHeadingText(doc, paragraph, `Applicable patches: ${patches}`);
+        blank.parentNode!.insertBefore(paragraph, blank);
+      }
+      if (recommendations.length) blank.parentNode!.removeChild(blank);
+      else this.appendHeadingText(doc, blank, 'No PCI failing vulnerability identified.');
+      table.appendChild(head);
+      table.appendChild(body);
+    }
+    table.removeChild(hostRow);
+    table.removeChild(commentRow);
+  }
+
+  /** ASV: the last row of the table titled "Part 3x." (the template's "-" or "NA") is replaced by one row per note. */
+  private fillNoteTable(doc: Document, title: string, rows: string[][]): void {
+    if (!rows.length) return;
+    const table = (Array.from(doc.getElementsByTagNameNS(this.W_NS, 'tbl')) as Element[])
+      .find((t) => this.getElementText(t).trim().toLowerCase().startsWith(title));
+    const last = table ? (Array.from(table.getElementsByTagNameNS(this.W_NS, 'tr')) as Element[]).pop() : undefined;
+    // A template without the table, or with something else in its last row, would silently lose the notes.
+    const cells = last ? (Array.from(last.getElementsByTagNameNS(this.W_NS, 'tc')) as Element[]) : [];
+    if (!last || cells.length !== rows[0].length || cells.some((c) => !['', '-', 'na', 'n/a'].includes(this.getElementText(c).trim().toLowerCase()))) {
+      throw new BadRequestException(`The template needs the "${title.replace('part', 'Part').slice(0, -1)}" table with a last row of "-" to take the PDF's notes.`);
+    }
+    for (const row of rows) {
+      const clone = last.cloneNode(true) as Element;
+      Array.from(clone.getElementsByTagNameNS(this.W_NS, 'tc')).forEach((cell, i) => {
+        const [first, ...rest] = Array.from((cell as Element).getElementsByTagNameNS(this.W_NS, 'p')) as Element[];
+        for (const p of rest) p.parentNode!.removeChild(p);
+        for (const run of Array.from(first.getElementsByTagNameNS(this.W_NS, 'r'))) first.removeChild(run);
+        this.appendHeadingText(doc, first, row[i] || '-');
+      });
+      table!.insertBefore(clone, last);
+    }
+    table!.removeChild(last);
+  }
+
+  private indentAsBullet(doc: Document, paragraph: Element): void {
+    let pPr = this.getFirstChildByTagName(paragraph, 'pPr');
+    if (!pPr) pPr = paragraph.insertBefore(doc.createElementNS(this.W_NS, 'w:pPr'), paragraph.firstChild) as Element;
+    const ind = doc.createElementNS(this.W_NS, 'w:ind');
+    ind.setAttributeNS(this.W_NS, 'w:left', '360');
+    ind.setAttributeNS(this.W_NS, 'w:hanging', '360');
+    // w:ind comes before w:jc and the paragraph mark's w:rPr.
+    pPr.insertBefore(ind, this.getFirstChildByTagName(pPr, 'jc') ?? this.getFirstChildByTagName(pPr, 'rPr') ?? null);
+  }
+
   /**
    * A page break needs a paragraph to carry it, but that paragraph's own
    * line still reserves vertical space — inheriting the template's default
@@ -1689,7 +1890,7 @@ export class DocxManipulatorService {
    * fed by an imported Nmap scan. Same clone-per-record approach as the
    * Network Scope table — one row per record, never merged across hosts.
    */
-  private fillNmapPortsTable(doc: Document, records: NmapPortRecord[]): void {
+  private fillNmapPortsTable(doc: Document, records: NmapPortRecord[], withVersion = false): void {
     const body = doc.getElementsByTagNameNS(this.W_NS, 'body').item(0);
     if (!body) return;
 
@@ -1707,9 +1908,15 @@ export class DocxManipulatorService {
     const templateRow = placeholderRows[0];
     const anchor = placeholderRows[0];
 
+    // ASV templates have a "Version" column with an empty cell under it.
+    const versionColumn = withVersion ? this.columnOf(table, 'version') : -1;
+
     for (const record of records) {
       const clone = templateRow.cloneNode(true) as Element;
       this.fillNmapPortsRow(clone, record);
+      const cell = versionColumn < 0 ? null : (clone.getElementsByTagNameNS(this.W_NS, 'tc').item(versionColumn) as Element | null);
+      const paragraph = cell && !this.getElementText(cell).trim() ? (cell.getElementsByTagNameNS(this.W_NS, 'p').item(0) as Element) : null;
+      if (paragraph) this.appendHeadingText(doc, paragraph, record.version?.replace(/[{}]/g, '') || 'N/A');
       table.insertBefore(clone, anchor);
     }
 
@@ -1719,11 +1926,13 @@ export class DocxManipulatorService {
   }
 
   private fillNmapPortsRow(row: Element, record: NmapPortRecord): void {
+    // A service banner is written by the scanned host: braces would be filled as report placeholders later on.
+    const banner = (value?: string) => (value ?? '').replace(/[{}]/g, '');
     const resolver = (n: string) => {
       if (n.includes('nmap')) return record.ip || 'NA';
       if (n.includes('port')) return record.port || 'NA';
       if (n.includes('protocol')) return record.protocol || 'NA';
-      if (n.includes('service')) return record.service || 'NA';
+      if (n.includes('service')) return banner(record.service) || 'NA';
       if (n.includes('status')) return record.status || 'NA';
       return undefined;
     };
@@ -2058,7 +2267,7 @@ export class DocxManipulatorService {
     for (const img of imgs) this.appendCellImage(doc, cell, img);
   }
 
-  private appendCellImage(doc: Document, cell: Element, img: RegisteredImage): void {
+  private appendCellImage(doc: Document, cell: Element, img: RegisteredImage, outline = true): void {
     const para = doc.createElementNS(this.W_NS, 'w:p');
     const run = doc.createElementNS(this.W_NS, 'w:r');
     const drawing = doc.createElementNS(this.W_NS, 'w:drawing');
@@ -2124,7 +2333,7 @@ export class DocxManipulatorService {
     lnColor.setAttribute('val', '000000');
     lnFill.appendChild(lnColor);
     ln.appendChild(lnFill);
-    spPr.appendChild(ln);
+    if (outline) spPr.appendChild(ln);
     pic.appendChild(spPr);
 
     graphicData.appendChild(pic);
@@ -2269,6 +2478,7 @@ export class DocxManipulatorService {
   private shadePassFail(doc: Document): void {
     for (const cell of Array.from(doc.getElementsByTagNameNS(this.W_NS, 'tc')) as Element[]) {
       const text = this.getElementText(cell).trim();
+      if (text === 'Pass' || text === 'Fail' || text === 'Info') this.boldText(cell);
       if (text === 'Pass' || text === 'Fail') this.setCellShading(cell, text === 'Pass' ? '92D050' : 'FF0000');
     }
   }

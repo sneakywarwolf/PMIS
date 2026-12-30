@@ -205,6 +205,27 @@ export class ReportsController {
     return this.reportsService.getReportGenerationStatus(id, user);
   }
 
+  @Get('asv-preview/:projectId')
+  @Permission('reports.generate')
+  @ApiOperation({ summary: 'Preview Parts 2, 3a, 3b and 3c of an ASV report' })
+  async previewAsv(@Param('projectId') projectId: string, @CurrentUser() user: User) {
+    return this.reportsService.previewAsv(projectId, user);
+  }
+
+  @Post('asv-pdf/:projectId')
+  @Permission('reports.generate')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload the Qualys PCI Technical Report PDF that goes with the scan CSV' })
+  async uploadAsvPdf(
+    @Param('projectId') projectId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: User,
+    @Req() request: any,
+  ) {
+    return this.reportsService.uploadAsvPdf(projectId, file, user, request.ip || 'unknown', request.headers['user-agent'] || 'unknown');
+  }
+
   @Post('asv-scan/:projectId')
   @Permission('reports.generate')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))

@@ -240,6 +240,8 @@ model Project {
   asvDetails    Json?   @map("asv_details")
   asvScanPath   String? @map("asv_scan_path")
   asvScanName   String? @map("asv_scan_name")
+  asvPdfPath    String? @map("asv_pdf_path")
+  asvPdfName    String? @map("asv_pdf_name")
 
   testerId    String        @map("tester_id")
   tester      User          @relation("ProjectTester", fields: [testerId], references: [id])

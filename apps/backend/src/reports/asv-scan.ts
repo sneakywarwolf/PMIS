@@ -3,7 +3,7 @@ import { parseCsv } from '../common/csv-validation.util';
 
 export type Row = Record<string, string>;
 export type Severity = 'High' | 'Medium' | 'Low' | 'Info';
-export type Scan = { rows: Row[]; notices: string[]; activeHosts: number | null; excludedCount: number };
+export type Scan = { rows: Row[]; notices: string[]; inactive: string[]; launchDate: string; activeHosts: number | null; excludedCount: number };
 export type AsvFinding = {
   ip: string; dns: string; os: string; port: string; qid: string; title: string; type: string; category: string;
   cve: string; vendorRef: string; threat: string; impact: string; solution: string; result: string;
@@ -32,10 +32,21 @@ export function parseScan(text: string): Scan {
   const missing = REQUIRED.filter((c) => !header.includes(c));
   if (missing.length) throw new Error(`Missing column(s): ${missing.join(', ')}`);
 
-  const rows: Row[] = [], notices: string[] = [];
+  const rows: Row[] = [], notices: string[] = [], inactive: string[] = [];
+  const notAlive = (cells: string[]) => cells.some((c) => /not alive/i.test(c));
   for (const r of records.slice(start + 1)) {
-    if (r.length === header.length) rows.push(Object.fromEntries(header.map((h, i) => [h, r[i]])));
-    else if (r.some((c) => c.trim())) {
+    if (r.length === header.length) {
+      const row = Object.fromEntries(header.map((h, i) => [h, r[i]]));
+      // No PCI verdict and no finding: the host did not answer. A finding without a verdict is still refused.
+      if (!row['PCI Vuln']?.trim() && !row.QID?.trim()) {
+        const host = row.IP?.trim() || row.DNS?.trim();
+        if (host) inactive.push(host);
+      } else rows.push(row);
+    } else if (notAlive(r)) {
+      // Qualys also lists them on one short line: "a, b, c",,,,"hosts not scanned, host not alive, 3 hosts".
+      inactive.push(...r[0].split(',').map((h) => h.trim()).filter(Boolean));
+      notices.push(r.filter((c) => c.trim()).join(', '));
+    } else if (r.some((c) => c.trim())) {
       // A damaged finding must not drop out of the compliance result: only short non-address lines are notices.
       const cells = r.filter((c) => c.trim());
       if (r.length > 1 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(r[0].trim()) || cells.length > 3)) {
@@ -50,11 +61,24 @@ export function parseScan(text: string): Scan {
   const info = records.findIndex((r) => r.includes('Active Hosts'));
   const meta = (name: string) => (info >= 0 && info < start ? records[info + 1]?.[records[info].indexOf(name)] : undefined);
   const active = Number.parseInt(meta('Active Hosts') ?? '', 10);
-  return { rows, notices, activeHosts: Number.isNaN(active) ? null : active, excludedCount: countIps(meta('Excluded IPs') ?? '') };
+  const scanned = new Set(rows.flatMap((row) => [row.IP, row.DNS]));
+  return { rows, notices, launchDate: meta('Launch Date') ?? '', inactive: [...new Set(inactive)].filter((h) => !scanned.has(h)), activeHosts: Number.isNaN(active) ? null : active, excludedCount: countIps(meta('Excluded IPs') ?? '') };
 }
 
 export const severityOf = (score: number | null): Severity =>
   score === null || score === 0 ? 'Info' : score >= 7 ? 'High' : score >= 4 ? 'Medium' : 'Low';
+
+// Only layout tags: Qualys solutions also quote configuration such as <httpProtocol><add .../>, which must stay.
+const LAYOUT_TAG = /<\/?(p|br|div|dl|dt|dd|ul|ol|li|table|tbody|tr|td|th|b|i|u|em|strong|span|font|pre|code|a)(?=[\s/>])[^<>]*>/gi;
+const INLINE = ['b', 'i', 'u', 'em', 'strong', 'span', 'font', 'code', 'a'];
+
+/** Qualys prose without its HTML layout: block tags become line breaks, a link keeps its address. */
+export const plainText = (text: string) =>
+  text
+    .replace(/<a\s[^<>]*href\s*=\s*["']?([^"'\s<>]+)[^<>]*>/gi, '$1 ')
+    .replace(LAYOUT_TAG, (_tag, name: string) => (INLINE.includes(name.toLowerCase()) ? '' : '\n'))
+    .replace(/[ \t]*\n\s*/g, '\n')
+    .trim();
 
 export function classify(row: Row): AsvFinding {
   const where = `${row.IP} QID ${row.QID}`;
@@ -85,8 +109,8 @@ export function classify(row: Row): AsvFinding {
     ip: row.IP, dns: row.DNS ?? '', os: row.OS ?? '', qid: row.QID, title: row.Title,
     port: row.Port ? [row.Port, row.Protocol].filter(Boolean).join('/') : '',
     type: row.Type === 'Vuln' ? 'Confirmed' : row.Type === 'Practice' ? 'Potential' : 'Informational',
-    category: row.Category ?? '', cve: row['CVE ID'] ?? '', vendorRef: row['Vendor Reference'] ?? '',
-    threat: row.Threat ?? '', impact: row.Impact ?? '', solution: row.Solution ?? '', result: row.Results ?? '',
+    category: row.Category ?? '', cve: row['CVE ID'] ?? '', vendorRef: plainText(row['Vendor Reference'] ?? ''),
+    threat: plainText(row.Threat ?? ''), impact: plainText(row.Impact ?? ''), solution: plainText(row.Solution ?? ''), result: row.Results ?? '',
     score, vector, severity: severityOf(score), fail, flags,
   };
 }

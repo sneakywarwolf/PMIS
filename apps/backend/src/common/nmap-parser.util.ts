@@ -8,6 +8,8 @@ export interface NmapPortRecord {
   protocol: string;
   service: string;
   status: string;
+  /** Product and version, where the scan reported them (Nmap -sV). */
+  version?: string;
   /** Which scan kinds reported this port (set from the import that added it; older rows have none). */
   sources?: PortSource[];
   /** What each source said, kept apart so a merge never overwrites one source's value with another's. */
@@ -37,7 +39,9 @@ export function parseNmapXml(xml: string): NmapPortRecord[] {
     for (const port of ports) {
       const state = port.getElementsByTagName('state')[0];
       const service = port.getElementsByTagName('service')[0];
+      const version = [service?.getAttribute('product'), service?.getAttribute('version')].filter(Boolean).join(' ');
       records.push({
+        ...(version && { version }),
         ip,
         port: port.getAttribute('portid') || '',
         protocol: port.getAttribute('protocol') || '',
@@ -71,7 +75,7 @@ export function parseNmapText(text: string): NmapPortRecord[] {
       continue;
     }
 
-    const portMatch = line.match(/^(\d+)\/(tcp|udp|sctp)\s+(\S+)\s+(\S+)/i);
+    const portMatch = line.match(/^(\d+)\/(tcp|udp|sctp)\s+(\S+)\s+(\S+)(?:[ \t]+(\S.*))?$/i);
     if (portMatch && currentIp) {
       records.push({
         ip: currentIp,
@@ -79,6 +83,7 @@ export function parseNmapText(text: string): NmapPortRecord[] {
         protocol: portMatch[2].toLowerCase(),
         status: portMatch[3].toLowerCase(),
         service: portMatch[4],
+        ...(portMatch[5] && { version: portMatch[5].trim() }),
       });
     }
   }
@@ -156,6 +161,7 @@ const clean = (v: unknown) => String(v ?? '').trim();
 function absorb(into: NmapPortRecord, from: NmapPortRecord, source?: PortSource): void {
   if (!clean(into.service) && clean(from.service)) into.service = clean(from.service);
   if (!clean(into.status) && clean(from.status)) into.status = clean(from.status);
+  if (!clean(into.version) && clean(from.version)) into.version = clean(from.version);
   const sources = new Set<PortSource>([...(into.sources ?? []), ...(from.sources ?? []), ...(source ? [source] : [])]);
   if (sources.size) into.sources = [...sources];
   const said = { ...(from.bySource ?? {}), ...(source ? { [source]: { service: clean(from.service), status: clean(from.status) } } : {}) };

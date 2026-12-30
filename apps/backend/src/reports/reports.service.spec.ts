@@ -359,3 +359,25 @@ describe('ReportsService.getReportGenerationStatus', () => {
     expect(result.docxUrl).toBeNull();
   });
 });
+
+describe('ASV report versions', () => {
+  const next = async (counter: number, rows: { variant: string; scan?: string }[], variant: string) => {
+    const db = {
+      project: { findUnique: jest.fn().mockResolvedValue({ reportVersionCounter: counter }) },
+      reportGeneration: { findMany: jest.fn().mockResolvedValue(rows.map((r) => ({ fieldData: { asvVariant: r.variant, asvScan: r.scan ?? 'a.csv' } }))) },
+    };
+    return (ReportsService.prototype as any).getNextReportVersion.call({}, 'p1', db, { variant, scan: 'a.csv' });
+  };
+
+  it('gives the other report of the pair the same version, whichever comes first', async () => {
+    expect(await next(1, [{ variant: 'EXECUTIVE' }], 'TECHNICAL')).toBe('1.0');
+    expect(await next(2, [{ variant: 'TECHNICAL' }], 'EXECUTIVE')).toBe('1.1');
+  });
+
+  it('moves on when that report already has the version, or the scan was replaced', async () => {
+    expect(await next(1, [{ variant: 'EXECUTIVE' }, { variant: 'TECHNICAL' }], 'TECHNICAL')).toBe('1.1');
+    expect(await next(1, [{ variant: 'EXECUTIVE' }], 'EXECUTIVE')).toBe('1.1');
+    expect(await next(1, [{ variant: 'EXECUTIVE', scan: 'old.csv' }], 'TECHNICAL')).toBe('1.1');
+    expect(await next(0, [], 'EXECUTIVE')).toBe('1.0');
+  });
+});

@@ -773,11 +773,13 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
             <label className={labelCls}>Nature / Purpose of the Application</label>
             <textarea rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} />
           </div>
-          <div>
-            <label className={labelCls}>Testing Limitation</label>
-            <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
-            {project?.subType === 'NETWORK' && <NetworkLimitationCaution />}
-          </div>
+          {form.complianceType !== 'ASV' && (
+            <div>
+              <label className={labelCls}>Testing Limitation</label>
+              <textarea rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
+              {project?.subType === 'NETWORK' && <NetworkLimitationCaution />}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-4 border-t border-gray-700">
             <button
