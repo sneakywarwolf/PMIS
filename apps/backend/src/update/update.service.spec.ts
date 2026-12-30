@@ -19,9 +19,15 @@ describe('UpdateService.checkAndUpdate', () => {
   };
   const available = { latest: { available: true }, updaterConfigured: true, update: { status: 'IDLE' } };
 
-  it('an Admin check with a newer version starts the update immediately', async () => {
+  it('a check alone never starts an update', async () => {
     const svc = make(available);
     await svc.checkAndUpdate(true, 'admin1');
+    expect(svc.schedule).not.toHaveBeenCalled();
+  });
+
+  it('a confirmed install starts it', async () => {
+    const svc = make(available);
+    await svc.checkAndUpdate(true, 'admin1', true, true);
     expect(svc.schedule).toHaveBeenCalledWith(expect.any(String), 'admin1');
   });
 
@@ -32,14 +38,14 @@ describe('UpdateService.checkAndUpdate', () => {
     ['an update already scheduled', true, { ...available, update: { status: 'SCHEDULED' } }],
   ])('does not start an update for %s', async (_n, isAdmin, status) => {
     const svc = make(status);
-    await svc.checkAndUpdate(isAdmin, 'u1');
+    await svc.checkAndUpdate(isAdmin, 'u1', isAdmin, true);
     expect(svc.schedule).not.toHaveBeenCalled();
   });
 
   it('still returns the check result when the update cannot be started', async () => {
     const svc = make(available);
     svc.schedule.mockRejectedValue(new Error('refused'));
-    await expect(svc.checkAndUpdate(true, 'admin1')).resolves.toBeDefined();
+    await expect(svc.checkAndUpdate(true, 'admin1', true, true)).resolves.toBeDefined();
   });
 });
 

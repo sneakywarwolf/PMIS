@@ -52,6 +52,7 @@ export default function AboutPage() {
   const { user } = useAuth();
   const { can } = useBranding();
   const isAdmin = can('updates.schedule');
+  const canInstall = can('updates.install_now');
   const [status, setStatus] = useState<AboutStatus | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'check' | 'schedule' | 'cancel' | null>(null);
@@ -60,12 +61,19 @@ export default function AboutPage() {
   const load = useCallback(async (path: 'status' | 'check') => {
     setError('');
     try {
-      const { data } = path === 'check' ? await api.post('/update/check') : await api.get('/update/status');
+      let { data } = path === 'check' ? await api.post('/update/check') : await api.get('/update/status');
       setStatus(data);
+      // Checking never installs by itself: ask first, where this server can install at all.
+      const idle = data.update.status !== 'SCHEDULED' && data.update.status !== 'IN_PROGRESS';
+      if (path === 'check' && canInstall && data.updaterConfigured && data.latest?.available && idle
+        && confirm(`Update to v${data.latest.version} now? PMIS will be unavailable for a short time.`)) {
+        ({ data } = await api.post('/update/check', { install: true }));
+        setStatus(data);
+      }
     } catch (e: any) {
       setError(e.response?.data?.message || 'Could not load update status');
     }
-  }, []);
+  }, [canInstall]);
 
   useEffect(() => {
     load('status');
@@ -208,7 +216,7 @@ export default function AboutPage() {
               Updates replace the application only. Your database and stored files are never reset, reseeded or overwritten.
             </div>
             {!status.updaterConfigured && (
-              <p className="text-xs text-amber-400">No updater is configured on this server (set UPDATE_COMMAND), so updates cannot be installed from here.</p>
+              <p className="text-xs text-amber-400">This server cannot install updates itself. Upgrade it on the host: see Upgrading in the documentation.</p>
             )}
             <div className="flex flex-wrap items-end gap-3">
               <div>

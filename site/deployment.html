@@ -220,7 +220,8 @@ docker compose up -d</code></pre>
 
   <section id="version">
     <h2>Versions and the About page</h2>
-    <p>The <em>About</em> page shows the installed version, the newest release on GitHub and its notes. Installing updates from that page is off unless you set <code>UPDATE_COMMAND</code> to a command of your own; otherwise upgrade as below.</p>
+    <p>The <em>About</em> page shows the installed version, the newest release on GitHub and its notes. <strong>A standard Docker installation cannot update itself from that page</strong>: upgrade it on the host, as below. <em>Check for updates</em> only checks.</p>
+    <p>Installing from <em>About</em> needs an updater of your own: <code>UPDATE_COMMAND</code> must reach the backend container (the standard <code>docker-compose.yml</code> does not pass it) and be able to replace the containers from there, which the standard image cannot. Giving the container the Docker socket would give it control of the host, so PMIS does not ship such a setup. With an updater, PMIS asks before it starts an update.</p>
   </section>
 
   <section id="upgrade">

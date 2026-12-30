@@ -122,7 +122,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'retention.view', group: 'Retention', label: 'Retention tracker', description: 'Open the Retention page.', defaults: ALL },
 
   // Updates
-  { key: 'updates.install_now', group: 'Updates', label: 'Install an update right away', description: 'Check for updates; when one is available the update starts.', defaults: NONE },
+  { key: 'updates.install_now', group: 'Updates', label: 'Install an update right away', description: 'After checking for updates, start an available one at once. PMIS asks first.', defaults: NONE },
   { key: 'updates.schedule', group: 'Updates', label: 'Schedule or cancel an update', description: 'Schedule an update for a date and time, or cancel it.', defaults: NONE },
 
 ];
