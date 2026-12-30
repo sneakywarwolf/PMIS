@@ -101,3 +101,14 @@ export function DesktopUpdate() {
     </div>
   );
 }
+
+/** The "Latest version" row when the page's own look-up failed: the shell may still have found a signed release. */
+export function DesktopLatest({ otherwise }: { otherwise: string }) {
+  const [available, setAvailable] = useState<string | null>(null);
+  useEffect(() => {
+    const bridge = (window as any).pmisDesktop;
+    bridge?.updateState?.().then((s: State | null) => setAvailable(s?.available ?? null));
+    return bridge?.onUpdate?.((s: State) => setAvailable(s.available));
+  }, []);
+  return <>{available ? `v${available} — update available` : otherwise}</>;
+}

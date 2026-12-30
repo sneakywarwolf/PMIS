@@ -77,8 +77,10 @@ export const PATCHES = [
   },
 
   // About offers when to install a newer version, and shows how far a download has got.
-  { file: 'apps/frontend/src/app/dashboard/about/page.tsx', find: "import { Markdown } from '@/components/markdown';", replace: "import { Markdown } from '@/components/markdown';\nimport { DesktopUpdate } from '@/components/desktop-update';" },
+  { file: 'apps/frontend/src/app/dashboard/about/page.tsx', find: "import { Markdown } from '@/components/markdown';", replace: "import { Markdown } from '@/components/markdown';\nimport { DesktopLatest, DesktopUpdate } from '@/components/desktop-update';" },
   { file: 'apps/frontend/src/app/dashboard/about/page.tsx', find: '        <dl className="divide-y divide-gray-800 text-sm">', replace: '        <DesktopUpdate />\n\n        <dl className="divide-y divide-gray-800 text-sm">' },
+
+  { file: 'apps/frontend/src/app/dashboard/about/page.tsx', find: "{status.checkError ? 'Could not check for updates' : 'No releases found'}", replace: "{status.checkError ? <DesktopLatest otherwise=\"Could not check for updates\" /> : 'No releases found'}" },
 
   // Severity colours can be taken from anywhere on the screen; the window's own colour dialog cannot reach outside it.
   { file: SETTINGS, find: "import { LiveMonitor }", replace: "import { ScreenColorButton } from '@/components/desktop-screen-color';\nimport { LiveMonitor }" },
