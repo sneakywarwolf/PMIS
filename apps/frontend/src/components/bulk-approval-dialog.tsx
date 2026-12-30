@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Active, Choice, Upload, choose, decided, planApproval, startingChoices } from '@/lib/template-approval';
 
 const NAMES: Record<string, string> = { WEB: 'Web', API: 'API', MOBILE: 'Mobile', THICK_CLIENT: 'Thick Client', NETWORK: 'Network', SCR: 'SCR' };
@@ -26,7 +27,8 @@ export function BulkApprovalDialog({ uploads, active, onCancel, onConfirm }: {
   const count = (choice: Choice) => rows.filter((r) => choices[r.path] === choice).length;
   const button = 'rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-gray-200 hover:bg-white/5';
 
-  return (
+  // On the body: inside the frosted upload card, "fixed" would mean fixed to the card.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div role="dialog" aria-modal="true" aria-label="Import and approve" className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-gray-700 bg-gray-900">
         <div className="space-y-2 border-b border-gray-700 p-5">
@@ -76,6 +78,7 @@ export function BulkApprovalDialog({ uploads, active, onCancel, onConfirm }: {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
