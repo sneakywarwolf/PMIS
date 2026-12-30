@@ -8,6 +8,7 @@ const { pathToFileURL } = require('url');
 const updates = require('./update.cjs');
 const install = require('./install.cjs');
 const features = require('./features.cjs');
+const pending = require('./pending.cjs');
 const { pickScreenColor } = require('./picker.cjs');
 
 const HOME = '/dashboard/projects';
@@ -23,6 +24,8 @@ const updateKey = updateTarget && existsSync(keyFile) ? readFileSync(keyFile, 'u
 // For CI: another releases address, and installing without asking. Neither gets past the signature check.
 const updateApi = process.env.PMIS_UPDATE_API;
 const applyUpdate = process.argv.includes('--apply-update');
+// With it, CI takes the other route: download, close, and let the update go in without PMIS starting again.
+const applyOnClose = process.argv.includes('--on-close');
 
 // --self-test=<folder>: open, sign in, save a screenshot of Projects there and quit. Used by CI on the installed app.
 const selfTest = process.argv.find((a) => a.startsWith('--self-test='))?.slice('--self-test='.length);
@@ -43,6 +46,7 @@ if (process.platform === 'linux' && !/kde/i.test(process.env.XDG_CURRENT_DESKTOP
 }
 const preferencesFile = path.join(dataDir, 'preferences.json');
 const windowFile = path.join(dataDir, 'window.json');
+const pendingDir = path.join(dataDir, 'updates');
 const preferences = () => features.loadPreferences(preferencesFile);
 const change = (patch) => { features.savePreferences(preferencesFile, { ...preferences(), ...patch }); buildMenu(); };
 // Free space needed to install, and to safely write a report or an import.
@@ -90,45 +94,167 @@ async function guard(url) {
 }
 
 let checking = false;
-/** Looks for a newer signed release; installs it if the user agrees. */
-async function checkForUpdate() {
+// What About shows: the newer signed release found, the one waiting to be installed, and a download in progress.
+const offer = { available: null, pending: null, progress: null, error: null };
+let found = null;
+const waitingUpdate = () => (updateKey ? pending.read(pendingDir, { current: app.getVersion(), publicKey: updateKey, target: updateTarget }) : null);
+const publicState = () => ({ ...offer, pending: offer.pending && { version: offer.pending.version, mode: offer.pending.mode, at: offer.pending.at } });
+function announce(patch) {
+  Object.assign(offer, patch);
+  if (!win.isDestroyed()) win.webContents.send('update-changed', publicState());
+}
+const updateOptions = () => ({ fetchImpl: fetch, allowInsecure: Boolean(updateApi), target: updateTarget });
+
+/** Looks for a newer signed release. With `ask`, offers it in a dialog; About has its own buttons. */
+async function checkForUpdate({ ask }) {
   if (!updateKey || checking || busy) return;
   checking = true;
+  let choice = null;
   try {
-    const options = { fetchImpl: fetch, allowInsecure: Boolean(updateApi), target: updateTarget };
-    const update = await updates.findUpdate({ ...options, current: app.getVersion(), publicKey: updateKey, ...(updateApi && { api: updateApi }) });
-    if (!update) return;
-    if (!applyUpdate) {
+    found = await updates.findUpdate({ ...updateOptions(), current: app.getVersion(), publicKey: updateKey, ...(updateApi && { api: updateApi }) });
+    announce({ available: found?.version ?? null, error: null });
+    if (!found) return;
+    if (applyUpdate) choice = applyOnClose ? 'close' : 'now';
+    else if (ask && offer.pending?.version !== found.version) {
       const { response } = await dialog.showMessageBox(win, {
-        type: 'info', buttons: ['Install and restart', 'Later'], defaultId: 0, cancelId: 1,
-        message: `PMIS ${update.version} is available`,
-        detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
+        type: 'info', buttons: ['Update now', 'Install when I close PMIS', 'Later'], defaultId: 0, cancelId: 2,
+        message: `PMIS ${found.version} is available`,
+        detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded. To pick a date and time, open About.`,
       });
-      if (response !== 0) return;
+      choice = ['now', 'close', null][response];
     }
-    await assertSpace(app.getPath('temp'), INSTALL_BYTES, 'install the update');
-    win.setTitle(`PMIS: downloading ${update.version}`);
-    let shown = -1;
-    const onProgress = (done) => {
-      const percent = Math.floor(done * 100);
-      if (percent === shown) return;
-      shown = percent;
-      win.setProgressBar(done);
-      win.setTitle(`PMIS: downloading ${update.version} (${percent}%)`);
-    };
-    // A folder only this run uses, so nothing left there earlier is picked up.
-    const folder = mkdtempSync(path.join(app.getPath('temp'), 'pmis-update-'));
-    const installer = path.join(folder, update.file);
-    await updates.download(update, installer, { ...options, onProgress });
-    // A package installed as root is verified again by root, which needs the signed description beside it.
-    const manifest = path.join(folder, updates.TARGETS[updateTarget].manifest);
-    writeFileSync(manifest, update.signed.bytes);
-    writeFileSync(`${manifest}.sig`, update.signed.signature);
-    showWorking(true);
-    await runInstaller(installer, manifest);
   } finally {
-    showWorking(false);
     checking = false;
+  }
+  if (choice) await updateAction(choice);
+  if (choice === 'close' && applyUpdate) await requestQuit();
+}
+
+/** Downloads the release on offer into the waiting folder, showing how far it is. */
+async function downloadFound() {
+  await assertSpace(app.getPath('temp'), INSTALL_BYTES, 'install the update');
+  const { version } = found;
+  let shown = -1;
+  const onProgress = (done) => {
+    const percent = Math.floor(done * 100);
+    if (percent === shown) return;
+    shown = percent;
+    win.setProgressBar(done);
+    win.setTitle(`PMIS: downloading ${version} (${percent}%)`);
+    announce({ progress: { version, percent } });
+  };
+  try {
+    win.setTitle(`PMIS: downloading ${version}`);
+    onProgress(0);
+    return await pending.fetch(pendingDir, found, updateTarget, { ...updateOptions(), onProgress });
+  } finally {
+    announce({ progress: null });
+    if (!win.isDestroyed()) {
+      win.setProgressBar(-1);
+      win.setTitle('PMIS');
+    }
+  }
+}
+
+/** The user's choice, from the dialog or from About: 'now', 'close', 'at' (with a time) or 'cancel'. */
+async function updateAction(action, at) {
+  if (!updateKey || checking || busy) return;
+  if (action === 'cancel') {
+    pending.clear(pendingDir);
+    return announce({ pending: null, error: null });
+  }
+  if (!['now', 'close', 'at'].includes(action)) return;
+  checking = true;
+  try {
+    const plan = action === 'at' ? { mode: 'at', at: pending.parseAt(at) } : { mode: 'close' };
+    announce({ error: null });
+    // Already downloaded, and still verifies: not fetched twice.
+    let ready = waitingUpdate();
+    if (!ready || (found && ready.version !== found.version)) {
+      if (!found) return;
+      ready = await downloadFound();
+    }
+    if (action === 'now') return await installReady(ready);
+    pending.setPlan(pendingDir, plan);
+    announce({ pending: waitingUpdate() });
+  } catch (error) {
+    announce({ error: String(error.message || error) });
+    if (applyUpdate) throw error;
+  } finally {
+    checking = false;
+  }
+}
+
+/** Installs a downloaded update and starts PMIS again. */
+async function installReady({ installer, manifest, version }, { notice = true } = {}) {
+  announce({ progress: { version, percent: 100, installing: true } });
+  showWorking(true);
+  try {
+    await runInstaller(installer, manifest, version, { notice });
+  } finally {
+    announce({ progress: null });
+    showWorking(false);
+  }
+}
+
+/** A scheduled time has come: a minute to postpone, then it installs. Never in the middle of work. */
+async function installWhenDue() {
+  if (checking || busy || closing || !stack || working() || !pending.due(offer.pending)) return;
+  checking = true;
+  try {
+    const ready = waitingUpdate();
+    if (!ready) return announce({ pending: null });
+    const countdown = new AbortController();
+    let elapsed = false;
+    const timer = setTimeout(() => { elapsed = true; countdown.abort(); }, 60_000);
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'info', buttons: ['Install now', 'Postpone 1 hour'], defaultId: 0, cancelId: 1, signal: countdown.signal,
+      message: `Scheduled update to PMIS ${ready.version}`,
+      detail: `It starts by itself in one minute. ${install.restartNotice(updateTarget, ready.version).detail}`,
+    });
+    clearTimeout(timer);
+    if ((elapsed || response === 0) && (await mayLeave())) return await installReady(ready, { notice: false });
+    pending.setPlan(pendingDir, { mode: 'at', at: new Date(Date.now() + 60 * 60_000).toISOString() });
+    announce({ pending: waitingUpdate() });
+  } catch (error) {
+    announce({ error: String(error.message || error) });
+    reportUpdateError(error);
+  } finally {
+    checking = false;
+  }
+}
+
+/** At start-up: an update whose time passed while PMIS was closed is asked about, never installed unannounced. */
+async function resumePending() {
+  announce({ pending: waitingUpdate() });
+  if (!pending.due(offer.pending) || applyUpdate) return;
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'info', buttons: ['Install now', 'Install when I close PMIS', 'Cancel the update'], defaultId: 0, cancelId: 1,
+    message: `PMIS ${offer.pending.version} was scheduled for ${new Date(offer.pending.at).toLocaleString()}`,
+    detail: 'PMIS was not open then.',
+  });
+  if (response === 0) return installReady(waitingUpdate());
+  if (response === 2) return updateAction('cancel');
+  return updateAction('close');
+}
+
+/** Called while closing, with the services stopped: puts in an update that was waiting for this. */
+async function installOnClose() {
+  if (offer.pending?.mode !== 'close') return;
+  try {
+    const ready = waitingUpdate();
+    if (!ready) return;
+    if (!applyUpdate) {
+      await dialog.showMessageBox(win, {
+        type: 'info', buttons: ['OK'], message: `Installing PMIS ${ready.version} as it closes`,
+        detail: 'Wait a few minutes before opening PMIS again, and do not shut down the computer until then.',
+      });
+    }
+    // Once only: a failed installation is offered again at the next start, not repeated at every close.
+    pending.setPlan(pendingDir, { mode: 'done' });
+    await install.apply({ target: updateTarget, installer: ready.installer, manifest: ready.manifest, args: [], elevate: 'pkexec', beforeRestart: () => {}, restart: false });
+  } catch (error) {
+    dialog.showErrorBox('The update was not installed', String(error.message || error));
   }
 }
 
@@ -137,7 +263,11 @@ async function assertSpace(folder, needed, what) {
   if (free < needed) throw new Error(`Not enough disk space to ${what}: ${features.size(free)} free, ${features.size(needed)} needed.`);
 }
 
-async function runInstaller(installer, manifest) {
+async function runInstaller(installer, manifest, version, { notice = true } = {}) {
+  // Said before PMIS closes, as nothing on screen says it afterwards. An unattended update has nobody to tell.
+  if (notice && !applyUpdate) await dialog.showMessageBox(win, { type: 'info', buttons: ['OK'], ...install.restartNotice(updateTarget, version) });
+  // Nothing is left waiting once it runs, so closing does not install it a second time.
+  offer.pending = null;
   // The installer replaces files the services are using, so they stop first.
   const running = stack;
   stack = undefined;
@@ -173,7 +303,7 @@ async function installFromFile() {
     type: 'info', buttons: ['Install and restart', 'Cancel'], defaultId: 0, cancelId: 1,
     message: `Install PMIS ${update.version}?`, detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
   });
-  if (response === 0) await runInstaller(update.installer, filePaths[0]);
+  if (response === 0) await runInstaller(update.installer, filePaths[0], update.version);
 }
 
 const reportUpdateError = (error) => {
@@ -417,6 +547,14 @@ async function requestQuit() {
     });
     if (response !== 1) return;
   }
+  // Closing now would drop the download, and the update the user asked for would silently never happen.
+  if (offer.progress && !offer.progress.installing) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Keep PMIS open', 'Close anyway'], defaultId: 0, cancelId: 0,
+      message: 'An update is still downloading', detail: 'Closing now stops the download, and nothing is installed.',
+    });
+    if (response !== 1) return;
+  }
   closing = true;
   await launching?.catch(() => {});
   const running = stack;
@@ -430,6 +568,7 @@ async function requestQuit() {
   } else {
     await running?.stop();
   }
+  await installOnClose();
   app.exit(0);
 }
 
@@ -471,8 +610,8 @@ function watchRequests() {
   });
   webRequest.onCompleted({ urls }, (details) => {
     pendingUploads.delete(details.id);
-    // "Check for updates" on the About page also offers the desktop installer.
-    if (new URL(details.url).pathname === '/api/update/check') checkForUpdate().catch(reportUpdateError);
+    // "Check for updates" on the About page also looks for a desktop installer, which About then offers.
+    if (new URL(details.url).pathname === '/api/update/check') checkForUpdate({ ask: false }).catch(reportUpdateError);
   });
   webRequest.onErrorOccurred({ urls }, (details) => pendingUploads.delete(details.id));
 }
@@ -628,6 +767,11 @@ async function createWindow() {
     projectFile = null;
     return file && { name: path.basename(file), bytes: readFileSync(file) };
   });
+  fromPmis('update-state', () => publicState());
+  ipcMain.handle('update-action', (event, action, at) => {
+    if (event.sender !== win.webContents || new URL(event.senderFrame.url).origin !== stack?.url) return null;
+    return updateAction(action, at);
+  });
   fromPmis('set-recent', (projects) => { recentProjects = Array.isArray(projects) ? projects : []; updateJumpList(); });
   buildMenu();
   setUpSpelling();
@@ -696,14 +840,19 @@ if (!app.requestSingleInstanceLock()) {
     if (closing) return;
     if (selfTest) { await runSelfTest(); await quit(0); return; }
     run(() => openFromOutside(process.argv, process.cwd()))();
-    await checkForUpdate().catch(reportUpdateError);
+    await resumePending().catch(reportUpdateError);
+    setInterval(() => installWhenDue().catch(reportUpdateError), 15_000);
+    await checkForUpdate({ ask: true }).catch(reportUpdateError);
   }).catch(async (error) => {
     if (closing) return; // Closed while starting: requestQuit stops what was started.
     if (selfTest) {
       mkdirSync(selfTest, { recursive: true });
       writeFileSync(path.join(selfTest, 'error.txt'), String(error.stack || error));
     } else {
-      dialog.showErrorBox('PMIS could not start', String(error.message || error));
+      // Let go first: the installer starts PMIS when it finishes, and that start must not find this one in the way.
+      app.releaseSingleInstanceLock();
+      const failure = install.startFailure(error, { programComplete: existsSync(path.join(root, 'runtime', 'stack.mjs')) });
+      dialog.showErrorBox(failure.title, failure.detail);
     }
     await quit(1);
   });

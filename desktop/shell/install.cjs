@@ -23,15 +23,37 @@ function repairHelp(target) {
   return `Close PMIS and run its installer again. ${keep}`;
 }
 
+/** What to say before PMIS closes to install: the installer runs without a window, so silence looks like a crash. */
+function restartNotice(target, version) {
+  const wait = target === 'win-x64' ? 'This usually takes a few minutes, and nothing is shown on screen meanwhile.'
+    : target?.endsWith('-deb') ? 'You are asked for your password first.' : 'This takes a moment.';
+  return {
+    message: `PMIS will close to install version ${version}`,
+    detail: `${wait}\n\nPMIS starts again by itself once the upgrade is finished. Do not open it yourself or shut down the computer until then.`,
+  };
+}
+
+/** The error box for a start that failed. Opened during an install, program files are still missing. */
+function startFailure(error, { platform = process.platform, programComplete }) {
+  if (platform === 'win32' && !programComplete) {
+    return {
+      title: 'PMIS is still being installed',
+      detail: 'Wait for the installation to finish: after an update, PMIS starts again by itself.\n\nIf nothing has happened after 10 minutes, run the PMIS installer again. Your data is not touched.',
+    };
+  }
+  return { title: 'PMIS could not start', detail: String(error?.message || error) };
+}
+
 const finished = (child) => new Promise((resolve, reject) => {
   child.once('error', reject);
   child.once('exit', (code) => resolve(code));
 });
 const startAgain = (program, args) => spawn(program, args.filter((a) => a !== '--apply-update'), { detached: true, stdio: 'ignore' }).unref();
 
-async function apply({ target, installer, manifest, args, elevate, beforeRestart, env = process.env }) {
+/** @param restart  false when PMIS is being closed anyway: the update goes in and PMIS stays closed. */
+async function apply({ target, installer, manifest, args, elevate, beforeRestart, env = process.env, restart = true }) {
   if (target === 'win-x64') {
-    spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    spawn(installer, ['--updated', '/S', ...(restart ? ['--force-run'] : [])], { detached: true, stdio: 'ignore' }).unref();
     return;
   }
   if (target.endsWith('-appimage')) {
@@ -41,6 +63,7 @@ async function apply({ target, installer, manifest, args, elevate, beforeRestart
     fs.copyFileSync(installer, next);
     fs.chmodSync(next, 0o755);
     fs.renameSync(next, env.APPIMAGE);
+    if (!restart) return;
     beforeRestart();
     startAgain(env.APPIMAGE, args);
     return;
@@ -49,8 +72,9 @@ async function apply({ target, installer, manifest, args, elevate, beforeRestart
     throw new Error(`Could not ask for permission to install (${error.message}). Install it by hand: sudo apt install "${installer}"`);
   });
   if (code !== 0) throw new Error(`The update was not installed. You can install it by hand: sudo apt install "${path.resolve(installer)}"`);
+  if (!restart) return;
   beforeRestart();
   startAgain(process.execPath, args);
 }
 
-module.exports = { updateTarget, repairHelp, apply };
+module.exports = { updateTarget, repairHelp, restartNotice, startFailure, apply };

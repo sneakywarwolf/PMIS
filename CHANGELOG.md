@@ -2,10 +2,28 @@
 
 ## [2.0.0] - Unreleased
 
-- New: **ASV** compliance type (Network testing only). Upload the Qualys PCI scan CSV on the project, then generate the Executive or the Technical report. Severity, Pass/Fail (CVSS 4.0 and above, or Qualys `PCI Vuln`), counts, the pie chart and Compliance Status come from the scan.
+- New: **ASV** reporting. Upload the Qualys PCI scan CSV on the project, then generate the Executive or the Technical report. Severity, Pass/Fail (CVSS 4.0 and above, or Qualys `PCI Vuln`), counts, the pie chart and Compliance Status come from the scan.
 - New: ASV report templates. Upload a `.docx` whose file name contains `Executive-Report` or `Technical-Report`; one of each stays active. New placeholders start with `ASV `; existing placeholders are unchanged.
 - Fix: a Word text box holding a placeholder is no longer lost on generation.
 - Migration `asv_reporting` (additive). Run `db:migrate` when upgrading.
+
+## 1.1.11
+
+- New: **Import and approve all** for bulk template upload, with a review first: approve, keep as draft or leave out each file, and keep or replace the template it would supersede. It replaces the *Activate templates that pass validation* tick box.
+- New (desktop): when a newer version exists, About has an **Update now** button with a menu: download now and install when PMIS is closed, or schedule a date and time. A waiting update can be cancelled, and its signature is checked again before it is installed.
+- Change: *Check for updates* only checks. Where a server has an updater configured, PMIS asks before starting the update; it used to schedule it at once.
+- Change: About says plainly when a server cannot install updates itself, and the documentation explains how to upgrade a Docker installation.
+
+## 1.1.10
+
+- Fix (desktop): before closing to install an update, PMIS says that it starts again by itself. Opened while still installing on Windows, it says so instead of naming a missing file.
+- Change: **ASV** is offered as a Compliance Category, for Network testing only. NPCI is hidden for now; existing NPCI projects and templates keep working.
+- Change: the AI tick box has a new look.
+- Change: the AI tick box reads *Application has AI features*, with examples of what counts as AI.
+- Change: pointing at a project card now highlights only its border, not the whole card.
+- Fix: About showed *Up to date / idle* while offering a newer version.
+- Change: release notes and the change log on About are formatted instead of showing Markdown marks.
+- New (desktop): About shows the progress of an update download and install, which only the window title did before.
 
 ## 1.1.9 (2026-12-30)
 

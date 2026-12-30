@@ -3,6 +3,7 @@ import { ReportFormat, TemplateCategory, TemplateSubType } from '@prisma/client'
 import JSZip from 'jszip';
 import { assertZipInflatesWithin } from '../common/zip-limits.util';
 import { PLATFORMS } from './template-subtypes';
+import { asvVariantFromName } from './asv-report';
 
 /** Bulk upload: one .zip of report templates. Compliance Type and Testing Type are read from folder and file names. */
 export const BULK_ZIP_MAX_BYTES = 100 * 1024 * 1024;
@@ -48,7 +49,10 @@ export function classifyTemplatePath(path: string): BulkClassification {
   let subTypes = first(SUB_TYPE_WORDS);
   // Excel reports exist only for Network projects.
   if (subTypes.length === 0 && /\.xlsx$/i.test(path)) subTypes = [TemplateSubType.NETWORK];
-  return { category: categories.length === 1 ? categories[0] : null, subTypes: subTypes.filter((s) => PLATFORMS.includes(s)) };
+  const category = categories.length === 1 ? categories[0] : null;
+  // ASV is Network only, so a name need not say it.
+  if (subTypes.length === 0 && category === TemplateCategory.ASV) subTypes = [TemplateSubType.NETWORK];
+  return { category, subTypes: subTypes.filter((s) => PLATFORMS.includes(s)) };
 }
 
 /** The .docx and .xlsx files of the archive. Nothing is written to disk and folder names never become paths. */
@@ -90,7 +94,9 @@ export function conflictingPaths(items: Target[]): Set<string> {
   for (const item of items) {
     if (!item.category) continue;
     for (const subType of item.subTypes) {
-      const key = `${item.category}:${item.reportFormat}:${subType}`;
+      // ASV keeps an Executive and a Technical template active side by side.
+      const variant = item.category === TemplateCategory.ASV ? asvVariantFromName(item.path.split('/').pop()!) : null;
+      const key = `${item.category}:${variant}:${item.reportFormat}:${subType}`;
       owners.set(key, [...(owners.get(key) ?? []), item.path]);
     }
   }

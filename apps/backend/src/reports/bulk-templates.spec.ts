@@ -13,6 +13,7 @@ describe('bulk template upload', () => {
     ['VAPT_Web.docx', 'VAPT', ['WEB']],
     ['PCI-DSS Thick Client.docx', 'PCI', ['THICK_CLIENT']],
     ['NPCI API.docx', 'NPCI', ['API']],
+    ['ASV/Quarterly.docx', 'ASV', ['NETWORK']],
     ['Cert-In/Mobile.docx', 'CERT_IN', ['MOBILE']],
     ['certin_secure code review.docx', 'CERT_IN', ['SCR']],
     ['VAPT/Web and API report.docx', 'VAPT', ['WEB', 'API']],
@@ -69,6 +70,11 @@ describe('bulk template upload', () => {
     expect([...conflictingPaths([t('a', ['WEB']), t('b', ['WEB', 'API']), t('c', ['MOBILE'])])]).toEqual(['a', 'b']);
   });
 
+  it('does not treat the ASV Executive and Technical templates as replacing each other', () => {
+    const t = (path: string) => ({ path, category: 'ASV' as const, subTypes: ['NETWORK' as const], reportFormat: 'WORD' as const });
+    expect([...conflictingPaths([t('ASV/Executive-Report.docx'), t('ASV/Technical-Report.docx')])]).toEqual([]);
+  });
+
   const actor = { id: 'u', ipAddress: 'i', userAgent: 'a' };
   const options = { activate: true, effectiveFrom: new Date('2026-01-01') };
 
@@ -94,6 +100,15 @@ describe('bulk template upload', () => {
     const pick = (path: string) => ({ path, category: 'VAPT' as const, subTypes: ['WEB' as const] });
     await expect(service.import(await zipOf(['a.docx', 'b.docx']), [pick('a.docx'), pick('b.docx')], options, actor)).rejects.toThrow('replace each other');
     expect(reports.uploadTemplate).not.toHaveBeenCalled();
+  });
+
+  it('a file held back stays a draft, and does not count as a clash', async () => {
+    const pick = (path: string) => ({ path, category: 'VAPT' as const, subTypes: ['WEB' as const] });
+    const reports = { uploadTemplate: jest.fn().mockResolvedValue({ id: 't', validation: { canActivate: true } }), activateTemplate: jest.fn() };
+    const service = new BulkTemplatesService(reports as any);
+    const { results } = await service.import(await zipOf(['a.docx', 'b.docx']), [pick('a.docx'), { ...pick('b.docx'), activate: false }], options, actor);
+    expect(results.map((r) => r.status)).toEqual(['activated', 'uploaded']);
+    expect(reports.activateTemplate).toHaveBeenCalledTimes(1);
   });
 });
 

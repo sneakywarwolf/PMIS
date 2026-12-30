@@ -25,15 +25,14 @@ export const PLATFORMS: TemplateSubType[] = [
 
 /**
  * Allowed Testing Types per category. PCI, VAPT, Cert-In and NPCI share one set; the generic `Application` umbrella is
- * not part of it (legacy Cert-In `Application` templates stay stored and listed, but are never selected). ASV is Network
- * only.
+ * not part of it (legacy Cert-In `Application` templates stay stored and listed, but are never selected). ASV is for Network only.
  */
 const ALLOWED: Record<TemplateCategory, TemplateSubType[]> = {
   [TemplateCategory.PCI]: PLATFORMS,
   [TemplateCategory.VAPT]: PLATFORMS,
   [TemplateCategory.CERT_IN]: PLATFORMS,
   [TemplateCategory.NPCI]: PLATFORMS,
-  [TemplateCategory.ASV]: [TemplateSubType.NETWORK], // external network scans only
+  [TemplateCategory.ASV]: [TemplateSubType.NETWORK],
 };
 
 /** Rejects a compliance category / Testing Type pair the platform does not offer (server-side, whatever the UI sent). */

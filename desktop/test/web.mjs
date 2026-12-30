@@ -273,7 +273,7 @@ await check('a bulk import is still shown after leaving Reports and coming back'
 
 await check('AI Features is asked for Web, API, Mobile and Thick Client only, saved, and editable', async () => {
   await page.goto(`${site}/dashboard/projects/new`);
-  const box = page.getByRole('checkbox', { name: 'AI Features exists' });
+  const box = page.getByRole('checkbox', { name: 'Application has AI features' });
   const type = page.locator('select').filter({ has: page.locator('option[value="THICK_CLIENT"]') }).first();
   for (const [value, asked] of [['WEB', 1], ['API', 1], ['MOBILE', 1], ['THICK_CLIENT', 1], ['NETWORK', 0], ['SCR', 0]]) {
     await type.selectOption(value);
@@ -299,6 +299,86 @@ await check('AI Features is asked for Web, API, Mobile and Thick Client only, sa
   const answer = await saved;
   expect(answer.ok(), `saving answered ${answer.status()}: ${(await answer.text()).slice(0, 300)}`);
   expect((await call('GET', `/projects/${id}`)).aiFeatures === false, 'unticking was not saved');
+});
+
+await check('About shows release notes and the change log as text, not Markdown marks', async () => {
+  // Fixed text in place of GitHub's: a shared build machine is often refused there, which left nothing to look at.
+  const fixed = async (route) => {
+    const response = await route.fetch();
+    const latest = { version: '999.0.0', name: 'next', url: 'https://example.test', publishedAt: '2026-01-01T00:00:00Z', available: true, notes: '## Highlights\n- **Bold** note' };
+    await route.fulfill({ response, json: { ...(await response.json()), latest, checkError: null, changelog: '# Changelog\n\n## 999.0.0\n\n- Change: `code`' } });
+  };
+  await page.route('**/api/update/status', fixed);
+  await page.goto(`${site}/dashboard/about`);
+  const section = page.locator('section', { hasText: 'Release notes' });
+  for (const text of ['Highlights', 'Bold', 'Changelog', '999.0.0']) await section.getByText(text).first().waitFor();
+  await page.getByText('Update available', { exact: true }).waitFor();
+  const shown = await section.innerText();
+  expect(!/^#{1,6} |\*\*|`/m.test(shown), `Markdown marks are showing: ${shown.slice(0, 200)}`);
+  await page.unroute('**/api/update/status', fixed);
+});
+
+await check('ASV takes NPCI\'s place on a new project and offers Network only', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  const category = page.locator('select').filter({ has: page.locator('option[value="CERT_IN"]') }).first();
+  const type = page.locator('select').filter({ has: page.locator('option[value="NETWORK"]') }).first();
+  await category.waitFor();
+  const values = (select) => select.locator('option').evaluateAll((all) => all.map((o) => o.value).join());
+  expect(await values(category) === 'VAPT,PCI,CERT_IN,ASV', `categories: ${await values(category)}`);
+  await category.selectOption('ASV');
+  expect(await values(type) === 'NETWORK' && await type.inputValue() === 'NETWORK', `ASV offers ${await values(type)}`);
+  await category.selectOption('PCI');
+  expect((await values(type)).split(',').length === 6, `PCI offers ${await values(type)}`);
+  const create = () => api(page, 'POST', '/projects', { name: 'x', clientName: 'x', scope: 'x', startDate: '2026-01-10', category: 'ASV', subType: 'WEB', complianceType: 'ASV' });
+  let refused = await create();
+  // A server with its request limit on answers 429 after a run this long: wait for the limit to pass.
+  for (let i = 0; i < 7 && refused.status === 429; i++) {
+    await page.waitForTimeout(10_000);
+    refused = await create();
+  }
+  expect(refused.status === 400, `an ASV Web project answered ${refused.status}`);
+});
+
+await check('Import and approve all asks first, keeps what is told to, and leaves the rest out', async () => {
+  const template = await wordTemplate();
+  const upload = async (names) => {
+    const zip = new JSZip();
+    for (const name of names) zip.file(name, template);
+    const file = path.join(folder, 'approve.zip');
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+    await page.goto(`${site}/dashboard/reports`);
+    await page.getByRole('button', { name: /upload template/i }).first().click();
+    await page.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+    await page.getByRole('button', { name: 'Import and approve all' }).click();
+  };
+  const dialog = page.getByRole('dialog', { name: 'Import and approve' });
+  const confirm = dialog.getByRole('button', { name: 'Confirm import' });
+  const active = async () => (await call('GET', '/reports/templates?category=ASV')).map((t) => t.name).sort();
+  const run = async () => {
+    await confirm.click();
+    await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
+  };
+
+  // Two files of one type: nothing can be confirmed until one of them is picked.
+  await upload(['ASV/first.docx', 'ASV/second.docx']);
+  expect(await confirm.isDisabled(), 'two templates of one type could be approved unasked');
+  await dialog.getByLabel('What to do with ASV/first.docx').selectOption('approve');
+  await run();
+  const one = await active();
+  expect(one.length === 1, `active after the first import: ${one}`);
+
+  // A newer file: keeping the existing one leaves it active.
+  await upload(['ASV/third.docx']);
+  await dialog.getByRole('button', { name: 'Keep all existing' }).click();
+  await run();
+  expect(String(await active()) === String(one), `keeping existing changed the active template: ${await active()}`);
+
+  // Replacing swaps it.
+  await upload(['ASV/fourth.docx']);
+  await dialog.getByRole('button', { name: 'Replace all existing' }).click();
+  await run();
+  const after = await active();
+  expect(after.length === 1 && after[0] !== one[0], `after replacing: ${after}`);
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

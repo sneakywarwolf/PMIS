@@ -26,11 +26,9 @@ describe('compliance / platform -> template matrix', () => {
     }
   });
 
-  it('ASV is Network only', () => {
-    for (const p of Object.values(S)) {
-      if (p === S.NETWORK) expect(() => assertValidClassification(C.ASV, p)).not.toThrow();
-      else expect(() => assertValidClassification(C.ASV, p)).toThrow();
-    }
+  it('ASV is for Network testing only', () => {
+    expect(() => assertValidClassification(C.ASV, S.NETWORK)).not.toThrow();
+    for (const p of Object.values(S).filter((p) => p !== S.NETWORK)) expect(() => assertValidClassification(C.ASV, p)).toThrow();
   });
 
   it('a legacy Cert-In Application template is kept but never used for Web / API / Mobile / Thick Client', () => {

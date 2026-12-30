@@ -1,5 +1,6 @@
 'use client';
 
+import { categoryOptions } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, Suspense } from 'react';
@@ -691,11 +692,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
             <div>
               <label className={labelCls}>Compliance Type</label>
               <select value={form.complianceType} onChange={(e) => set('complianceType', e.target.value)} className={inputCls}>
-                <option value="VAPT">VAPT</option>
-                <option value="CERT_IN">Cert-IN</option>
-                <option value="PCI">PCI</option>
-                <option value="NPCI">NPCI</option>
-                {project.subType === 'NETWORK' && <option value="ASV">ASV</option>}
+                {categoryOptions(form.complianceType, project.subType).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             </div>
             <div>

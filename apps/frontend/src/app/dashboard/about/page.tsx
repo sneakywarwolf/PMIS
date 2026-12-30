@@ -6,6 +6,7 @@ import { BookOpen, CalendarClock, ExternalLink, Loader2, RefreshCw, ShieldCheck 
 import { api, useAuth } from '@/contexts/auth-context';
 import { formatDateTime } from '@/lib/datetime';
 import { useBranding } from '@/contexts/branding-context';
+import { Markdown } from '@/components/markdown';
 
 interface Release {
   version: string;
@@ -51,6 +52,7 @@ export default function AboutPage() {
   const { user } = useAuth();
   const { can } = useBranding();
   const isAdmin = can('updates.schedule');
+  const canInstall = can('updates.install_now');
   const [status, setStatus] = useState<AboutStatus | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'check' | 'schedule' | 'cancel' | null>(null);
@@ -59,12 +61,19 @@ export default function AboutPage() {
   const load = useCallback(async (path: 'status' | 'check') => {
     setError('');
     try {
-      const { data } = path === 'check' ? await api.post('/update/check') : await api.get('/update/status');
+      let { data } = path === 'check' ? await api.post('/update/check') : await api.get('/update/status');
       setStatus(data);
+      // Checking never installs by itself: ask first, where this server can install at all.
+      const idle = data.update.status !== 'SCHEDULED' && data.update.status !== 'IN_PROGRESS';
+      if (path === 'check' && canInstall && data.updaterConfigured && data.latest?.available && idle
+        && confirm(`Update to v${data.latest.version} now? PMIS will be unavailable for a short time.`)) {
+        ({ data } = await api.post('/update/check', { install: true }));
+        setStatus(data);
+      }
     } catch (e: any) {
       setError(e.response?.data?.message || 'Could not load update status');
     }
-  }, []);
+  }, [canInstall]);
 
   useEffect(() => {
     load('status');
@@ -110,7 +119,9 @@ export default function AboutPage() {
       </span>,
     ],
     ['Current version', <span key="v" className="font-mono">v{status.version}</span>],
-    ['Update status', STATUS_LABEL[update.status]],
+    // "Up to date" would contradict the row below when a newer release is waiting.
+    ['Update status', latest?.available && (update.status === 'IDLE' || update.status === 'COMPLETED') ? 'Update available'
+      : update.status === 'IDLE' && !latest ? 'Idle' : STATUS_LABEL[update.status]],
     [
       'Latest version',
       latest ? (
@@ -205,7 +216,7 @@ export default function AboutPage() {
               Updates replace the application only. Your database and stored files are never reset, reseeded or overwritten.
             </div>
             {!status.updaterConfigured && (
-              <p className="text-xs text-amber-400">No updater is configured on this server (set UPDATE_COMMAND), so updates cannot be installed from here.</p>
+              <p className="text-xs text-amber-400">This server cannot install updates itself. Upgrade it on the host: see Upgrading in the documentation.</p>
             )}
             <div className="flex flex-wrap items-end gap-3">
               <div>
@@ -231,11 +242,11 @@ export default function AboutPage() {
               <p className="mb-1 text-xs tracking-wide text-gray-500">
                 v{latest.version} · {formatDateTime(latest.publishedAt)}
               </p>
-              <pre className="whitespace-pre-wrap break-words font-sans text-sm text-gray-300">{latest.notes}</pre>
+              <Markdown source={latest.notes} />
             </div>
           )}
           {status.changelog ? (
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white/5 p-3 font-sans text-sm text-gray-300">{status.changelog}</pre>
+            <Markdown source={status.changelog} className="max-h-72 overflow-auto rounded-lg bg-white/5 p-3" />
           ) : (
             (ahead || !latest?.notes) && <p className="text-sm text-gray-500">No release notes available.</p>
           )}

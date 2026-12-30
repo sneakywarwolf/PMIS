@@ -32,7 +32,7 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-40
 export async function startBulkImport(
   userId: string,
   zip: File,
-  chosen: { path: string; category: string | null; subTypes: string[] }[],
+  chosen: { path: string; category: string | null; subTypes: string[]; activate?: boolean }[],
   { activate, effectiveFrom }: { activate: boolean; effectiveFrom: string },
   toast: (message: string, type?: 'success' | 'error' | 'info') => void,
 ) {

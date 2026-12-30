@@ -83,9 +83,9 @@
     <p>Each project card shows its compliance and testing type and its dates. <em>Report</em> is available once the project has a finding or is marked Compliant; the card says so until then. <em>Delete</em> is in the card&rsquo;s <em>&ctdot;</em> menu. The list can be sorted by newest, start date, client, application or status. A project&rsquo;s title is a link, so it can also be opened from the keyboard.</p>
     <ol class="plain">
       <li>Open <em>Projects</em> and choose <em>New project</em>.</li>
-      <li>Choose the compliance category (VAPT, PCI, CERT-In or NPCI) and the testing type: Web, API, Mobile, Thick Client, Network or SCR.</li>
+      <li>Choose the compliance category (VAPT, PCI, CERT-In or ASV) and the testing type: Web, API, Mobile, Thick Client, Network or SCR. ASV offers Network only.</li>
       <li>Fill in client, scope, dates, testing environment and the report details. These are entered once and reused in every report. Client SPOC fields appear for CERT-In projects. SHA-1 is asked for Mobile, Thick Client and SCR projects.</li>
-      <li>Web, API, Mobile and Thick Client projects have an <strong>AI Features exists</strong> tick box, which can be changed later. It decides whether the report prints the template&rsquo;s <a href="reports.html"><code>{#AI}...{/AI}</code></a> content. Network and SCR projects are not asked.</li>
+      <li>Web, API, Mobile and Thick Client projects have an <strong>Application has AI features</strong> tick box, which can be changed later. It decides whether the report prints the template&rsquo;s <a href="reports.html"><code>{#AI}...{/AI}</code></a> content. Network and SCR projects are not asked.</li>
       <li>SCR projects also ask for the Code Location and the Scanning System Username and Hostname (printed as <code>{Code Location}</code>, <code>{system username}</code> and <code>{system hostname}</code>), and do not ask for Testing Approach or Types of Login System.</li>
     </ol>
     <ul class="plain">

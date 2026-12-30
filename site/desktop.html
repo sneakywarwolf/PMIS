@@ -92,7 +92,14 @@
 
   <section id="updates">
     <h2>Updates</h2>
-    <p>The app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if it is signed with the maintainer's update key, and copies the database first. It fetches the same kind of package it was installed from:</p>
+    <p>The app looks for a newer release at start-up and from <em>About &gt; Check for updates</em>. It installs one only if it is signed with the maintainer's update key, and copies the database first. </p>
+    <p>When a newer version exists, <em>About</em> offers:</p>
+    <ul class="plain">
+      <li><strong>Update now:</strong> downloads with progress shown, then PMIS closes, installs and starts again by itself. On Windows this takes a few minutes with nothing on screen.</li>
+      <li><strong>Download now, install when I close PMIS:</strong> it installs as PMIS closes and PMIS stays closed. Wait a few minutes before opening it again.</li>
+      <li><strong>Schedule…:</strong> downloads now and installs at your chosen time (within 30 days), with a minute to postpone. It waits for a report or import to finish. If PMIS is closed then, it asks when you next open it.</li>
+    </ul>
+    <p>A waiting update can be cancelled from the same menu. Its signature is checked again before it is installed. A <code>.deb</code> asks for your password, so it cannot install unattended. It fetches the same kind of package it was installed from:</p>
     <ul class="plain">
       <li><strong>Windows:</strong> the installer runs silently and PMIS restarts.</li>
       <li><strong><code>.deb</code>:</strong> the system asks for your password, the signature is checked again with administrator rights, and PMIS restarts. If you cancel, nothing changes.</li>
