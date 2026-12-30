@@ -75,10 +75,10 @@ const INLINE = ['b', 'i', 'u', 'em', 'strong', 'span', 'font', 'code', 'a'];
 /** Qualys prose without its HTML layout: block tags become line breaks, a link keeps its address. */
 export const plainText = (text: string) =>
   text
-    .replace(/<a\s[^<>]*href\s*=\s*["']?([^"'\s<>]+)[^<>]*>/gi, '$1 ')
+    // The tag first, then the address inside it: one pattern for both backtracks badly on a crafted cell.
+    .replace(/<a\s[^<>]*>/gi, (tag) => `${/href\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1] ?? ''} `)
     .replace(LAYOUT_TAG, (_tag, name: string) => (INLINE.includes(name.toLowerCase()) ? '' : '\n'))
-    .replace(/[ \t]*\n\s*/g, '\n')
-    .trim();
+    .split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
 
 export function classify(row: Row): AsvFinding {
   const where = `${row.IP} QID ${row.QID}`;

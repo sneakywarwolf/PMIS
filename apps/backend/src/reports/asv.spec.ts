@@ -139,3 +139,9 @@ describe('ASV prose and Part 3a', () => {
     expect(r.rules.find((x) => x.match[0] === 'asv_medium_fail')?.value).toBe('2');
   });
 });
+
+it('strips HTML from a crafted 1 MB cell without stalling', () => {
+  const started = Date.now();
+  for (const cell of ['<a ' + 'href='.repeat(200_000), ' '.repeat(1_000_000) + 'x', '<a '.repeat(300_000)]) plainText(cell);
+  expect(Date.now() - started).toBeLessThan(3000);
+});

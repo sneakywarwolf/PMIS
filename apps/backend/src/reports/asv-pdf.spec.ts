@@ -68,3 +68,21 @@ describe('ASV scan PDF', () => {
     await expect(readPdfPages(Buffer.from('%PDF-1.7 broken'))).rejects.toThrow(/could not be read/);
   });
 });
+
+describe('hostile PDF', () => {
+  const at = (y: number, text: string) => ({ x: 1, y, text });
+  const report = (hosts: string) => [{ rules: [], texts: ['Host Comments', 'Hosts Scanned', hosts, 'Report Legend'].map((t, i) => at(i + 1, t)) }];
+
+  it('refuses address lists that would expand without limit', () => {
+    expect(() => parseAsvPdf(report(Array(100_000).fill('10.0.0.0-10.0.0.255').join(',')))).toThrow('More than 10000 addresses');
+    expect(() => parseAsvPdf(report('10.0.0.1-10.0.0.999'))).toThrow('Unreadable address range');
+  });
+
+  it('stops a parse that makes the server grow too much', async () => {
+    let calls = 0;
+    const spy = jest.spyOn(process, 'memoryUsage').mockImplementation((() => ({ rss: calls++ ? 4 * 1024 ** 3 : 0 })) as never);
+    await expect(readPdfPages(Buffer.from('%PDF-1.4'))).rejects.toThrow('could not be read');
+    expect(spy.mock.calls.length).toBeGreaterThan(1);
+    spy.mockRestore();
+  });
+});

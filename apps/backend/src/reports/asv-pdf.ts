@@ -17,6 +17,9 @@ export type AsvPdf = {
 
 const MAX_PAGES = 3000;
 const PARSE_TIMEOUT_MS = 90_000;
+/** How much the server may grow while one file is parsed. */
+const MAX_PARSE_GROWTH = 1.5 * 1024 ** 3;
+const MAX_HOSTS = 10_000;
 const FOOTER_Y = 46.5;
 /** A paragraph ends where the gap between two lines is larger than this (line spacing is about 0.55). */
 const PARAGRAPH_GAP = 0.8;
@@ -61,11 +64,16 @@ function parsePdf(buffer: Buffer): Promise<PdfPage[]> {
     });
     const done = (result: PdfPage[] | null) => {
       clearTimeout(timer);
+      clearInterval(watch);
       void worker.terminate();
       if (result) resolve(result);
       else reject(unreadable);
     };
     const timer = setTimeout(() => done(null), PARSE_TIMEOUT_MS);
+    // resourceLimits covers only the JS heap; decoded PDF streams live outside it.
+    // ponytail: polled, so one huge allocation can outrun it; a child process under an OS memory limit if that matters.
+    const before = process.memoryUsage().rss;
+    const watch = setInterval(() => { if (process.memoryUsage().rss - before > MAX_PARSE_GROWTH) done(null); }, 50);
     worker.once('message', (m) => done(m.pages ?? null));
     worker.once('error', () => done(null));
     worker.once('exit', () => done(null));
@@ -78,7 +86,12 @@ type Line = { page: number; y: number; texts: PdfText[]; text: string };
 function toLines(pages: PdfPage[]): Line[] {
   return pages.flatMap((p, page) => {
     const rows = new Map<number, PdfText[]>();
-    for (const t of p.texts) if (t.y < FOOTER_Y) rows.set(t.y, [...(rows.get(t.y) ?? []), t]);
+    for (const t of p.texts) {
+      if (t.y >= FOOTER_Y) continue;
+      const row = rows.get(t.y);
+      if (row) row.push(t);
+      else rows.set(t.y, [t]);
+    }
     return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([y, texts]) => {
       texts.sort((a, b) => a.x - b.x);
       return { page, y, texts, text: texts.map((t) => t.text).join(' ').replace(/[\x00-\x1F\uFFFE\uFFFF]/g, ' ').replace(/\s+/g, ' ').trim() };
@@ -104,16 +117,27 @@ const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/;
 /** "a, b, c.d.e.1-c.d.e.4" -> every address. */
 function hostList(lines: Line[], section: string): string[] {
   const joined = lines.map((l) => l.text).join(',');
-  return joined.split(',').map((h) => h.trim()).filter((h) => h && h !== '-').flatMap((entry) => {
+  const hosts = new Set<string>();
+  const add = (host: string) => {
+    hosts.add(host);
+    if (hosts.size > MAX_HOSTS) throw new Error(`More than ${MAX_HOSTS} addresses under ${section}.`);
+  };
+  let expanded = 0;
+  for (const entry of joined.split(',').map((h) => h.trim()).filter((h) => h && h !== '-')) {
     const range = entry.split('-').map((s) => s.trim());
     if (range.length === 2 && range.every((s) => IPV4.test(s))) {
       const [from, to] = range.map((s) => s.split('.').map(Number));
-      if (from.slice(0, 3).join('.') !== to.slice(0, 3).join('.') || to[3] < from[3]) throw new Error(`Unreadable address range "${entry}" under ${section}.`);
-      return Array.from({ length: to[3] - from[3] + 1 }, (_, i) => `${from.slice(0, 3).join('.')}.${from[3] + i}`);
+      if ([...from, ...to].some((n) => n > 255) || from.slice(0, 3).join('.') !== to.slice(0, 3).join('.') || to[3] < from[3]) throw new Error(`Unreadable address range "${entry}" under ${section}.`);
+      // Counted before expanding, so repeating one range cannot keep the server busy either.
+      expanded += to[3] - from[3] + 1;
+      if (expanded > MAX_HOSTS) throw new Error(`More than ${MAX_HOSTS} addresses under ${section}.`);
+      for (let n = from[3]; n <= to[3]; n++) add(`${from.slice(0, 3).join('.')}.${n}`);
+      continue;
     }
     if (!/^[A-Za-z0-9._:-]+$/.test(entry)) throw new Error(`Unreadable host "${entry.slice(0, 60)}" under ${section}.`);
-    return [entry];
-  });
+    add(entry);
+  }
+  return [...hosts];
 }
 
 /** The lines between a heading and the next of the given headings. */
@@ -161,7 +185,9 @@ function specialNotesOf(pages: PdfPage[], lines: Line[]): string[][] {
     // Page furniture repeated on a following page is not part of the table.
     const i = l.page === head.page ? rules.findIndex((y) => y - 0.2 > l.y) : -1;
     if (i <= 0) throw new Error(`Part 3b text "${l.text.slice(0, 60)}" is not inside a table row, so its host cannot be established.`);
-    rows.set(String(i), [...(rows.get(String(i)) ?? []), l]);
+    const row = rows.get(String(i));
+    if (row) row.push(l);
+    else rows.set(String(i), [l]);
   }
   return [...rows.values()].map((row) => [0, 1, 2, 3].map((column) =>
     row.flatMap((l) => l.texts.filter((t) => edges.filter((x) => t.x >= x).length === column).map((t) => t.text.trim())).join(' ').trim(),
@@ -194,8 +220,10 @@ export function parseAsvPdf(pages: PdfPage[]) {
   planAt.forEach((at, i) => {
     const ip = lines[at].text.slice('Consolidated Solution/Correction Plan for '.length).split(' ')[0];
     if (plans.has(ip)) throw new Error(`Two correction plans for ${ip}.`);
-    const next = lines.findIndex((l, j) => j > at && (j === planAt[i + 1] || l.text.startsWith('Part 3b.')));
-    plans.set(ip, patchesIn(lines.slice(at + 1, next < 0 ? lines.length : next)));
+    // Walks this plan only, so many plans do not rescan the whole file each.
+    let next = at + 1;
+    while (next < lines.length && next !== planAt[i + 1] && !lines[next].text.startsWith('Part 3b.')) next++;
+    plans.set(ip, patchesIn(lines.slice(at + 1, next)));
   });
 
   const fullStart = only(lines, (l) => l.text.startsWith('Part 3c. Special Notes'), 'Part 3c');
@@ -232,8 +260,9 @@ export function checkAgainstScan(pdf: ReturnType<typeof parseAsvPdf>, scan: Scan
   const failingHosts = [...new Set(findings.filter((f) => f.fail).map((f) => f.ip))];
   const problems: string[] = [];
   const same = (what: string, inPdf: string[], inCsv: string[]) => {
-    const extra = inPdf.filter((h) => !inCsv.includes(h));
-    const missing = inCsv.filter((h) => !inPdf.includes(h));
+    const [pdfSet, csvSet] = [new Set(inPdf), new Set(inCsv)];
+    const extra = inPdf.filter((h) => !csvSet.has(h));
+    const missing = inCsv.filter((h) => !pdfSet.has(h));
     if (extra.length) problems.push(`${what}: ${list(extra)} only in the PDF.`);
     if (missing.length) problems.push(`${what}: ${list(missing)} only in the CSV.`);
   };
