@@ -35,7 +35,14 @@ export function parseScan(text: string): Scan {
   const rows: Row[] = [], notices: string[] = [];
   for (const r of records.slice(start + 1)) {
     if (r.length === header.length) rows.push(Object.fromEntries(header.map((h, i) => [h, r[i]])));
-    else if (r.some((c) => c.trim())) notices.push(r.filter((c) => c.trim()).join(', '));
+    else if (r.some((c) => c.trim())) {
+      // A damaged finding must not drop out of the compliance result: only short non-address lines are notices.
+      const cells = r.filter((c) => c.trim());
+      if (r.length > 1 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(r[0].trim()) || cells.length > 3)) {
+        throw new Error(`A findings row has ${r.length} columns instead of ${header.length} (starts "${cells[0].slice(0, 40)}").`);
+      }
+      notices.push(cells.join(', '));
+    }
   }
 
   if (rows.length > MAX_FINDINGS) throw new Error(`The scan has more than ${MAX_FINDINGS} findings. Split it into smaller scans.`);
@@ -52,13 +59,15 @@ export const severityOf = (score: number | null): Severity =>
 export function classify(row: Row): AsvFinding {
   const where = `${row.IP} QID ${row.QID}`;
   const flags: string[] = [];
-  let raw = row['CVSS3.1 Base']?.trim() ?? '';
-  if (!raw && row['CVSS Base']?.trim()) {
-    raw = row['CVSS Base'].trim();
+  // Qualys writes "-" for "no score" in either column.
+  const cvss = (column: string) => (row[column]?.trim() === '-' ? '' : (row[column]?.trim() ?? ''));
+  let raw = cvss('CVSS3.1 Base');
+  if (!raw && cvss('CVSS Base')) {
+    raw = cvss('CVSS Base');
     flags.push('No CVSS 3.1 score: used CVSS Base.');
   }
   let score: number | null = null, vector = '';
-  if (raw && raw !== '-') {
+  if (raw) {
     const m = /^(\d{1,2}(?:\.\d+)?)(?:\s*\(([^()]*)\))?$/.exec(raw);
     if (!m || Number(m[1]) > 10) throw new Error(`${where}: unreadable CVSS value "${raw.slice(0, 40)}"`);
     score = Number(m[1]);

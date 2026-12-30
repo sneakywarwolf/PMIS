@@ -28,6 +28,15 @@ describe('ASV scan parsing', () => {
     expect(parseScan(csv([{ Results: 'a\u0000\u0008b\tc' }])).rows[0].Results).toBe('ab\tc');
     expect(() => parseScan(csv(Array.from({ length: 5001 }, () => ({}))))).toThrow(/5000/);
   });
+  it('treats "-" as no score, so CVSS Base is still used', () => {
+    const f = classify(parseScan(csv([{ 'CVSS3.1 Base': '-', 'CVSS Base': '9.8' }])).rows[0]);
+    expect([f.score, f.fail]).toEqual([9.8, true]);
+  });
+  it('refuses a malformed findings row instead of turning it into a notice', () => {
+    expect(() => parseScan(csv([{}], '"10.0.0.5","x","9.8"'))).toThrow(/columns/);
+    expect(() => parseScan(csv([{}], '"a","b","c","d"'))).toThrow(/columns/);
+    expect(parseScan(csv([{}], '"10.0.0.8, 10.0.0.9"')).notices).toHaveLength(1);
+  });
   it('bands severity and fails at 4.0 or when PCI Vuln says so', () => {
     expect([null, 0, 0.1, 3.9, 4, 6.9, 7].map(severityOf)).toEqual(['Info', 'Info', 'Low', 'Low', 'Medium', 'Medium', 'High']);
     const c = (o: Record<string, string>) => classify(parseScan(csv([o])).rows[0]);

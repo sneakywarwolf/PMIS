@@ -1282,7 +1282,7 @@ export class ReportsService {
     }
     await this.auditService.log({
       actorId: user.id, action: 'ASV_SCAN_UPLOADED', targetType: 'PROJECT', targetId: project.id, ipAddress, userAgent,
-      details: { fileName: file.originalname, findings: report.findingCount },
+      details: { fileName: file.originalname, findings: report.findingCount, notices: report.notices.length },
     });
 
     const { findingCount, hostCount, pass, fail, complianceStatus, notices, review } = report;

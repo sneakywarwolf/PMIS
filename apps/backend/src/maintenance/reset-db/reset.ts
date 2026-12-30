@@ -320,7 +320,8 @@ async function referencedFiles(prisma: PrismaClient, scopes: ResetScope[]): Prom
     }
   }
   if (f.projects) {
-    for (const x of await prisma.project.findMany({ select: { reportDocxPath: true, reportPdfPath: true } })) {
+    for (const x of await prisma.project.findMany({ select: { reportDocxPath: true, reportPdfPath: true, asvScanPath: true } })) {
+      if (x.asvScanPath) keys.add(x.asvScanPath);
       if (x.reportDocxPath) keys.add(x.reportDocxPath);
       if (x.reportPdfPath) keys.add(x.reportPdfPath);
     }
