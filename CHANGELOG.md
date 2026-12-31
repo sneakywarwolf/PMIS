@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.0] - Unreleased
+## 1.1.15
 
 - New: **ASV** reporting. Upload the Qualys PCI scan CSV on the project, then generate the Executive or the Technical report. Severity, Pass/Fail (CVSS 4.0 and above, or Qualys `PCI Vuln`), counts, the pie chart and Compliance Status come from the scan. The Executive and Technical reports of one scan carry the same document version.
 - New (ASV): an optional Qualys PCI Technical Report PDF adds each host's applicable patches to Host Comments and fills Part 3b and 3c. It is accepted only if its hosts, not-active hosts, failing count and date match the CSV. Both uploads say what file they expect and why one was refused. Parts 2, 3a, 3b and 3c can be previewed on the project.
