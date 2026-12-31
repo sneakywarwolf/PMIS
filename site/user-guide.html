@@ -92,7 +92,8 @@
       <li><strong>Status</strong> updates automatically: <em>Not started</em> when created, <em>In progress</em> when the first finding is added, and <em>Completed</em> when a report is generated.</li>
       <li><strong>Compliance status</strong> (Compliant, Non-Compliant, In-Progress) is set by you and printed in reports.</li>
       <li><strong>Completed projects stay editable</strong> by authorized users. Every field change is recorded, and Team Leads, AVPs and Admins can see the change history on the project page.</li>
-      <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search pages, projects (by application, client or scope) and findings (vulnerability name, CVE, CWE, tester notes, or an exact affected instance). Only projects you can open are searched.</li>
+      <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search pages, projects (by application, client or scope) and findings (vulnerability name, CVE, CWE, tester notes, or an exact affected instance). Only projects you can open are searched. The same box runs commands: New project, Add finding and Generate report, and on desktop Back up now.</li>
+      <li><strong>Project cards</strong> show findings by severity and the days left. <em>Report</em> stays off while findings still need steps or PoC.</li>
       <li><strong>Scope check:</strong> a warning appears on a project, on the finding and on the project&rsquo;s card when an affected instance names a host or IP address that is not in the scope (or the network scope table). List sub-domains or use <code>*.example.com</code>; address blocks (<code>10.0.0.0/24</code>) and ranges work. Paths and ports are not compared, code review projects are not checked, and a scope with no host or address is reported as not checkable.</li>
       <li><strong>Pinned and recent</strong> projects are listed above the project list and first in <kbd>Ctrl</kbd>+<kbd>K</kbd>. Pin one with the pin beside its name. This is remembered in each browser.</li>
     </ul>
@@ -109,9 +110,9 @@
     <h2>Findings and evidence</h2>
     <ol class="plain">
       <li>On a project, add a finding by choosing a vulnerability from the library, so the standard wording is reused.</li>
-      <li>Add the project-specific details: affected URLs or hosts, authentication type, dependencies and notes.</li>
+      <li>Findings are added and edited in a side panel, which lists the project&rsquo;s other findings and says whether this one has its steps and PoC. Add the project-specific details: affected URLs or hosts and authentication type; the CVSS override, dependency and closure remarks are under <em>More details</em>.</li>
       <li>If the library's CVSS score does not fit, set an override score and vector for this finding.</li>
-      <li>Add numbered proof-of-concept steps. A reminder asks you to make sure no sensitive information is included in screenshots or steps. Each step has a description and one or more screenshots (PNG, JPG, GIF or WebP, up to 20 per step). Screenshots print under their step in the order shown, which you can change with the arrows, and each one gets a thin black border in the Word report.</li>
+      <li>Add numbered proof-of-concept steps. A reminder asks you to make sure no sensitive information is included in screenshots or steps. Each step has a description and one or more screenshots (PNG, JPG, GIF or WebP, up to 20 per step). Screenshots print under their step in the order shown, which you can change with the arrows. Drag screenshots onto a step, or below the steps to start a new one, and click a thumbnail to enlarge it. Each one gets a thin black border in the Word report.</li>
       <li>On <strong>Network</strong> projects the steps and PoC section is hidden for VA findings: the evidence comes from the Nessus scan output.</li>
     </ol>
     <h3>Findings that are not in the library</h3>
