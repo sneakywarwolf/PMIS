@@ -14,3 +14,7 @@ export function categoryOptions(current?: string | null, subType?: string | null
   if (current === 'NPCI') offered.push('NPCI');
   return offered.map((value) => [value, LABELS[value]]);
 }
+
+/** Project items an ASV report never prints: its findings come from the scan CSV, and its templates have no such field. */
+const ASV_HIDDEN = ['findings', 'issueLog', 'template', 'documentVersion', 'appVersion', 'qaReviewer', 'toolsUsed', 'testingEnvironment', 'testingApproach', 'scopeExposure', 'networkActivityType'] as const;
+export const shows = (category: string | null | undefined, item: (typeof ASV_HIDDEN)[number]): boolean => category !== 'ASV' || !ASV_HIDDEN.includes(item);

@@ -7,10 +7,15 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
 import { DocxManipulatorService, FieldRule, FindingData, PocImage } from './docx-manipulator.service';
 import { RowSet, XlsxTemplateService } from './xlsx-template.service';
-import { NmapPortRecord } from '../common/nmap-parser.util';
+import { mergeQualysPorts, NmapPortRecord } from '../common/nmap-parser.util';
+import { updatePortResults } from '../common/port-results.store';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
-import { User, UserRole, TemplateCategory, TemplateSubType, ProjectStatus, ReportGenerationStatus, ReportFormat } from '@prisma/client';
+import { User, UserRole, TemplateCategory, TemplateSubType, ProjectStatus, ReportGenerationStatus, ReportFormat, ReportVariant } from '@prisma/client';
+import { parseScan } from './asv-scan';
+import { AsvPdf, checkAgainstScan, parseAsvPdf, readPdfPages } from './asv-pdf';
+import { EXPECTED_CSV, EXPECTED_PDF } from './asv-expected';
+import { asvVariantFromName, AsvReport, buildAsvReport } from './asv-report';
 import * as crypto from 'crypto';
 import { REPORT_GENERATION_QUEUE, ReportGenerationJobData } from './report-generation.types';
 import { findingPocReadiness } from '../common/poc-validation.util';
@@ -101,6 +106,13 @@ export class ReportsService {
   ) {
     assertTemplateUploadInput({ name, category, subType, reportFormat, effectiveFrom, effectiveTo });
     const extraSubTypes = parseExtraSubTypes(extraSubTypesRaw, subType, category);
+    let variant: ReportVariant | null = null;
+    if (category === TemplateCategory.ASV) {
+      variant = asvVariantFromName(file?.originalname ?? '');
+      if (!variant || reportFormat !== ReportFormat.WORD) {
+        throw new BadRequestException('An ASV template is a .docx whose file name contains "Executive-Report" or "Technical-Report".');
+      }
+    }
     if (reportFormat === ReportFormat.EXCEL) {
       return this.uploadExcelTemplate(file, name, category, subType, effectiveFrom, effectiveTo, adminId, ipAddress, userAgent, extraSubTypes);
     }
@@ -137,7 +149,7 @@ export class ReportsService {
 
     // Diff against the currently active version of the same category + subType
     const previousActive = await this.prisma.reportTemplate.findFirst({
-      where: { category, ...coversSubType(subType), isActive: true, reportFormat: ReportFormat.WORD },
+      where: { category, ...coversSubType(subType), isActive: true, reportFormat: ReportFormat.WORD, ...(variant && { variant }) },
       include: { fields: true },
       orderBy: { effectiveFrom: 'desc' },
     });
@@ -164,6 +176,7 @@ export class ReportsService {
         subType,
         extraSubTypes,
         projectType: `${category}_${subType}`,
+        ...(variant && { variant }),
         effectiveFrom,
         effectiveTo,
         isActive: false,
@@ -418,6 +431,7 @@ export class ReportsService {
           category: template.category,
           ...coversAnySubType(mine),
           reportFormat: template.reportFormat,
+          ...(template.variant && { variant: template.variant }),
           isActive: true,
           id: { not: id },
         },
@@ -618,11 +632,18 @@ export class ReportsService {
     ipAddress: string,
     userAgent: string,
     reportFormat: ReportFormat = ReportFormat.WORD,
+    variant?: ReportVariant,
   ) {
     const project = await this.loadProjectForReport(projectId, user);
+    const asv = project.category === TemplateCategory.ASV;
+    if (asv) {
+      if (!variant) throw new BadRequestException('Open the project and choose the Executive or the Technical report.');
+      if (reportFormat !== ReportFormat.WORD) throw new BadRequestException('ASV reports are Word only.');
+      if (!project.asvScanPath) throw new BadRequestException('Upload the Qualys scan CSV before generating an ASV report.');
+    }
 
     // Allowed with findings, or when the project's saved status (not its compliance category / testing type) is Compliant.
-    if (project.findings.length === 0 && project.complianceStatus !== REPORT_READY_STATUS) {
+    if (!asv && project.findings.length === 0 && project.complianceStatus !== REPORT_READY_STATUS) {
       throw new BadRequestException(`This project has no findings and its status is "${project.complianceStatus ?? 'not set'}". Add findings, or set the status to "${REPORT_READY_STATUS}", before generating a report.`);
     }
 
@@ -630,7 +651,7 @@ export class ReportsService {
       throw new BadRequestException('Excel reports are only available for Network projects');
     }
 
-    const pocGateBlocked = project.findings.some((f) => findingPocReadiness(f, project.subType) !== 'ready');
+    const pocGateBlocked = !asv && project.findings.some((f) => findingPocReadiness(f, project.subType) !== 'ready');
     if (pocGateBlocked) {
       throw new BadRequestException('Report Generation not allowed until Steps and PoC screenshots/attachments are added.');
     }
@@ -647,15 +668,15 @@ export class ReportsService {
     // A project's pinned template is always a Word one; the Excel template is looked up by category + sub type.
     // The pinned template is checked again here: if it is no longer eligible (deactivated, replaced) the project
     // is re-pointed at the eligible one, never silently kept on a stale template.
-    let template = reportFormat === ReportFormat.WORD && project.template?.reportFormat !== ReportFormat.EXCEL ? project.template : null;
+    let template = !asv && reportFormat === ReportFormat.WORD && project.template?.reportFormat !== ReportFormat.EXCEL ? project.template : null;
     if (template && !isEligibleTemplate(template, project.category, project.subType, reportFormat)) template = null;
     if (!template) {
       template = await this.prisma.reportTemplate.findFirst({
-        where: { isActive: true, category: project.category, ...eligibleForProject(project.category, project.subType), reportFormat },
+        where: { isActive: true, category: project.category, ...eligibleForProject(project.category, project.subType), reportFormat, ...(asv && { variant }) },
         orderBy: { effectiveFrom: 'desc' },
         include: { fields: true },
       });
-      if (template && reportFormat === ReportFormat.WORD && project.templateId !== template.id) {
+      if (template && !asv && reportFormat === ReportFormat.WORD && project.templateId !== template.id) {
         await this.prisma.project.update({ where: { id: project.id }, data: { templateId: template.id } });
       }
     }
@@ -682,7 +703,8 @@ export class ReportsService {
       });
       if (busy > 0) throw new ConflictException('A report is already being generated for this project. Please wait for it to finish.');
 
-      const version = await this.getNextReportVersion(projectId, tx);
+      const pair = asv ? { variant: variant!, scan: project.asvScanPath! } : undefined;
+      const version = await this.getNextReportVersion(projectId, tx, pair);
       const rules = this.buildFieldRules(project, version, reportDate);
       rules.push(...this.buildCustomFieldRules(project));
       return tx.reportGeneration.create({
@@ -690,7 +712,7 @@ export class ReportsService {
           projectId,
           templateId,
           generatedById: user.id,
-          fieldData: Object.fromEntries(rules.map((r) => [r.match[0], r.value])),
+          fieldData: { ...Object.fromEntries(rules.map((r) => [r.match[0], r.value])), ...(pair && { asvVariant: pair.variant, asvScan: pair.scan }) },
           version,
           status: ReportGenerationStatus.PENDING,
         },
@@ -769,6 +791,17 @@ export class ReportsService {
         throw new BadRequestException('The template used for this report generation no longer exists.');
       }
 
+      // ASV: findings, counts and compliance status all come from the uploaded scan, never from the project.
+      let asv: AsvReport | undefined;
+      if (template.category === TemplateCategory.ASV) {
+        if (!project.asvScanPath) throw new BadRequestException('The scan CSV for this project is missing.');
+        const csv = (await this.storage.getFile(project.asvScanPath)).toString('utf8');
+        // Read and checked again here: the report never takes anything from a PDF that does not match this CSV.
+        const pdf = project.asvPdfPath ? await this.readAsvPdf(await this.storage.getFile(project.asvPdfPath), csv) : undefined;
+        asv = this.readAsvScan(csv, project, pdf);
+        project.complianceStatus = asv.complianceStatus;
+      }
+
       let templateBuffer: Buffer;
       try {
         templateBuffer = await this.storage.getFile(template.filePath);
@@ -839,10 +872,10 @@ export class ReportsService {
       this.logger.log(`Generating report ${reportGenerationId} for project ${project.id} using template ${template.name}`);
       const reportBuffer = await this.docxManipulator.generateReport(
         templateBuffer,
-        this.buildMappedFieldRules(template, project, reportGeneration.version, reportDate, fileName)
+        (asv?.rules ?? []).concat(this.buildMappedFieldRules(template, project, reportGeneration.version, reportDate, fileName)
           .concat(this.buildFieldRules(project, reportGeneration.version, reportDate))
-          .concat(this.buildCustomFieldRules(project)),
-        findingsData,
+          .concat(this.buildCustomFieldRules(project))),
+        asv ? asv.details : findingsData,
         images,
         this.buildContacts(project),
         settings.workflow.severityColors,
@@ -850,7 +883,7 @@ export class ReportsService {
         (project.nmapPorts as NmapPortRecord[] | null) || [],
         (project.toolsUsedTable as { name: string; version: string; licenseType: string }[] | null) || [],
         fileName,
-        { splitVaPt: project.subType === 'NETWORK', activityType: project.subType === 'NETWORK' ? project.networkActivityType : null, complianceStatus: project.complianceStatus, projectCategory: project.category, projectSubType: project.subType, scopeExposure: project.externalInternal, testingApproach: project.testingType, aiFeatures: project.aiFeatures, siteMap: (project.siteMap as { directoryName: string; fileName: string }[] | null) || [] },
+        { splitVaPt: project.subType === 'NETWORK', activityType: project.subType === 'NETWORK' ? project.networkActivityType : null, complianceStatus: project.complianceStatus, projectCategory: project.category, projectSubType: project.subType, scopeExposure: project.externalInternal, testingApproach: project.testingType, aiFeatures: project.aiFeatures, siteMap: (project.siteMap as { directoryName: string; fileName: string }[] | null) || [], asv },
       );
 
       const docxName = `reports/${project.id}/${Date.now()}_${fileName}`;
@@ -872,7 +905,7 @@ export class ReportsService {
           reportPdfPath: null,
           generatedAt: new Date(),
           status: ProjectStatus.COMPLETED,
-          reportVersionCounter: { increment: 1 },
+          reportVersionCounter: template.category === TemplateCategory.ASV ? Number(reportGeneration.version.split('.')[1]) + 1 : { increment: 1 },
         },
       });
 
@@ -1255,6 +1288,106 @@ export class ReportsService {
     return { fileName: `${fileName}.csv`, csv: buildIssueLogCsv(columns, rows) };
   }
 
+  /** Parses a stored or uploaded scan; a file it cannot read is a 400 that says why. */
+  private readAsvScan(text: string, project: { endDate: Date | null; asvDetails?: unknown }, pdf?: AsvPdf): AsvReport {
+    try {
+      return buildAsvReport(parseScan(text), project, (d) => this.formatEndDate(d), pdf);
+    } catch (error: any) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException(`The scan CSV could not be read: ${String(error.message).replace(/\.$/, '')}. ${EXPECTED_CSV}`);
+    }
+  }
+
+  private async readAsvPdf(buffer: Buffer, csv: string): Promise<AsvPdf> {
+    const reason = (error: any) => String(error.message).replace(/\.$/, '');
+    let report: ReturnType<typeof parseAsvPdf>;
+    try {
+      report = parseAsvPdf(await readPdfPages(buffer));
+    } catch (error: any) {
+      throw new BadRequestException(`${reason(error)}. ${EXPECTED_PDF}`);
+    }
+    try {
+      return checkAgainstScan(report, parseScan(csv));
+    } catch (error: any) {
+      throw new BadRequestException(`${reason(error)}. Upload the CSV and the PDF that Qualys produced for the same scan.`);
+    }
+  }
+
+  /** Parts 2, 3a, 3b and 3c as the report will print them, from the stored scan files. */
+  async previewAsv(projectId: string, user: User) {
+    const project = await this.loadProjectForReport(projectId, user);
+    if (project.category !== TemplateCategory.ASV || !project.asvScanPath) throw new BadRequestException('Upload the scan CSV first.');
+    const csv = (await this.storage.getFile(project.asvScanPath)).toString('utf8');
+    const pdf = project.asvPdfPath ? await this.readAsvPdf(await this.storage.getFile(project.asvPdfPath), csv) : undefined;
+    const report = this.readAsvScan(csv, project, pdf);
+    return {
+      components: (report.rowSets[0] as Record<string, string>[]).map((r) => ({ host: r.asv_ip_and_domain, result: r.asv_pass_fail })),
+      vulnerabilities: report.summary.map((f) => ({ component: f.affectedInstances, title: f.title, severity: f.severity, score: f.cvssScore, result: f.extra!.asv_pass_fail })),
+      specialNotes: report.specialNotes,
+      fullNotes: report.fullNotes,
+    };
+  }
+
+  async uploadAsvPdf(projectId: string, file: Express.Multer.File, user: User, ipAddress: string, userAgent: string) {
+    const project = await this.loadProjectForReport(projectId, user);
+    if (project.category !== TemplateCategory.ASV) throw new BadRequestException('Scan PDFs are only used by ASV projects.');
+    if (!project.asvScanPath) throw new BadRequestException('Upload the scan CSV first: the PDF is checked against it.');
+    if (!file?.buffer?.length || !file.originalname.toLowerCase().endsWith('.pdf')) {
+      throw new BadRequestException(`That is not a .pdf file. ${EXPECTED_PDF}`);
+    }
+    const pdf = await this.readAsvPdf(file.buffer, (await this.storage.getFile(project.asvScanPath)).toString('utf8'));
+
+    const objectName = `asv-scans/${project.id}/${Date.now()}_${safeFileName(file.originalname)}`;
+    await this.storage.uploadFile(objectName, file.buffer, 'application/pdf');
+    // Only onto the CSV it was checked against: another upload may have replaced it meanwhile.
+    const saved = await this.prisma.project.updateMany({
+      where: { id: project.id, asvScanPath: project.asvScanPath },
+      data: { asvPdfPath: objectName, asvPdfName: file.originalname },
+    });
+    const stale = saved.count ? project.asvPdfPath : objectName;
+    if (stale) await this.storage.deleteFile(stale).catch((err) => this.logger.warn(`Failed to delete scan PDF: ${err?.message}`));
+    if (!saved.count) throw new ConflictException('The scan CSV changed while the PDF was being checked. Upload the PDF again.');
+    const counts = { hostsWithPatches: Object.keys(pdf.patches).length, specialNotes: pdf.specialNotes.length, fullNotes: pdf.fullNotes.length };
+    await this.auditService.log({
+      actorId: user.id, action: 'ASV_SCAN_UPLOADED', targetType: 'PROJECT', targetId: project.id, ipAddress, userAgent,
+      details: { fileName: file.originalname, ...counts },
+    });
+    return { fileName: file.originalname, ...counts };
+  }
+
+  async uploadAsvScan(projectId: string, file: Express.Multer.File, user: User, ipAddress: string, userAgent: string) {
+    const project = await this.loadProjectForReport(projectId, user);
+    if (project.category !== TemplateCategory.ASV) throw new BadRequestException('Scan CSVs are only used by ASV projects.');
+    if (!file?.buffer?.length || !file.originalname.toLowerCase().endsWith('.csv')) {
+      throw new BadRequestException(`That is not a .csv file. ${EXPECTED_CSV}`);
+    }
+    const report = this.readAsvScan(file.buffer.toString('utf8'), project);
+    if (report.findingCount === 0) {
+      const why = report.inactive.length ? ` ${report.inactive.length} host(s) were not active.` : '';
+      throw new BadRequestException(`The scan CSV has no findings rows.${why} ${EXPECTED_CSV}`);
+    }
+
+    const objectName = `asv-scans/${project.id}/${Date.now()}_${safeFileName(file.originalname)}`;
+    await this.storage.uploadFile(objectName, file.buffer, 'text/csv');
+    await this.prisma.project.update({ where: { id: project.id }, data: { asvScanPath: objectName, asvScanName: file.originalname, asvPdfPath: null, asvPdfName: null } });
+    // The PDF belonged to the scan being replaced.
+    if (project.asvPdfPath) {
+      await this.storage.deleteFile(project.asvPdfPath).catch((err) => this.logger.warn(`Failed to delete old scan PDF: ${err?.message}`));
+    }
+    const { rows } = parseScan(file.buffer.toString('utf8'));
+    await updatePortResults(this.prisma, project.id, (current) => ({ next: mergeQualysPorts(current, rows), result: null }));
+    if (project.asvScanPath) {
+      await this.storage.deleteFile(project.asvScanPath).catch((err) => this.logger.warn(`Failed to delete replaced scan: ${err?.message}`));
+    }
+    await this.auditService.log({
+      actorId: user.id, action: 'ASV_SCAN_UPLOADED', targetType: 'PROJECT', targetId: project.id, ipAddress, userAgent,
+      details: { fileName: file.originalname, findings: report.findingCount, notices: report.notices.length },
+    });
+
+    const { findingCount, hostCount, pass, fail, complianceStatus, notices, review, inactive } = report;
+    return { fileName: file.originalname, findingCount, hostCount, pass, fail, complianceStatus, notices, review, inactive };
+  }
+
   async getReportHistory(projectId: string, user: User) {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
@@ -1617,9 +1750,24 @@ export class ReportsService {
    * generateReport reads this inside the same locked transaction that inserts the PENDING row, so concurrent
    * requests for one project are serialised and never share a version.
    */
-  private async getNextReportVersion(projectId: string, db: Pick<PrismaService, 'project'> = this.prisma): Promise<string> {
+  private async getNextReportVersion(
+    projectId: string,
+    db: Pick<PrismaService, 'project' | 'reportGeneration'> = this.prisma,
+    asv?: { variant: ReportVariant; scan: string },
+  ): Promise<string> {
     const project = await db.project.findUnique({ where: { id: projectId }, select: { reportVersionCounter: true } });
-    return `1.${project?.reportVersionCounter ?? 0}`;
+    const next = project?.reportVersionCounter ?? 0;
+    // ASV: the Executive and Technical reports of one scan share a version. The second of the pair takes the latest one.
+    if (asv && next > 0) {
+      const latest = `1.${next - 1}`;
+      const rows = await db.reportGeneration.findMany({
+        where: { projectId, version: latest, status: ReportGenerationStatus.COMPLETED },
+        select: { fieldData: true },
+      });
+      const made = rows.map((r) => r.fieldData as { asvVariant?: string; asvScan?: string }).filter((d) => d.asvScan === asv.scan);
+      if (made.length > 0 && !made.some((d) => d.asvVariant === asv.variant)) return latest;
+    }
+    return `1.${next}`;
   }
 
   /** {End Date}: Settings > Formatting > Additional date placeholder formats (default DD-MM-YYYY). */

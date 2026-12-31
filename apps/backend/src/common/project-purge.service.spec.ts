@@ -28,6 +28,11 @@ describe('ProjectPurgeService.purgeProject', () => {
     expect(storage.deleteFile).toHaveBeenCalledTimes(1);
   });
 
+  it('also deletes the uploaded ASV scan', async () => {
+    await service.purgeProject({ id: 'p1', reportDocxPath: null, reportPdfPath: null, asvScanPath: 'asv-scans/p1/s.csv', reportGenerations: [], findings: [] });
+    expect(storage.deleteFile).toHaveBeenCalledWith('asv-scans/p1/s.csv');
+  });
+
   it('deletes every associated stored file, then the project row, and reports the count', async () => {
     const project = {
       id: 'p1',

@@ -90,7 +90,9 @@ Database migrations run when the backend starts. See [Upgrading](https://sneakyw
 
 ## Reports and templates
 
-Reports are filled from your own Word templates (and Excel templates for Network projects). A project's template is chosen automatically from its compliance category (VAPT, PCI, CERT-In or NPCI) and Testing Type. Many templates can be uploaded at once from a `.zip`; the types are read from the file and folder names and can be corrected before importing. The documentation lists every supported placeholder, how names are matched, and the tables and rows that repeat: [Reports](https://sneakywarwolf.github.io/PMIS/reports.html). Word placeholders are detected from their literal `{…}` text, so no highlighting is needed.
+Reports are filled from your own Word templates (and Excel templates for Network projects). A project's template is chosen automatically from its compliance category (VAPT, PCI, CERT-In or ASV) and Testing Type. Many templates can be uploaded at once from a `.zip`; the types are read from the file and folder names and can be corrected before importing. The documentation lists every supported placeholder, how names are matched, and the tables and rows that repeat: [Reports](https://sneakywarwolf.github.io/PMIS/reports.html). Word placeholders are detected from their literal `{…}` text, so no highlighting is needed.
+
+ASV projects work differently: upload the Qualys PCI scan CSV (and optionally the PCI Technical Report PDF of the same scan), preview the results, and generate the Executive or Technical report: [ASV projects](https://sneakywarwolf.github.io/PMIS/user-guide.html#asv).
 
 Conditional blocks print content only when it applies, for example by Testing Type, Testing Approach, or `{#AI}…{/AI}` when a project is ticked as having AI features.
 

@@ -37,3 +37,9 @@ describe('scope check', () => {
     expect(checkScope({ scope: 'x' }, [{ affectedInstances: ['Login page'] }]).unchecked).toBe(false);
   });
 });
+
+test('a long run of punctuation is judged quickly', () => {
+  const started = Date.now();
+  instanceHost(`${'.'.repeat(2000)}a `.repeat(50) + `${'.'.repeat(500_000)}a`);
+  expect(Date.now() - started).toBeLessThan(2000);
+});

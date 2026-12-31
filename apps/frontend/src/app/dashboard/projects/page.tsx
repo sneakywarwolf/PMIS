@@ -1,7 +1,7 @@
 'use client';
 
 import { ScopeChip } from '@/components/scope-warning';
-import { categoryOptions } from '@/lib/compliance';
+import { shows, categoryOptions } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, Suspense } from 'react';
@@ -662,12 +662,14 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
               <label htmlFor="f-projects-edit-client-name" className={labelCls}>Client Name</label>
               <input id="f-projects-edit-client-name" type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} />
             </div>
+            {shows(form.complianceType, 'appVersion') && (
             <div>
               <label htmlFor="f-projects-edit-app-version" className={labelCls}>App Version</label>
               <input id="f-projects-edit-app-version" type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} />
             </div>
+            )}
             <div>
-              <label htmlFor="f-projects-edit-location" className={labelCls}>Location</label>
+              <label htmlFor="f-projects-edit-location" className={labelCls}>{form.complianceType === 'ASV' ? 'Client Address' : 'Location'}</label>
               <input id="f-projects-edit-location" type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} />
             </div>
             {form.complianceType === 'CERT_IN' && (
@@ -686,14 +688,18 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
             </div>
               </>
             )}
+            {shows(form.complianceType, 'documentVersion') && (
             <div>
               <label htmlFor="f-projects-edit-document-version" className={labelCls}>Document Version</label>
               <input id="f-projects-edit-document-version" type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
             </div>
+            )}
+            {shows(form.complianceType, 'qaReviewer') && (
             <div>
               <label htmlFor="f-projects-edit-qa-reviewer-name" className={labelCls}>QA Reviewer Name</label>
               <input id="f-projects-edit-qa-reviewer-name" type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
             </div>
+            )}
             <div>
               <label htmlFor="f-projects-edit-compliance-type" className={labelCls}>Compliance Type</label>
               <select id="f-projects-edit-compliance-type" value={form.complianceType} onChange={(e) => set('complianceType', e.target.value)} className={inputCls}>
@@ -719,10 +725,13 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
               <label htmlFor="f-projects-edit-end-date" className={labelCls}>End Date</label>
               <input id="f-projects-edit-end-date" type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
+            {shows(form.complianceType, 'toolsUsed') && (
             <div>
               <label htmlFor="f-projects-edit-tools-used" className={labelCls}>Tools Used</label>
               <input id="f-projects-edit-tools-used" type="text" value={form.toolsUsed} onChange={(e) => set('toolsUsed', e.target.value)} className={inputCls} placeholder="Burp Suite Pro, Nmap..." />
             </div>
+            )}
+            {shows(form.complianceType, 'testingEnvironment') && (
             <div>
               <label htmlFor="f-projects-edit-testing-environment" className={labelCls}>Testing Environment</label>
               <select id="f-projects-edit-testing-environment" value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
@@ -733,8 +742,10 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
                 <option value="Production">Production</option>
               </select>
             </div>
+            )}
             {project?.subType !== 'SCR' && (
               <>
+                {shows(form.complianceType, 'testingApproach') && (
                 <div>
                   <label htmlFor="f-projects-edit-testing-approach" className={labelCls}>Testing Approach</label>
                   <select id="f-projects-edit-testing-approach" value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
@@ -744,6 +755,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
                     <option value="White Box">White Box</option>
                   </select>
                 </div>
+                )}
                 <div>
                   <label htmlFor="f-projects-edit-types-of-login-system" className={labelCls}>Types of Login System</label>
                   <input id="f-projects-edit-types-of-login-system" type="text" value={form.loginSystemTypes} onChange={(e) => set('loginSystemTypes', e.target.value)} className={inputCls} />
@@ -766,11 +778,13 @@ function EditProjectModal({ project, onClose, onSaved }: { project: Project; onC
             <label htmlFor="f-projects-edit-nature-purpose-of-the-application" className={labelCls}>Nature / Purpose of the Application</label>
             <textarea id="f-projects-edit-nature-purpose-of-the-application" rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} />
           </div>
-          <div>
-            <label htmlFor="f-projects-edit-testing-limitation" className={labelCls}>Testing Limitation</label>
-            <textarea id="f-projects-edit-testing-limitation" rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
-            {project?.subType === 'NETWORK' && <NetworkLimitationCaution />}
-          </div>
+          {form.complianceType !== 'ASV' && (
+            <div>
+              <label htmlFor="f-projects-edit-testing-limitation" className={labelCls}>Testing Limitation</label>
+              <textarea id="f-projects-edit-testing-limitation" rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
+              {project?.subType === 'NETWORK' && <NetworkLimitationCaution />}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-4 border-t border-gray-700">
             <button

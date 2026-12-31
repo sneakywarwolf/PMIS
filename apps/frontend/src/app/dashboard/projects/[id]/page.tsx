@@ -1,7 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
 import { ScopeWarning, OutOfScopeBadge } from '@/components/scope-warning';
-import { categoryOptions } from '@/lib/compliance';
+import { shows, categoryOptions } from '@/lib/compliance';
 import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, useCallback, useRef } from 'react';
@@ -41,6 +41,7 @@ import { useToast } from '@/components/toast-provider';
 import { PasswordGeneratorButton } from '@/components/password-generator-button';
 import { NessusImportDialog } from '@/components/nessus-import-dialog';
 import { FortifyImportDialog } from '@/components/fortify-import-dialog';
+import { AsvDetailFields, AsvReportPanel, type AsvDetails } from '@/components/asv';
 import { PillSwitch } from '@/components/pill-switch';
 import { useSeverity } from '@/lib/severity';
 import { ProjectFindingsImportDialog, ImportFormatInfo, IMPORT_MAX_BYTES, IMPORT_MAX_FILES } from '@/components/project-findings-import-dialog';
@@ -150,6 +151,9 @@ interface Project {
   clientSpocName?: string;
   clientSpocDesignation?: string;
   clientSpocEmail?: string;
+  asvDetails?: AsvDetails | null;
+  asvScanName?: string | null;
+  asvPdfName?: string | null;
   documentVersion?: string;
   toolsUsed?: string;
   testingEnvironment?: string;
@@ -455,7 +459,7 @@ export default function ProjectDetailPage() {
       const res = await api.post(`/projects/${project.id}/nmap-import`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      showToast(`Imported ${res.data.recordsImported} port(s) from Nmap scan.`, 'success');
+      showToast(`Imported ${res.data.recordsImported} port(s).`, 'success');
       await fetchProject();
     } catch (error: any) {
       showToast(error.response?.data?.message || 'Failed to import Nmap scan', 'error');
@@ -752,24 +756,24 @@ export default function ProjectDetailPage() {
           </div>
           <InfoField label="End Date" value={project.endDate ? formatDate(project.endDate) : 'Not set'} changes={changesFor('endDate')} />
           <InfoField label="Sub Type" value={project.subType} />
-          <InfoField label="App Version" value={project.appVersion || 'N/A'} changes={changesFor('appVersion')} />
-          <InfoField label="Location" value={project.location || 'N/A'} changes={changesFor('location')} />
-          {project.complianceType === 'CERT_IN' && (
+          {shows(project.category, 'appVersion') && <InfoField label="App Version" value={project.appVersion || 'N/A'} changes={changesFor('appVersion')} />}
+          <InfoField label={project.category === 'ASV' ? 'Client Address' : 'Location'} value={project.location || 'N/A'} changes={changesFor('location')} />
+          {(project.complianceType === 'CERT_IN' || project.complianceType === 'ASV') && (
             <>
           <InfoField label="Client SPOC Name" value={project.clientSpocName || 'N/A'} changes={changesFor('clientSpocName')} />
           <InfoField label="Client SPOC Designation" value={project.clientSpocDesignation || 'N/A'} changes={changesFor('clientSpocDesignation')} />
           <InfoField label="Client SPOC Email ID" value={project.clientSpocEmail || 'N/A'} changes={changesFor('clientSpocEmail')} />
             </>
           )}
-          <InfoField label="Document Version" value={project.documentVersion || 'N/A'} changes={changesFor('documentVersion')} />
-          {(!project.toolsUsedTable || project.toolsUsedTable.length === 0) && (
+          {shows(project.category, 'documentVersion') && <InfoField label="Document Version" value={project.documentVersion || 'N/A'} changes={changesFor('documentVersion')} />}
+          {shows(project.category, 'toolsUsed') && (!project.toolsUsedTable || project.toolsUsedTable.length === 0) && (
             <InfoField label="Tools Used" value={project.toolsUsed || 'N/A'} />
           )}
-          <InfoField label="Testing Environment" value={project.testingEnvironment || 'N/A'} changes={changesFor('testingEnvironment')} />
-          <InfoField label="QA Reviewer" value={project.qaReviewerName || 'N/A'} changes={changesFor('qaReviewerName')} />
+          {shows(project.category, 'testingEnvironment') && <InfoField label="Testing Environment" value={project.testingEnvironment || 'N/A'} changes={changesFor('testingEnvironment')} />}
+          {shows(project.category, 'qaReviewer') && <InfoField label="QA Reviewer" value={project.qaReviewerName || 'N/A'} changes={changesFor('qaReviewerName')} />}
           {project.subType !== 'SCR' && (
             <>
-              <InfoField label="Testing Type" value={project.testingType || 'N/A'} changes={changesFor('testingType')} />
+              {shows(project.category, 'testingApproach') && <InfoField label="Testing Type" value={project.testingType || 'N/A'} changes={changesFor('testingType')} />}
               <InfoField label="Login Systems" value={project.loginSystemTypes || 'N/A'} changes={changesFor('loginSystemTypes')} />
             </>
           )}
@@ -792,8 +796,8 @@ export default function ProjectDetailPage() {
           )}
           {project.subType === 'NETWORK' && (
             <>
-              <InfoField label="Scope Exposure" value={project.externalInternal || 'N/A'} changes={changesFor('externalInternal')} />
-              <InfoField label="Network Activity Type" value={project.networkActivityType || 'N/A'} changes={changesFor('networkActivityType')} />
+              {shows(project.category, 'scopeExposure') && <InfoField label="Scope Exposure" value={project.externalInternal || 'N/A'} changes={changesFor('externalInternal')} />}
+              {shows(project.category, 'networkActivityType') && <InfoField label="Network Activity Type" value={project.networkActivityType || 'N/A'} changes={changesFor('networkActivityType')} />}
               <InfoField label="Total Scope Count" value={project.totalScopeCount != null ? String(project.totalScopeCount) : 'N/A'} changes={changesFor('totalScopeCount')} />
             </>
           )}
@@ -805,7 +809,7 @@ export default function ProjectDetailPage() {
             <InfoField label="Tester" value={project.tester.fullName || project.tester.username} />
           )}
           <InfoField label="Team Lead" value={project.tl.fullName || project.tl.username} />
-          <InfoField label="Template" value={project.template?.name || 'None - no matching template uploaded'} changes={changesFor('templateId')} />
+          {shows(project.category, 'template') && <InfoField label="Template" value={project.template?.name || 'None - no matching template uploaded'} changes={changesFor('templateId')} />}
         </div>
 
         {changes.length > 0 && (
@@ -864,7 +868,7 @@ export default function ProjectDetailPage() {
             </table></div>}
           </div>
         )}
-        {project.toolsUsedTable && project.toolsUsedTable.length > 0 && (
+        {shows(project.category, 'toolsUsed') && project.toolsUsedTable && project.toolsUsedTable.length > 0 && (
           <div className="pt-3 border-t border-gray-700/50">
             <p className="text-gray-500 text-xs mb-2">Tools Used<ChangedMark changes={changesFor('toolsUsedTable')} /></p>
             <table className="w-full text-sm">
@@ -939,7 +943,7 @@ export default function ProjectDetailPage() {
                   className="inline-flex items-center gap-1 rounded text-xs text-gray-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                 >
                   {portsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                  Port Results ({ports.length})
+                  {project.category === 'ASV' ? 'Nmap/Qualys Port Results' : 'Port Results'} ({ports.length})
                 </button>
                 {canDeletePorts && chosen.length > 0 && (
                   <>
@@ -1026,7 +1030,7 @@ export default function ProjectDetailPage() {
             <p className="text-white text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{project.applicationNature}</p>
           </div>
         )}
-        {project.testingLimitation && (
+        {project.category !== 'ASV' && project.testingLimitation && (
           <div>
             <p className="text-gray-500 text-xs mb-1">Testing Limitation</p>
             <p className="text-white text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{project.testingLimitation}</p>
@@ -1036,10 +1040,13 @@ export default function ProjectDetailPage() {
 
       {/* Findings Section */}
       <div className="space-y-4">
+        {project.category === 'ASV' && (
+          <AsvReportPanel projectId={project.id} scanName={project.asvScanName} pdfName={project.asvPdfName} canGenerate={can('reports.generate')} onChanged={fetchProject} />
+        )}
         <div className="flex items-center justify-between flex-wrap gap-3">
-          <h2 className="text-lg font-semibold text-white">Findings ({project.findings.length})</h2>
+          <h2 className="text-lg font-semibold text-white">{shows(project.category, 'findings') ? `Findings (${project.findings.length})` : 'Scan & port results'}</h2>
           <div className="flex items-center gap-2">
-            {canEditFindings && can('findings.add') && (
+            {shows(project.category, 'findings') && canEditFindings && can('findings.add') && (
               <button
                 onClick={() => { setEditingFinding(null); setShowAddModal(true); }}
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-all text-sm"
@@ -1053,18 +1060,18 @@ export default function ProjectDetailPage() {
                 <input
                   ref={nmapInputRef}
                   type="file"
-                  accept=".xml,.txt,.nmap"
+                  accept=".xml,.txt,.nmap,.csv"
                   className="hidden"
                   onChange={handleNmapFileSelected}
                 />
                 {can('projects.scope_import') && <button
                   onClick={() => nmapInputRef.current?.click()}
                   disabled={uploadingNmap}
-                  title="Upload Nmap port scan result (adds ports)"
+                  title="Upload an Nmap result or a Qualys Open Services CSV (adds ports)"
                   className="flex items-center gap-2 px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-white rounded-lg transition-all text-sm disabled:opacity-50"
                 >
                   {uploadingNmap ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                  Nmap Ports
+                  {project.category === 'ASV' ? 'Nmap/Qualys Port Results' : 'Nmap Ports'}
                 </button>}
                 <input
                   ref={nessusInputRef}
@@ -1073,7 +1080,7 @@ export default function ProjectDetailPage() {
                   className="hidden"
                   onChange={handleNessusFileSelected}
                 />
-                {can('findings.nessus_import') && <button
+                {shows(project.category, 'findings') && can('findings.nessus_import') && <button
                   onClick={() => nessusInputRef.current?.click()}
                   title="Import VA findings from a Nessus scan. Supported formats: .nessus (XML), .csv"
                   className="flex items-center gap-2 px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-white rounded-lg transition-all text-sm"
@@ -1121,14 +1128,14 @@ export default function ProjectDetailPage() {
                 )}
               </>
             )}
-            {can('reports.issue_log') && <button
+            {shows(project.category, 'issueLog') && can('reports.issue_log') && <button
               onClick={handleGenerateIssueLog}
               className="flex items-center gap-2 px-4 py-2 bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 border border-amber-500/20 rounded-lg transition-all text-sm"
             >
               <AlertTriangle className="w-4 h-4" />
               Issue Log
             </button>}
-            {can('reports.generate') && <div className="relative">
+            {can('reports.generate') && project.category !== 'ASV' && <div className="relative">
               <button
                 onClick={() => (project.subType === 'NETWORK' ? setShowFormatMenu((v) => !v) : handleGenerateReport())}
                 disabled={generatingReport || !reportReady}
@@ -1156,7 +1163,8 @@ export default function ProjectDetailPage() {
           </div>
         </div>
 
-        {project.subType === 'NETWORK' && (
+
+        {shows(project.category, 'findings') && project.subType === 'NETWORK' && (
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter findings">
             {(['ALL', 'VA', 'PT'] as const).map((key) => {
               const count = key === 'ALL' ? project.findings.length : project.findings.filter((f) => f.findingType === key).length;
@@ -1232,7 +1240,7 @@ export default function ProjectDetailPage() {
           </div>
         )}
 
-        {project.findings.length === 0 ? (
+        {shows(project.category, 'findings') && (project.findings.length === 0 ? (
           <div className="text-center py-12 glass-card rounded-xl">
             <ShieldAlert className="w-12 h-12 text-gray-600 mx-auto mb-3" />
             <p className="text-gray-400">No findings yet</p>
@@ -1264,7 +1272,7 @@ export default function ProjectDetailPage() {
               />
             ))}
           </div>
-        )}
+        ))}
       </div>
 
       {can('reports.history') && (
@@ -1340,6 +1348,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
   });
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const [asvDetails, setAsvDetails] = useState<AsvDetails>(project.asvDetails ?? {});
   const [aiFeatures, setAiFeatures] = useState(Boolean(project.aiFeatures));
 
   // Defends against rows saved before a past validation bug, which could
@@ -1405,7 +1414,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
     }
     setSubmitting(true);
     try {
-      const payload: any = { ...form, customFieldValues };
+      const payload: any = { ...form, customFieldValues, ...(form.complianceType === 'ASV' && { asvDetails }) };
       if (asksAboutAiFeatures(project.subType)) payload.aiFeatures = aiFeatures;
       if (!canEditStartDate || !form.startDate) delete payload.startDate;
       payload.totalScopeCount = form.totalScopeCount ? parseInt(form.totalScopeCount, 10) : undefined;
@@ -1458,15 +1467,17 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <label htmlFor="f-project-client-name" className={labelCls}>Client Name</label>
               <input id="f-project-client-name" type="text" required value={form.clientName} onChange={(e) => set('clientName', e.target.value)} className={inputCls} />
             </div>
+            {shows(form.complianceType, 'appVersion') && (
             <div>
               <label htmlFor="f-project-app-version" className={labelCls}>App Version</label>
               <input id="f-project-app-version" type="text" value={form.appVersion} onChange={(e) => set('appVersion', e.target.value)} className={inputCls} />
             </div>
+            )}
             <div>
-              <label htmlFor="f-project-location" className={labelCls}>Location</label>
+              <label htmlFor="f-project-location" className={labelCls}>{form.complianceType === 'ASV' ? 'Client Address' : 'Location'}</label>
               <input id="f-project-location" type="text" value={form.location} onChange={(e) => set('location', e.target.value)} className={inputCls} />
             </div>
-            {form.complianceType === 'CERT_IN' && (
+            {(form.complianceType === 'CERT_IN' || form.complianceType === 'ASV') && (
               <>
             <div>
               <label htmlFor="f-project-client-spoc-name" className={labelCls}>Client SPOC Name</label>
@@ -1480,16 +1491,21 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <label htmlFor="f-project-client-spoc-email-id" className={labelCls}>Client SPOC Email ID</label>
               <input id="f-project-client-spoc-email-id" type="email" value={form.clientSpocEmail} onChange={(e) => set('clientSpocEmail', e.target.value)} className={inputCls} />
             </div>
+                {form.complianceType === 'ASV' && <AsvDetailFields value={asvDetails} onChange={setAsvDetails} labelCls={labelCls} inputCls={inputCls} />}
               </>
             )}
+            {shows(form.complianceType, 'documentVersion') && (
             <div>
               <label htmlFor="f-project-document-version" className={labelCls}>Document Version</label>
               <input id="f-project-document-version" type="text" value={form.documentVersion} onChange={(e) => set('documentVersion', e.target.value)} className={inputCls} placeholder="e.g. 1.0" />
             </div>
+            )}
+            {shows(form.complianceType, 'qaReviewer') && (
             <div>
               <label htmlFor="f-project-qa-reviewer-name" className={labelCls}>QA Reviewer Name</label>
               <input id="f-project-qa-reviewer-name" type="text" value={form.qaReviewerName} onChange={(e) => set('qaReviewerName', e.target.value)} className={inputCls} />
             </div>
+            )}
             {canEditStartDate && (
               <div>
                 <label htmlFor="f-project-start-date" className={labelCls}>Start Date</label>
@@ -1500,6 +1516,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <label htmlFor="f-project-end-date" className={labelCls}>End Date</label>
               <input id="f-project-end-date" type="date" value={form.endDate} min={canEditStartDate ? form.startDate || undefined : undefined} onChange={(e) => set('endDate', e.target.value)} className={inputCls} />
             </div>
+            {shows(form.complianceType, 'testingEnvironment') && (
             <div>
               <label htmlFor="f-project-testing-environment" className={labelCls}>Testing Environment</label>
               <select id="f-project-testing-environment" value={form.testingEnvironment} onChange={(e) => set('testingEnvironment', e.target.value)} className={inputCls}>
@@ -1510,7 +1527,8 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                 <option value="Production">Production</option>
               </select>
             </div>
-            {project.subType !== 'SCR' && (
+            )}
+            {shows(form.complianceType, 'testingApproach') && project.subType !== 'SCR' && (
               <div>
                 <label htmlFor="f-project-testing-approach" className={labelCls}>Testing Approach</label>
                 <select id="f-project-testing-approach" value={form.testingType} onChange={(e) => set('testingType', e.target.value)} className={inputCls}>
@@ -1566,6 +1584,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
             )}
             {project.subType === 'NETWORK' && (
               <>
+                {shows(form.complianceType, 'scopeExposure') && (
                 <div>
                   <label htmlFor="f-project-scope-exposure" className={labelCls}>Scope Exposure</label>
                   <select id="f-project-scope-exposure" value={form.externalInternal} onChange={(e) => set('externalInternal', e.target.value)} className={inputCls}>
@@ -1574,6 +1593,8 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                     <option value="Internal">Internal</option>
                   </select>
                 </div>
+                )}
+                {shows(form.complianceType, 'networkActivityType') && (
                 <div>
                   <label htmlFor="f-project-network-activity-type" className={labelCls}>Network Activity Type</label>
                   <select id="f-project-network-activity-type" value={form.networkActivityType} onChange={(e) => set('networkActivityType', e.target.value)} className={inputCls}>
@@ -1583,6 +1604,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
                     <option value="VAPT">VAPT</option>
                   </select>
                 </div>
+                )}
                 <div>
                   <label htmlFor="f-project-total-scope-count" className={labelCls}>Total Scope Count</label>
                   <input id="f-project-total-scope-count" type="number" min="0" value={form.totalScopeCount} onChange={(e) => set('totalScopeCount', e.target.value)} className={inputCls} />
@@ -1616,6 +1638,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
             </div>
           )}
 
+          {shows(form.complianceType, 'toolsUsed') && (
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className={labelCls}>Tools Used</label>
@@ -1636,6 +1659,7 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               {toolsUsedTable.length === 0 && <p className="text-xs text-gray-500">No tools added yet.</p>}
             </div>
           </div>
+          )}
 
           {project.subType !== 'NETWORK' && (
             <div>
@@ -1659,11 +1683,13 @@ function EditProjectModal({ project, onClose, onSaved }: { project: any; onClose
               <textarea id="f-project-nature-purpose-of-the-application" rows={8} value={form.applicationNature} onChange={(e) => set('applicationNature', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} />
             </div>
           )}
-          <div>
-            <label htmlFor="f-project-testing-limitation" className={labelCls}>Testing Limitation</label>
-            <textarea id="f-project-testing-limitation" rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
-            {project.subType === 'NETWORK' && <NetworkLimitationCaution />}
-          </div>
+          {form.complianceType !== 'ASV' && (
+            <div>
+              <label htmlFor="f-project-testing-limitation" className={labelCls}>Testing Limitation</label>
+              <textarea id="f-project-testing-limitation" rows={8} value={form.testingLimitation} onChange={(e) => set('testingLimitation', e.target.value)} className={`${inputCls} min-h-[10rem] max-h-[60vh] resize-y`} placeholder="Leave empty for N/A" />
+              {project.subType === 'NETWORK' && <NetworkLimitationCaution />}
+            </div>
+          )}
 
           {customFields.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-gray-700">

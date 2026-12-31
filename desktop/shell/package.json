@@ -15,33 +15,93 @@
   },
   "build": {
     "appId": "io.github.sneakywarwolf.pmis",
-    "files": ["main.cjs", "update.cjs", "install.cjs", "pending.cjs", "features.cjs", "preload.cjs", "picker.cjs", "picker.html", "picker.js", "picker-preload.cjs", "prompt.html", "prompt.js", "prompt-preload.cjs", "update-key.pub", "package.json"],
+    "files": [
+      "main.cjs",
+      "update.cjs",
+      "install.cjs",
+      "pending.cjs",
+      "features.cjs",
+      "preload.cjs",
+      "picker.cjs",
+      "picker.html",
+      "picker.js",
+      "picker-preload.cjs",
+      "prompt.html",
+      "prompt.js",
+      "prompt-preload.cjs",
+      "update-key.pub",
+      "package.json"
+    ],
     "afterPack": "./after-pack.cjs",
-    "electronLanguages": ["en-US"],
+    "electronLanguages": [
+      "en-US"
+    ],
     "fileAssociations": [
-      { "ext": "pmisproject", "name": "PMIS project", "description": "PMIS project", "mimeType": "application/x-pmisproject", "role": "Editor" },
-      { "ext": "pmisbackup", "name": "PMIS backup", "description": "PMIS backup", "mimeType": "application/x-pmisbackup", "role": "Editor" }
+      {
+        "ext": "pmisproject",
+        "name": "PMIS project",
+        "description": "PMIS project",
+        "mimeType": "application/x-pmisproject",
+        "role": "Editor"
+      },
+      {
+        "ext": "pmisbackup",
+        "name": "PMIS backup",
+        "description": "PMIS backup",
+        "mimeType": "application/x-pmisbackup",
+        "role": "Editor"
+      }
     ],
     "publish": null,
-    "directories": { "output": "../.build/dist" },
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "directories": {
+      "output": "../.build/dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "category": "public.app-category.productivity",
       "identity": "-",
       "hardenedRuntime": false,
       "artifactName": "PMIS-${version}-macos-${arch}.${ext}"
     },
     "linux": {
-      "target": ["deb", "AppImage"],
+      "target": [
+        "deb",
+        "AppImage"
+      ],
       "category": "Office",
-      "executableName": "pmis", "syncDesktopName": true,
+      "executableName": "pmis",
+      "syncDesktopName": true,
       "synopsis": "Project Management for Information Security",
       "maintainer": "Sneakywarwolf <sneakywarwolf@users.noreply.github.com>",
       "artifactName": "PMIS-${version}-linux-${arch}.${ext}"
     },
     "deb": {
-      "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0", "libgbm1", "libasound2t64 | libasound2", "pkexec | policykit-1"]
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libgbm1",
+        "libasound2t64 | libasound2",
+        "pkexec | policykit-1"
+      ]
     },
     "nsis": {
       "oneClick": false,

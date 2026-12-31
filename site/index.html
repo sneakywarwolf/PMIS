@@ -75,7 +75,7 @@
   <section id="what">
     <h2>What PMIS does</h2>
     <div class="card-grid">
-      <div class="card"><h3>Engagements</h3><p>Projects for Web, API, Mobile, Thick Client and Network and Secure Code Review assessments under VAPT, PCI, CERT-In or ASV, each with a tester and a Team Lead.</p></div>
+      <div class="card"><h3>Engagements</h3><p>Projects for Web, API, Mobile, Thick Client and Network and Secure Code Review assessments under VAPT, PCI, CERT-In or ASV, each with a tester and a Team Lead. ASV reports are built from Qualys PCI scan files.</p></div>
       <div class="card"><h3>Findings and evidence</h3><p>Findings drawn from a shared vulnerability library, with affected assets, CVSS overrides and numbered proof-of-concept steps with one or more screenshots each. Add a finding by hand or import many from CSV or Excel when it is not in the library.</p></div>
       <div class="card"><h3>Scan imports</h3><p>Nessus results, Nmap port scans and network scope lists imported straight into Network projects.</p></div>
       <div class="card"><h3>Vulnerability library</h3><p>One curated library with an approval workflow, so finding wording stays consistent across reports. It ships with 349 Application/API and Network entries.</p></div>
@@ -107,6 +107,21 @@
     </ol>
   </section>
 
+
+  <section id="desktop-install">
+    <h2>Desktop: one-step install</h2>
+    <p>For one person on one computer.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Platform</th><th>Download</th><th>Install in one step</th></tr></thead>
+      <tbody>
+        <tr><td>Windows (x64; ARM under emulation)</td><td><code>PMIS-Setup-X.Y.Z.exe</code></td><td>Double-click it. It is not code-signed, so if SmartScreen warns, choose <em>More info</em>, then <em>Run anyway</em>.</td></tr>
+        <tr><td>Ubuntu 24.04, Debian 12 (x64)</td><td><code>PMIS-X.Y.Z-linux-amd64.deb</code></td><td><code>sudo apt install ./PMIS-X.Y.Z-linux-amd64.deb</code></td></tr>
+        <tr><td>Ubuntu 24.04, Debian 12 (ARM64)</td><td><code>PMIS-X.Y.Z-linux-arm64.deb</code></td><td><code>sudo apt install ./PMIS-X.Y.Z-linux-arm64.deb</code></td></tr>
+        <tr><td>Other Linux (x64, ARM64)</td><td><code>.AppImage</code> (<code>x86_64</code> or <code>arm64</code>)</td><td>Make it executable and run it.</td></tr>
+      </tbody>
+    </table></div>
+    <p><a href="https://github.com/sneakywarwolf/PMIS/releases/latest">Download the latest release</a>. No Docker and no configuration. Linux needs an unlocked secret store (GNOME Keyring or KWallet). The Linux packages are tested by automated builds but have not been run on real machines. There is no macOS package. More in <a href="desktop.html">Desktop edition</a>.</p>
+  </section>
 
   <section id="status">
     <h2>Versions</h2>

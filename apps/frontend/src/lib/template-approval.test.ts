@@ -31,3 +31,11 @@ test('there is nothing to import when everything is skipped', () => {
   const rows = planApproval([file('a.docx', ['MOBILE'])], []);
   assert.equal(decided(rows, { 'a.docx': 'skip' }), false);
 });
+
+test('ASV Executive and Technical templates do not replace or clash with each other', () => {
+  const asv = (path: string) => ({ path, reportFormat: 'WORD', category: 'ASV', subTypes: ['NETWORK'] });
+  const active = [{ name: 'Old technical', category: 'ASV', reportFormat: 'WORD', subType: 'NETWORK', variant: 'TECHNICAL' }];
+  const [executive, technical] = planApproval([asv('ASV Executive-Report.docx'), asv('ASV Technical-Report.docx')], active);
+  assert.deepEqual([executive.replaces.length, executive.rivals.length], [0, 0]);
+  assert.deepEqual([technical.replaces.length, technical.rivals.length], [1, 0]);
+});

@@ -3,6 +3,7 @@ import { ReportFormat, TemplateCategory, TemplateSubType } from '@prisma/client'
 import JSZip from 'jszip';
 import { assertZipInflatesWithin } from '../common/zip-limits.util';
 import { PLATFORMS } from './template-subtypes';
+import { asvVariantFromName } from './asv-report';
 
 /** Bulk upload: one .zip of report templates. Compliance Type and Testing Type are read from folder and file names. */
 export const BULK_ZIP_MAX_BYTES = 100 * 1024 * 1024;
@@ -17,8 +18,8 @@ const CATEGORY_WORDS: [TemplateCategory, RegExp][] = [
   [TemplateCategory.PCI, /\bpci\b/],
   [TemplateCategory.VAPT, /\bvapt\b/],
   [TemplateCategory.CERT_IN, /\bcert ?in\b/],
-  [TemplateCategory.ASV, /\basv\b/],
   [TemplateCategory.NPCI, /\bnpci\b/],
+  [TemplateCategory.ASV, /\basv\b/],
 ];
 const SUB_TYPE_WORDS: [TemplateSubType, RegExp][] = [
   [TemplateSubType.WEB, /\bweb(app)?\b/],
@@ -93,7 +94,9 @@ export function conflictingPaths(items: Target[]): Set<string> {
   for (const item of items) {
     if (!item.category) continue;
     for (const subType of item.subTypes) {
-      const key = `${item.category}:${item.reportFormat}:${subType}`;
+      // ASV keeps an Executive and a Technical template active side by side.
+      const variant = item.category === TemplateCategory.ASV ? asvVariantFromName(item.path.split('/').pop()!) : null;
+      const key = `${item.category}:${variant}:${item.reportFormat}:${subType}`;
       owners.set(key, [...(owners.get(key) ?? []), item.path]);
     }
   }

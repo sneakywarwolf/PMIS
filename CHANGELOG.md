@@ -5,6 +5,18 @@
 - New: **Approve all drafts** in *Reports > Browse Templates*, with a review of which to approve and what each would replace. A template that fails validation stays a draft.
 - Desktop: PMIS starts faster. Database preparation is skipped when nothing changed, the API and web interface start together, and a progress bar moves while it starts.
 
+## 1.1.15
+
+- New: **ASV** reporting. Upload the Qualys PCI scan CSV on the project, then generate the Executive or the Technical report. Severity, Pass/Fail (CVSS 4.0 and above, or Qualys `PCI Vuln`), counts, the pie chart and Compliance Status come from the scan. The Executive and Technical reports of one scan carry the same document version.
+- New (ASV): an optional Qualys PCI Technical Report PDF adds each host's applicable patches to Host Comments and fills Part 3b and 3c. It is accepted only if its hosts, not-active hosts, failing count and date match the CSV. Both uploads say what file they expect and why one was refused. Parts 2, 3a, 3b and 3c can be previewed on the project.
+- New (ASV): Detailed Findings run host by host, with the IP above each host's findings. Part 3a lists each vulnerability once with all its components. Host Comments lists the fixes for each failing host. Severity shows as coloured badges. Hosts that did not answer the scan are listed as not active (`{ASV Inactive Hosts}`). Qualys HTML layout tags are stripped.
+- New (ASV): the scan's ports are added to Port Results, combined with Nmap imports without duplicates. The Version column prints the Nmap version or N/A (re-import older Nmap results).
+- Change (ASV): ASV projects no longer ask for Testing Limitation.
+- Docs: the site's Overview and Installation pages show the one-step desktop installers.
+- New: ASV report templates. Upload a `.docx` whose file name contains `Executive-Report` or `Technical-Report`; one of each stays active. New placeholders start with `ASV `; existing placeholders are unchanged.
+- Fix: a Word text box holding a placeholder is no longer lost on generation.
+- Migrations `asv_reporting` and `asv_pdf` (additive). Docker and desktop apply them on start; from source, run `db:migrate`.
+
 ## 1.1.14
 
 - Security: the backend's `js-yaml` is updated to 4.3.3 ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j), resource exhaustion).

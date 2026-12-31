@@ -36,7 +36,7 @@
   <div class="wrap">
     <p class="crumb">PMIS documentation</p>
     <h1>Installation</h1>
-    <p class="tagline">Install PMIS with Docker Compose on Linux, macOS or Windows. Choose one option below and follow its steps in order.</p>
+    <p class="tagline">Install the desktop app on Windows or Linux in one step, or the server with Docker Compose on Linux, macOS or Windows.</p>
   </div>
 </header>
 
@@ -45,11 +45,25 @@
   <section id="choose">
     <h2>Choose how to install</h2>
     <div class="card-grid">
+      <a class="card" href="#desktop"><h3>Desktop app (one step)</h3><p>For one person on one computer. Download one installer for Windows or Linux and run it. No Docker.</p></a>
       <a class="card" href="#github"><h3>Option 1: GitHub (build from source)</h3><p>Builds the images on your machine from the latest source code. Needs Git. Takes several minutes the first time. <strong>Recommended.</strong></p></a>
       <a class="card" href="#dockerhub"><h3>Option 2: Docker Hub (prebuilt images)</h3><p>Pulls ready-made images, so nothing is built and no Git is needed. Faster, and it follows the newest release.</p></a>
     </div>
-    <p>This page is about the server product. For one person on one computer there is also the <a href="desktop.html">desktop edition</a>, which does not need Docker.</p>
-    <p>Both options end at the same place: PMIS running at <code>http://localhost:3000</code>, and the steps in <a href="#after">Sign in and set up</a>.</p>
+    <p>Options 1 and 2 are the server product, for a team. Both end at the same place: PMIS running at <code>http://localhost:3000</code>, and the steps in <a href="#after">Sign in and set up</a>.</p>
+  </section>
+
+  <section id="desktop">
+    <h2>Desktop app: one-step install</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Platform</th><th>Download</th><th>Install in one step</th></tr></thead>
+      <tbody>
+        <tr><td>Windows (x64; ARM under emulation)</td><td><code>PMIS-Setup-X.Y.Z.exe</code></td><td>Double-click it. It is not code-signed, so if SmartScreen warns, choose <em>More info</em>, then <em>Run anyway</em>.</td></tr>
+        <tr><td>Ubuntu 24.04, Debian 12 (x64)</td><td><code>PMIS-X.Y.Z-linux-amd64.deb</code></td><td><code>sudo apt install ./PMIS-X.Y.Z-linux-amd64.deb</code></td></tr>
+        <tr><td>Ubuntu 24.04, Debian 12 (ARM64)</td><td><code>PMIS-X.Y.Z-linux-arm64.deb</code></td><td><code>sudo apt install ./PMIS-X.Y.Z-linux-arm64.deb</code></td></tr>
+        <tr><td>Other Linux (x64, ARM64)</td><td><code>.AppImage</code> (<code>x86_64</code> or <code>arm64</code>)</td><td>Make it executable and run it.</td></tr>
+      </tbody>
+    </table></div>
+    <p><a href="https://github.com/sneakywarwolf/PMIS/releases/latest">Download the latest release</a>. No Docker and no configuration. Linux needs an unlocked secret store (GNOME Keyring or KWallet). The Linux packages are tested by automated builds but have not been run on real machines. There is no macOS package. More in <a href="desktop.html">Desktop edition</a>.</p>
   </section>
 
   <!-- ==================== OPTION 1: GITHUB ==================== -->

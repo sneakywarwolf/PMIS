@@ -29,6 +29,17 @@ export class ToolUsedRow {
   licenseType: string;
 }
 
+/** Client details an ASV report prints; all optional. */
+export class AsvDetailsDto {
+  @IsOptional() @IsString() @MaxLength(200) phone?: string;
+  @IsOptional() @IsString() @MaxLength(200) city?: string;
+  @IsOptional() @IsString() @MaxLength(200) state?: string;
+  @IsOptional() @IsString() @MaxLength(200) zip?: string;
+  @IsOptional() @IsString() @MaxLength(200) country?: string;
+  @IsOptional() @IsString() @MaxLength(200) website?: string;
+  @IsOptional() @IsString() @MaxLength(200) hostsInAccount?: string;
+}
+
 export class CreateProjectDto {
   @IsString()
   name: string;
@@ -81,6 +92,9 @@ export class CreateProjectDto {
   clientSpocDesignation?: string;
 
   // Optional; an empty string (cleared field) is allowed, anything else must look like an email address.
+
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => AsvDetailsDto)
+  asvDetails?: AsvDetailsDto;
   @ValidateIf((_, v) => v !== undefined && v !== null && v !== '')
   @IsEmail()
   @MaxLength(255)
@@ -239,6 +253,9 @@ export class UpdateProjectDto {
   clientSpocDesignation?: string;
 
   // Optional; an empty string (cleared field) is allowed, anything else must look like an email address.
+
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => AsvDetailsDto)
+  asvDetails?: AsvDetailsDto;
   @ValidateIf((_, v) => v !== undefined && v !== null && v !== '')
   @IsEmail()
   @MaxLength(255)

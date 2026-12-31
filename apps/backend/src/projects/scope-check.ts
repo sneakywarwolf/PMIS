@@ -27,7 +27,12 @@ const isDomain = (host: string) => {
 
 /** The host one word names, or null when it names none. */
 function hostOf(word: string): string | null {
-  const text = word.trim().toLowerCase().replace(/^[("'<[]+(?=[a-z0-9*])|[)"'>,;.\]]+$/g, '');
+  if (word.length > 2048) return null; // longer than any host or URL worth judging
+  const opened = word.trim().toLowerCase().replace(/^[("'<[]+(?=[a-z0-9*])/, '');
+  // Trimmed by hand: a "[...]+$" pattern takes quadratic time on a long run of punctuation.
+  let end = opened.length;
+  while (end && ')"\'>,;.]'.includes(opened[end - 1])) end--;
+  const text = opened.slice(0, end);
   if (!text || text.startsWith('/') || text.includes('\\')) return null;
   const url = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?(\[[0-9a-f:.]+\]|[^/?#:]+)/.exec(text);
   if (url) return url[1].replace(/^\[|\]$/g, '').replace(/\.$/, '') || null;

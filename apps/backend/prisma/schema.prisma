@@ -103,6 +103,7 @@ enum AuditAction {
   CYBERDIGEST_ALLOWLIST_CHANGED
   CYBERDIGEST_SOURCE_ADDED
   CYBERDIGEST_BULK_APPROVED
+  ASV_SCAN_UPLOADED
 }
 
 enum ComplianceType {
@@ -111,6 +112,11 @@ enum ComplianceType {
   PCI
   ASV
   NPCI
+}
+
+enum ReportVariant {
+  EXECUTIVE
+  TECHNICAL
 }
 
 enum TemplateCategory {
@@ -230,6 +236,12 @@ model Project {
   status      ProjectStatus @default(NOT_STARTED)
   complianceStatus String?   @default("In-Progress") @map("compliance_status")
   complianceType ComplianceType? @map("compliance_type")
+  // ASV projects: client details the report needs, and the uploaded Qualys CSV.
+  asvDetails    Json?   @map("asv_details")
+  asvScanPath   String? @map("asv_scan_path")
+  asvScanName   String? @map("asv_scan_name")
+  asvPdfPath    String? @map("asv_pdf_path")
+  asvPdfName    String? @map("asv_pdf_name")
 
   testerId    String        @map("tester_id")
   tester      User          @relation("ProjectTester", fields: [testerId], references: [id])
@@ -345,6 +357,8 @@ model ReportTemplate {
   projectType   String    @map("project_type")
   /// Word (.docx) or Excel (.xlsx) template; activation only replaces a template of the same format.
   reportFormat  ReportFormat @default(WORD) @map("report_format")
+  /// ASV only: its Executive and Technical templates are active side by side.
+  variant       ReportVariant?
 
   effectiveFrom DateTime  @map("effective_from")
   effectiveTo   DateTime? @map("effective_to")

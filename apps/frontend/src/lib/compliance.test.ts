@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { categoryOptions, testingTypesFor } from './compliance.ts';
+import { categoryOptions, shows, testingTypesFor } from './compliance.ts';
 
 const values = (...args: Parameters<typeof categoryOptions>) => categoryOptions(...args).map(([v]) => v);
 
@@ -17,4 +17,11 @@ test('an existing project can only move to ASV when it is a Network project', ()
 
 test('something already NPCI still shows NPCI', () => {
   assert.ok(values('NPCI', 'WEB').includes('NPCI'));
+});
+
+test('ASV projects hide what their report never prints; other projects keep it', () => {
+  assert.equal(shows('ASV', 'findings'), false);
+  assert.equal(shows('ASV', 'template'), false);
+  assert.equal(shows('PCI', 'findings'), true);
+  assert.equal(shows(null, 'template'), true);
 });
