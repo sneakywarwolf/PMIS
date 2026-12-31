@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.15
+
+- Desktop: PMIS starts faster. Database preparation is skipped when nothing changed, the API and web interface start together, and a progress bar moves while it starts.
+
 ## 1.1.14
 
 - Security: the backend's `js-yaml` is updated to 4.3.3 ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j), resource exhaustion).

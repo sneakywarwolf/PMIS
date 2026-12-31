@@ -1,16 +1,26 @@
 // Starts the whole desktop edition from a staged folder (see scripts/stage.mjs): PostgreSQL, migrations, seed, the local
 // administrator, the API and the web interface. Used by the Electron shell and by the packaged-install test.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { startPostgres } from './postgres.mjs';
 
 // Fixed, because the web build has the API address compiled in.
 export const PORTS = { api: 45100, web: 45101, db: 45102 };
 
 const secret = () => randomBytes(32).toString('hex');
+const execute = promisify(execFile);
+
+/**
+ * Migrations and the data seed are for a new or changed database, and take seconds. They are skipped only when the
+ * database was there before this start, was last used by this version, and was fully prepared for exactly these
+ * migrations. A failed or interrupted preparation leaves no such record, so it runs again.
+ */
+export const needsPreparing = ({ databaseExisted, previous, version, record, wanted }) =>
+  !(databaseExisted && previous === version && record === wanted);
 
 /**
  * Asks a service to stop, and ends it if it has not after a while. On Linux and macOS the web server can wait without end
@@ -89,14 +99,15 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
     try { stopPostgres?.(); } catch { /* already down */ }
   };
 
-  const run = (args) => {
+  // Not execFileSync: this is the app's main process, and its window must keep drawing while these run.
+  const run = async (args) => {
     try {
-      execFileSync(node, args, { cwd: backend, env, stdio: 'pipe', windowsHide: true });
+      await execute(node, args, { cwd: backend, env, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
     } catch (error) {
       throw new Error(`${args.join(' ')} failed:\n${error.stdout}\n${error.stderr}`.slice(0, 4000));
     }
   };
-  const serve = async (name, cwd, args, extraEnv, url) => {
+  const serve = async (name, cwd, args, extraEnv, url, after) => {
     const log = createWriteStream(path.join(logs, `${name}.log`));
     const child = spawn(node, args, { cwd, env: { ...env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     child.stdout.pipe(log, { end: false });
@@ -106,9 +117,11 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
       if (reported) busyJobs = Number(reported[1]);
     });
     children.push(child);
-    for (let i = 0; i < 120 && child.exitCode === null; i++) {
+    // Not asked before what it depends on is ready, so that its log is not filled with refusals.
+    await after;
+    for (let i = 0; i < 400 && child.exitCode === null && child.signalCode === null; i++) {
       if (await fetch(url).then((r) => r.ok, () => false)) return;
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 150));
     }
     throw new Error(`${name} did not start. See ${path.join(logs, `${name}.log`)}`);
   };
@@ -117,21 +130,31 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
     onStatus('Starting the database');
     const versionFile = path.join(dataDir, 'version');
     const previous = existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : null;
+    const databaseExisted = existsSync(path.join(dataDir, 'pgdata', 'PG_VERSION'));
     stopPostgres = await startPostgres({
       dataDir: path.join(dataDir, 'pgdata'),
       port: PORTS.db,
       password: dbPassword,
       beforeStart: previous && previous !== version ? () => backupBeforeUpgrade(dataDir, previous.replace(/[^0-9A-Za-z.-]/g, '')) : undefined,
     });
-    onStatus('Preparing the database');
-    run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
-    run(['node_modules/ts-node/dist/bin.js', '--transpile-only', 'prisma/seed.ts']);
-    run([path.join(root, 'runtime', 'prepare-admin.cjs')]);
+    const preparedFile = path.join(dataDir, 'prepared');
+    const wanted = [version, ...readdirSync(path.join(backend, 'prisma', 'migrations')).sort()].join('\n');
+    const record = existsSync(preparedFile) ? readFileSync(preparedFile, 'utf8') : null;
+    if (needsPreparing({ databaseExisted, previous, version, record, wanted })) {
+      onStatus('Preparing the database');
+      rmSync(preparedFile, { force: true });
+      await run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
+      await run(['node_modules/ts-node/dist/bin.js', '--transpile-only', 'prisma/seed.ts']);
+      writeFileSync(preparedFile, wanted);
+    }
+    onStatus('Signing you in');
+    await run([path.join(root, 'runtime', 'prepare-admin.cjs')]);
     writeFileSync(versionFile, version);
     onStatus('Starting PMIS');
-    await serve('api', backend, ['--require', path.join(root, 'runtime', 'loopback.cjs'), 'dist/src/main'], {}, `http://127.0.0.1:${PORTS.api}/settings/public-theme`);
-    await serve('web', web, ['--require', path.join(web, 'forwarded-for.js'), 'server.js'],
-      { PORT: String(PORTS.web), HOSTNAME: '127.0.0.1' }, `http://127.0.0.1:${PORTS.web}/api/settings/public-theme`);
+    // Both at once: each takes about as long to load as to become ready.
+    const api = serve('api', backend, ['--require', path.join(root, 'runtime', 'loopback.cjs'), 'dist/src/main'], {}, `http://127.0.0.1:${PORTS.api}/settings/public-theme`);
+    await Promise.all([api, serve('web', web, ['--require', path.join(web, 'forwarded-for.js'), 'server.js'],
+      { PORT: String(PORTS.web), HOSTNAME: '127.0.0.1' }, `http://127.0.0.1:${PORTS.web}/api/settings/public-theme`, api)]);
   } catch (error) {
     await stop();
     throw error;

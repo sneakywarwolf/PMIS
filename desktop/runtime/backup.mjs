@@ -167,6 +167,8 @@ export async function restoreBackup({ dataDir, source, passphrase, protector, ve
       }
       await writeFile(path.join(dataDir, 'database.key'), protector.encrypt(meta.databasePassword), { mode: 0o600 });
       await writeFile(path.join(dataDir, 'version'), meta.version);
+      // Whatever was restored is checked and prepared in full at the next start.
+      await rm(path.join(dataDir, 'prepared'), { force: true });
     } catch (error) {
       await rm(path.join(dataDir, 'database.key'), { force: true });
       for (const [from, to] of moved.reverse()) await rename(to, from);

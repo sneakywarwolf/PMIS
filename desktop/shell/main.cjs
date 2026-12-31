@@ -793,7 +793,11 @@ async function createWindow() {
   setUpSpelling();
   win.webContents.on('context-menu', showContextMenu);
   await waitingPage('Starting PMIS…');
+  // A moving bar, so that a few seconds of starting do not look like a window that has stopped.
+  showWorking(true);
+  await win.webContents.insertCSS(BAR);
   await launch();
+  showWorking(false);
   if (closing) return;
 
   const contents = win.webContents;
