@@ -69,6 +69,24 @@ describe('ASV scan PDF', () => {
   });
 });
 
+describe('reading a PDF file', () => {
+  it('returns the pages of a valid file', async () => {
+    let pdf = '%PDF-1.4\n';
+    const offsets = [
+      '<</Type/Catalog/Pages 2 0 R>>',
+      '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+      '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Resources<<>>/Contents 4 0 R>>',
+      '<</Length 0>>\nstream\n\nendstream',
+    ].map((body, i) => {
+      const at = pdf.length;
+      pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+      return `${String(at).padStart(10, '0')} 00000 n \n`;
+    });
+    pdf += `xref\n0 5\n0000000000 65535 f \n${offsets.join('')}trailer\n<</Size 5/Root 1 0 R>>\nstartxref\n${pdf.length}\n%%EOF`;
+    await expect(readPdfPages(Buffer.from(pdf))).resolves.toHaveLength(1);
+  });
+});
+
 describe('hostile PDF', () => {
   const at = (y: number, text: string) => ({ x: 1, y, text });
   const report = (hosts: string) => [{ rules: [], texts: ['Host Comments', 'Hosts Scanned', hosts, 'Report Legend'].map((t, i) => at(i + 1, t)) }];
@@ -76,6 +94,13 @@ describe('hostile PDF', () => {
   it('refuses address lists that would expand without limit', () => {
     expect(() => parseAsvPdf(report(Array(100_000).fill('10.0.0.0-10.0.0.255').join(',')))).toThrow('More than 10000 addresses');
     expect(() => parseAsvPdf(report('10.0.0.1-10.0.0.999'))).toThrow('Unreadable address range');
+  });
+
+  it('stops a parse when the server is already too large, however little it grew', async () => {
+    const spy = jest.spyOn(process, 'memoryUsage').mockImplementation((() => ({ rss: 4 * 1024 ** 3 })) as never);
+    await expect(readPdfPages(Buffer.from('%PDF-1.4'))).rejects.toThrow('could not be read');
+    expect(spy.mock.calls.length).toBeGreaterThan(1);
+    spy.mockRestore();
   });
 
   it('stops a parse that makes the server grow too much', async () => {

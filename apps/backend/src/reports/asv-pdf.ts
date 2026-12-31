@@ -19,6 +19,8 @@ const MAX_PAGES = 3000;
 const PARSE_TIMEOUT_MS = 90_000;
 /** How much the server may grow while one file is parsed. */
 const MAX_PARSE_GROWTH = 1.5 * 1024 ** 3;
+/** And its total size: growth alone would creep up if memory from earlier files stayed resident. */
+const MAX_SERVER_RSS = 3 * 1024 ** 3;
 const MAX_HOSTS = 10_000;
 const FOOTER_Y = 46.5;
 /** A paragraph ends where the gap between two lines is larger than this (line spacing is about 0.55). */
@@ -62,18 +64,24 @@ function parsePdf(buffer: Buffer): Promise<PdfPage[]> {
       workerData: { bytes: new Uint8Array(buffer), lib: require.resolve('pdf2json'), maxPages: MAX_PAGES },
       resourceLimits: { maxOldGenerationSizeMb: 768 },
     });
+    let settled = false;
     const done = (result: PdfPage[] | null) => {
+      // The thread's own exit, caused by terminate(), must not overrule the result already received.
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       clearInterval(watch);
-      void worker.terminate();
-      if (result) resolve(result);
-      else reject(unreadable);
+      // Settled only once the thread is gone, so the next file in the queue does not measure from its memory.
+      void worker.terminate().finally(() => (result ? resolve(result) : reject(unreadable)));
     };
     const timer = setTimeout(() => done(null), PARSE_TIMEOUT_MS);
     // resourceLimits covers only the JS heap; decoded PDF streams live outside it.
     // ponytail: polled, so one huge allocation can outrun it; a child process under an OS memory limit if that matters.
     const before = process.memoryUsage().rss;
-    const watch = setInterval(() => { if (process.memoryUsage().rss - before > MAX_PARSE_GROWTH) done(null); }, 50);
+    const watch = setInterval(() => {
+      const { rss } = process.memoryUsage();
+      if (rss - before > MAX_PARSE_GROWTH || rss > MAX_SERVER_RSS) done(null);
+    }, 50);
     worker.once('message', (m) => done(m.pages ?? null));
     worker.once('error', () => done(null));
     worker.once('exit', () => done(null));
