@@ -58,6 +58,11 @@ describe('ASV scan PDF', () => {
     expect(() => check({ notAlive: '10.0.0.4' })).toThrow(/not active: 10.0.0.4 only in the PDF/);
     expect(() => check({ noteHost: '10.0.0.9' })).toThrow(/does not name a host/);
   });
+  it('refuses a full note that names an address the scan does not contain', () => {
+    const pages = report();
+    pages[1].texts.find((t) => t.text === 'Firewall was in place.')!.text = 'Firewall on 10.0.0.1, 10.0.0.3 and 10.0.0.9.';
+    expect(() => checkAgainstScan(parseAsvPdf(pages), scan())).toThrow(/Part 3c names 10\.0\.0\.9, which/);
+  });
   it('refuses a note that is outside every table row', () => {
     const pages = report();
     pages[1].rules = [10.8, 12.8];

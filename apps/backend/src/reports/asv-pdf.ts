@@ -289,11 +289,14 @@ export function checkAgainstScan(pdf: ReturnType<typeof parseAsvPdf>, scan: Scan
   if (pdf.failing !== failing) problems.push(`The PDF counts ${pdf.failing} failing vulnerabilities, the CSV ${failing}.`);
   const gap = day(pdf.completed) - day(scan.launchDate);
   if (!(gap >= -1 && gap <= 3)) problems.push(`The PDF's scan was completed on ${pdf.completed}; the CSV's was launched on ${scan.launchDate.slice(0, 10) || 'an unknown date'}.`);
+  // Sets: a hostile PDF can name any number of addresses.
+  const scanned = new Set(hosts);
+  const known = new Set([...hosts, ...scan.inactive]);
   for (const row of pdf.specialNotes) {
     const named = row[0].match(/(\d{1,3}\.){3}\d{1,3}/g) ?? [];
-    if (!named.length || named.some((ip) => !hosts.includes(ip))) problems.push(`Part 3b note for "${row[0].slice(0, 60)}" does not name a host of this scan.`);
+    if (!named.length || named.some((ip) => !scanned.has(ip))) problems.push(`Part 3b note for "${row[0].slice(0, 60)}" does not name a host of this scan.`);
   }
-  const strangers = [...new Set(pdf.fullNotes.join(' ').match(/\b(\d{1,3}\.){3}\d{1,3}\b/g) ?? [])].filter((ip) => !hosts.includes(ip) && !scan.inactive.includes(ip));
+  const strangers = [...new Set(pdf.fullNotes.join(' ').match(/\b(\d{1,3}\.){3}\d{1,3}\b/g) ?? [])].filter((ip) => !known.has(ip));
   if (strangers.length) problems.push(`Part 3c names ${list(strangers)}, which this scan does not contain.`);
 
   if (problems.length) throw new Error(`The PDF does not match the scan CSV. ${problems.join(' ')}`);
