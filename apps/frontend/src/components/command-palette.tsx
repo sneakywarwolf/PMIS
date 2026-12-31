@@ -4,14 +4,14 @@ import { projectLabel, projectSearchText } from '@/lib/project-label';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
-import { CornerDownLeft, FolderOpen, Search, ShieldAlert } from 'lucide-react';
+import { CornerDownLeft, DatabaseBackup, FileText, FolderOpen, FolderPlus, Plus, Search, ShieldAlert } from 'lucide-react';
 import { api, useAuth } from '@/contexts/auth-context';
 import { isRouteAllowed } from '@/lib/rbac';
 import { useBranding } from '@/contexts/branding-context';
 import { pinnedIds, recentIds, sortByUse } from '@/lib/recent-projects';
 
 type Page = { label: string; href: string; icon: React.ElementType };
-type Item = { text?: string; key: string; label: string; hint: string; href: string; icon: React.ElementType };
+type Item = { text?: string; key: string; label: string; hint: string; href?: string; run?: () => void; icon: React.ElementType };
 
 /**
  * ⌘K / Ctrl+K quick switcher: jump to a page or a project. Nothing here is a
@@ -77,9 +77,26 @@ export function CommandPalette({ pages, open, onOpenChange }: {
       ...sortByUse(projects, user ? pinnedIds(user.id) : [], user ? recentIds(user.id) : []).map((r) => ({ key: r.id, label: projectLabel(r), hint: r.scope || '', text: projectSearchText(r), href: `/dashboard/projects/${r.id}`, icon: FolderOpen })),
     ];
     const q = query.trim().toLowerCase();
-    const matching = q ? all.filter((i) => (i.text ?? `${i.label} ${i.hint}`.toLowerCase()).includes(q)) : all;
+    const matches = (i: Item) => (i.text ?? `${i.label} ${i.hint}`.toLowerCase()).includes(q);
+    const matching = q ? all.filter(matches) : all;
+
+    // Commands. Those on a project are offered for the one last used, or for every project that the words match.
+    const action = (key: string, label: string, icon: React.ElementType, to: { href?: string; run?: () => void }): Item =>
+      ({ key, label, hint: 'Action', icon, ...to });
+    const commands: Item[] = [];
+    if (can('projects.create')) commands.push(action('do-new', 'New project', FolderPlus, { href: '/dashboard/projects/new' }));
+    const backUp = (window as any).pmisDesktop?.backUpNow;
+    if (backUp) commands.push(action('do-backup', 'Back up now', DatabaseBackup, { run: () => (window as any).pmisDesktop.backUpNow() }));
+    for (const p of sortByUse(projects, user ? pinnedIds(user.id) : [], user ? recentIds(user.id) : [])) {
+      const name = projectLabel(p);
+      if (can('findings.add')) commands.push(action(`do-add-${p.id}`, `Add finding to ${name}`, Plus, { href: `/dashboard/projects/${p.id}?do=add-finding` }));
+      if (can('reports.generate')) commands.push(action(`do-report-${p.id}`, `Generate report for ${name}`, FileText, { href: `/dashboard/projects/${p.id}?do=report` }));
+    }
+    const perProject = commands.filter((c) => !['do-new', 'do-backup'].includes(c.key));
+    const offered = q ? commands.filter(matches).slice(0, 8) : [...commands.filter((c) => !perProject.includes(c)), ...perProject.slice(0, 2)];
     const found: Item[] = findings.map((f) => ({ key: f.id, label: f.name, hint: `${f.severity} finding · ${f.clientName}`, href: `/dashboard/projects/${f.projectId}`, icon: ShieldAlert }));
-    return [...matching.slice(0, 30), ...found];
+    // With nothing typed the commands lead; while searching, the thing searched for does.
+    return q ? [...matching.slice(0, 30), ...offered, ...found] : [...offered, ...matching.slice(0, 30)];
   }, [pages, projects, findings, query, user?.role, can]);
 
   useEffect(() => setActive(0), [query]);
@@ -89,9 +106,11 @@ export function CommandPalette({ pages, open, onOpenChange }: {
 
   const go = (item?: Item) => {
     if (!item) return;
-    if (!isRouteAllowed(item.href, user?.role, can)) return;
+    if (item.run) { onOpenChange(false); item.run(); return; }
+    const href = item.href!;
+    if (!isRouteAllowed(href.split('?')[0], user?.role, can)) return;
     onOpenChange(false);
-    ((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.push(item.href));
+    ((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.push(href));
   };
 
   return (

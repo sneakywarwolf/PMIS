@@ -7,7 +7,8 @@ import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { ExportProjectButton } from '@/components/project-transfer';
 import { createPortal } from 'react-dom';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { READINESS, readinessOf } from '@/lib/finding-readiness';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -288,6 +289,9 @@ export default function ProjectDetailPage() {
   const [ptCount, setPtCount] = useState(0);
   const [deletingPt, setDeletingPt] = useState(false);
   const [findingFilter, setFindingFilter] = useState<'ALL' | 'VA' | 'PT'>('ALL');
+  const command = useSearchParams().get('do');
+  // Set while moving from one finding to another, so the panel does not slide in again each time.
+  const [switched, setSwitched] = useState(false);
 
   const fetchProject = useCallback(async () => {
     try {
@@ -593,6 +597,23 @@ export default function ProjectDetailPage() {
       setGeneratingReport(false);
     }
   };
+
+  // A command chosen in Ctrl+K (?do=...), carried out once the project is here and then dropped from the address.
+  useEffect(() => {
+    if (!command || !project || project.id !== id) return;
+    router.replace(`/dashboard/projects/${id}`, { scroll: false });
+    const mayEdit = user?.role === 'ADMIN' || user?.role === 'AVP' || user?.role === 'TEAM_LEAD' || project.tester.id === user?.id;
+    if (command === 'add-finding' && mayEdit && can('findings.add') && shows(project.category, 'findings')) {
+      setSwitched(false);
+      setEditingFinding(null);
+      setShowAddModal(true);
+    }
+    if (command === 'report' && can('reports.generate')) {
+      if (project.findings.length === 0 && project.complianceStatus !== 'Compliant') showToast(REPORT_BLOCKED_MESSAGE, 'error');
+      else if (project.subType === 'NETWORK') setShowFormatMenu(true);
+      else handleGenerateReport();
+    }
+  }, [command, project, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {
     return (
@@ -1267,7 +1288,7 @@ export default function ProjectDetailPage() {
                 canDelete={canEditFindings && can('findings.delete')}
                 network={project.subType === 'NETWORK'}
                 typeIndicator={project.subType === 'NETWORK' && findingFilter === 'ALL' ? finding.findingType ?? null : null}
-                onEdit={() => { setEditingFinding(finding); setShowAddModal(true); }}
+                onEdit={() => { setSwitched(false); setEditingFinding(finding); setShowAddModal(true); }}
                 onDelete={() => handleDeleteFinding(finding.id)}
               />
             ))}
@@ -1286,6 +1307,11 @@ export default function ProjectDetailPage() {
       {/* Add/Edit Finding Modal */}
       {showAddModal && (
         <FindingModal
+          // A fresh form for each finding: nothing typed for one can be saved to another.
+          key={editingFinding?.id ?? 'new'}
+          others={project.subType === 'NETWORK' && findingFilter !== 'ALL' ? project.findings.filter((f) => f.findingType === findingFilter) : project.findings}
+          onSwitch={(next) => { setSwitched(true); setEditingFinding(next); }}
+          switched={switched}
           projectId={project.id}
           projectSubType={project.subType}
           finding={editingFinding}
@@ -2047,7 +2073,11 @@ function FindingCard({ finding, index, canEdit, canDelete, network, typeIndicato
   );
 }
 
-function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, onPersisted }: {
+function FindingModal({ projectId, projectSubType, finding, others, onSwitch, switched, onClose, onSaved, onPersisted }: {
+  /** The findings beside the one being edited, in the order of the page. */
+  others: Finding[];
+  onSwitch: (finding: Finding) => void;
+  switched: boolean;
   projectId: string;
   projectSubType: string;
   finding: Finding | null;
@@ -2093,6 +2123,23 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
     finding?.pocSteps?.map(s => ({ ...s })) || []
   );
   const [uploadingStep, setUploadingStep] = useState<number | null>(null);
+  const confirm = useConfirm();
+  const snapshot = JSON.stringify([form, pocSteps]);
+  const saved = useRef(snapshot);
+  const currentItem = useRef<HTMLButtonElement>(null);
+  // In braces: newer browsers return a promise from scrollIntoView, which React would take for a clean-up function.
+  useEffect(() => {
+    currentItem.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
+  const position = finding ? others.findIndex((f) => f.id === finding.id) : -1;
+  const switchTo = async (next: Finding | undefined) => {
+    if (!next || next.id === finding?.id || uploadingStep !== null || submitting) return;
+    if (snapshot !== saved.current) {
+      const leave = await confirm({ title: 'Leave without saving?', message: 'What you changed in this finding has not been saved.', confirmLabel: 'Leave', danger: true });
+      if (!leave) return;
+    }
+    onSwitch(next);
+  };
   const [showCvssCalc, setShowCvssCalc] = useState(false);
   // "Add Manually": a vulnerability that is not in the Vulnerability DB, created for this project only.
   const [showManual, setShowManual] = useState(false);
@@ -2118,10 +2165,10 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
     setImportFiles(chosen);
   };
 
-  const uploadStepImages = async (index: number, files: File[]) => {
+  const uploadStepImages = async (index: number, files: File[], existing?: string[]) => {
     setUploadingStep(index);
     try {
-      let list = stepImages(pocSteps[index]);
+      let list = existing ?? stepImages(pocSteps[index]);
       for (const file of files) {
         if (list.length >= MAX_POC_IMAGES) {
           alert(`A step can have at most ${MAX_POC_IMAGES} PoC images.`);
@@ -2140,6 +2187,18 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
     } finally {
       setUploadingStep(null);
     }
+  };
+
+  /** Screenshots dropped on a step, or (index null) below the steps to start a new one. */
+  const dropImages = (event: React.DragEvent, index: number | null) => {
+    event.preventDefault();
+    event.stopPropagation(); // or the desktop app's page-wide drop would add them a second time
+    const files = Array.from(event.dataTransfer.files).filter((file) => file.type.startsWith('image/'));
+    if (files.length === 0) return showToast('Drop image files (screenshots) here.', 'error');
+    if (uploadingStep !== null) return showToast('Wait for the current upload to finish.', 'error');
+    if (index !== null) return void uploadStepImages(index, files);
+    setPocSteps((prev) => [...prev, { stepNo: prev.length + 1, description: '', id: `temp-${Date.now()}` }]);
+    uploadStepImages(pocSteps.length, files, []);
   };
 
   const removeStepImage = (index: number, imageIndex: number) =>
@@ -2243,6 +2302,13 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
         cvssScoreOverride: res.data?.cvssScoreOverride?.toString() ?? score.toString(),
         cvssVectorOverride: res.data?.cvssVectorOverride ?? vector,
       }));
+      // Already stored, so not an unsaved change.
+      const [before, steps] = JSON.parse(saved.current);
+      saved.current = JSON.stringify([{
+        ...before,
+        cvssScoreOverride: res.data?.cvssScoreOverride?.toString() ?? score.toString(),
+        cvssVectorOverride: res.data?.cvssVectorOverride ?? vector,
+      }, steps]);
       showToast('CVSS saved to the finding', 'success');
       onPersisted?.();
     } catch (error: any) {
@@ -2335,20 +2401,70 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
     setPocSteps(updated);
   };
 
+  // Scan-imported (VA) findings take their evidence from the scan; steps and screenshots are for the others.
+  const hasSteps = finding?.findingType !== 'VA' || projectSubType === 'SCR';
+  const readiness = readinessOf(pocSteps);
+  // A finding imported with its own POC/Results text is ready without steps (the server's rule).
+  const fromText = readiness !== 'ready' && pocSteps.length === 0 && finding?.pocSteps.length === 0 && finding.pocReadiness === 'ready';
+  const ready = readiness === 'ready' || fromText;
+  const banner = fromText ? { title: 'POC/Results imported', help: 'This finding is ready for the report.' } : READINESS[readiness];
+
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
+      // A file that misses the drop areas must not make the browser open it in place of PMIS.
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+      onDrop={(e) => e.preventDefault()}
+    >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="bg-gray-900 rounded-2xl border border-gray-700 w-full max-w-5xl min-h-[600px] max-h-[90vh] overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="finding-panel-title"
+        initial={switched ? false : { opacity: 0, x: 48 }}
+        animate={{ opacity: 1, x: 0 }}
+        className="flex h-full w-full max-w-6xl border-l border-gray-700 bg-gray-900 shadow-2xl"
       >
-        <div className="flex items-center justify-between p-6 border-b border-gray-700 sticky top-0 bg-gray-900 z-10">
-          <h2 className="text-lg font-semibold text-white">
+        {finding && others.length > 1 && (
+          <nav aria-label="Findings of this project" className="hidden w-72 shrink-0 space-y-2 overflow-y-auto border-r border-gray-700 p-3 lg:block">
+            {others.map((other) => {
+              const current = other.id === finding.id;
+              const done = current ? ready : other.pocReadiness === 'ready';
+              const severity = other.cvssScoreOverride != null ? (cvssSeverity(other.cvssScoreOverride) === 'None' ? 'Info' : cvssSeverity(other.cvssScoreOverride)) : other.vulnerability.severity;
+              return (
+                <button
+                  key={other.id}
+                  ref={current ? currentItem : undefined}
+                  type="button"
+                  aria-current={current ? 'true' : undefined}
+                  onClick={() => switchTo(other)}
+                  className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${current ? 'border-emerald-500 bg-emerald-500/10' : 'border-gray-800 hover:bg-white/5'}`}
+                >
+                  <span className="block truncate text-sm font-medium text-white">{other.vulnerability.name}</span>
+                  <span className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="rounded-full border px-2 py-0.5" style={sev.badgeStyle(severity)}>{sev.label(severity)}</span>
+                    <span className={done ? 'text-emerald-400' : 'text-amber-400'}>{done ? 'Ready' : READINESS[current ? readiness : other.pocReadiness].title}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+        <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-gray-700 bg-gray-900 px-6 py-4">
+          <h2 id="finding-panel-title" className="text-lg font-semibold text-white">
             {finding ? 'Edit Finding' : 'Add Finding'}
           </h2>
-          <button onClick={onClose} aria-label="Close" className="p-1 rounded-lg hover:bg-gray-800 text-gray-400">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {finding && others.length > 1 && (
+              <>
+                <button type="button" onClick={() => switchTo(others[position - 1])} disabled={position <= 0} aria-label="Previous finding" className="rounded-lg p-2 text-gray-400 hover:bg-gray-800 hover:text-white disabled:opacity-30"><ChevronUp className="h-5 w-5" /></button>
+                <button type="button" onClick={() => switchTo(others[position + 1])} disabled={position >= others.length - 1} aria-label="Next finding" className="rounded-lg p-2 text-gray-400 hover:bg-gray-800 hover:text-white disabled:opacity-30"><ChevronDown className="h-5 w-5" /></button>
+              </>
+            )}
+            <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-gray-400 hover:bg-gray-800">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
@@ -2553,6 +2669,13 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
                 className="space-y-5"
               >
 
+          {hasSteps && (
+            <div role="status" className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm ${ready ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}>
+              <span className="flex items-center gap-2 font-semibold">{ready ? <CheckCircle className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}{banner.title}</span>
+              <span>{banner.help}</span>
+            </div>
+          )}
+
           {finding && (
             <div className="p-3 rounded-lg bg-gray-800/50 border border-gray-700">
               <p className="text-sm text-white font-medium">
@@ -2690,7 +2813,7 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
 
           {/* Scan-imported (VA) findings take their evidence from the Nessus plugin output; steps/PoC are for PT findings.
               SCR projects (Fortify imports are VA findings there) keep steps and screenshots like Application projects. */}
-          {(finding?.findingType !== 'VA' || projectSubType === 'SCR') && (
+          {hasSteps && (
             <div className="border border-gray-700 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium text-white">POC Steps</h3>
@@ -2726,7 +2849,12 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
                         placeholder="Describe this step..."
                         className="w-full px-3 py-2 rounded-lg bg-gray-900/50 border border-gray-700 text-sm text-white"
                       />
-                      <div className="flex items-center gap-2">
+                      <div
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => dropImages(e, index)}
+                        className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-gray-600 p-2 transition-colors hover:border-emerald-500/60"
+                      >
+                        <span className="text-xs text-gray-400">Drag screenshots here, or</span>
                         <label className="flex items-center gap-1 px-2 py-1 rounded bg-gray-700 text-xs text-gray-300 hover:bg-gray-600 transition-all cursor-pointer">
                           {uploadingStep === index ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
@@ -2775,10 +2903,18 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
                   </div>
                 ))}
               </div>
+
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => dropImages(e, null)}
+                className="rounded-lg border border-dashed border-gray-700 px-3 py-5 text-center text-xs text-gray-400"
+              >
+                Drop screenshots here to start a new step
+              </div>
             </div>
           )}
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-gray-700">
+          <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex justify-end gap-3 border-t border-gray-700 bg-gray-900 px-6 py-4">
             <button
               type="button"
               onClick={onClose}
@@ -2799,6 +2935,7 @@ function FindingModal({ projectId, projectSubType, finding, onClose, onSaved, on
             )}
           </AnimatePresence>
         </form>
+        </div>
       </motion.div>
       {importFiles.length > 0 && <ProjectFindingsImportDialog projectId={projectId} files={importFiles} onClose={() => setImportFiles([])} onImported={onSaved} />}
       {showManual && <ManualFindingModal projectId={projectId} onClose={() => setShowManual(false)} onSaved={onSaved} />}

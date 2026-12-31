@@ -6,6 +6,8 @@ import { AiFeaturesField } from '@/components/ai-features-field';
 import { asksAboutAiFeatures } from '@/lib/ai-features';
 import { useEffect, useState, Suspense } from 'react';
 import { ImportProjectButton } from '@/components/project-transfer';
+import { SeverityBar } from '@/components/severity-bar';
+import { daysLeft } from '@/lib/days-left';
 import { RecentProjects } from '@/components/recent-projects';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -68,8 +70,22 @@ interface Project {
   tester?: { id: string; username: string; email: string; fullName?: string | null };
   tl?: { id: string; username: string; email: string; fullName?: string | null };
   _count?: { findings: number };
+  severityCounts?: Record<string, number>;
   scopeMismatches?: number;
   startDateChangedAt?: string | null;
+}
+
+/** How long is left, while the work is still open. */
+function DaysLeft({ project }: { project: Project }) {
+  if (!project.endDate || project.status === 'COMPLETED' || project.complianceStatus === 'Compliant') return null;
+  const days = daysLeft(project.endDate);
+  const color = days < 0 ? 'text-red-400' : days <= 3 ? 'text-amber-400' : 'text-gray-400';
+  const count = Math.abs(days);
+  return (
+    <span className={`font-medium ${color}`}>
+      {days === 0 ? 'Ends today' : `${count} day${count === 1 ? '' : 's'} ${days < 0 ? 'overdue' : 'left'}`}
+    </span>
+  );
 }
 
 export default function ProjectsPage() {
@@ -387,6 +403,8 @@ function ProjectsPageContent() {
                   </span>
               </div>
 
+              <SeverityBar counts={project.severityCounts} />
+
               <div className="space-y-2 mb-3" onClick={(e) => e.stopPropagation()}>
                 <div className="grid grid-cols-2 gap-2">
                   {can('projects.edit') && <button
@@ -437,6 +455,7 @@ function ProjectsPageContent() {
                     <span title="Start date changed after project creation"><AlertTriangle className="w-3.5 h-3.5 text-amber-400" /></span>
                   )}
                 </span>
+                <DaysLeft project={project} />
               </div>
             </motion.div>
           ))}

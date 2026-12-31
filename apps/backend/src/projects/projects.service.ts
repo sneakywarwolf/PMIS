@@ -59,6 +59,19 @@ export function assertDateRange(start?: string | Date | null, end?: string | Dat
   if (day(end) < day(start)) throw new BadRequestException('End Date cannot be earlier than Start Date');
 }
 
+/** Findings per severity, as the project page shows each one: an overridden CVSS score decides over the stored severity. */
+function countSeverities(findings: { cvssScoreOverride?: number | null; vulnerability?: { severity: string } | null; projectVulnerability?: { severity: string } | null }[]) {
+  const counts: Record<string, number> = {};
+  for (const f of findings) {
+    const score = f.cvssScoreOverride;
+    const severity = score != null
+      ? score >= 9 ? 'Critical' : score >= 7 ? 'High' : score >= 4 ? 'Medium' : score > 0 ? 'Low' : 'Info'
+      : (f.vulnerability ?? f.projectVulnerability)?.severity ?? 'Info';
+    counts[severity] = (counts[severity] ?? 0) + 1;
+  }
+  return counts;
+}
+
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -121,7 +134,14 @@ export class ProjectsService {
         _count: {
           select: { findings: true },
         },
-        findings: { select: { affectedInstances: true } },
+        findings: {
+          select: {
+            affectedInstances: true,
+            cvssScoreOverride: true,
+            vulnerability: { select: { severity: true } },
+            projectVulnerability: { select: { severity: true } },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -129,6 +149,7 @@ export class ProjectsService {
     return projects.map(({ findings, ...project }) => ({
       ...project,
       scopeMismatches: checkScope(project, findings ?? []).outside.filter((o) => o.length > 0).length,
+      severityCounts: countSeverities(findings ?? []),
     }));
   }
 

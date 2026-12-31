@@ -2,6 +2,9 @@
 
 ## 1.1.16
 
+- New: project cards show findings by severity and the days left.
+- New: **Ctrl+K** also runs commands: New project, Add finding, Generate report and, on desktop, Back up now.
+- New: findings are added and edited in a side panel that lists the project's findings, says whether steps and PoC are added, and accepts screenshots by drag and drop.
 - Desktop: the Back button is a compact arrow beside the PMIS name in the menu.
 - Import Project has its own icon, different from Project Export.
 - Security: resetting users no longer restores passwords that are published in this repository. `admin` gets `ADMIN_PASSWORD` or a random password; the demo accounts get the demo passwords only with `SEED_DEMO=true`. Random passwords are printed once.
