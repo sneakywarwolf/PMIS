@@ -69,6 +69,25 @@ export async function createBackup({ dataDir, target, passphrase, protector, ver
   }
 }
 
+/**
+ * PostgreSQL runs commands and loads libraries named in these files, and a backup's author chooses what is in it. So the
+ * restored database starts with this computer's own settings, or with plain ones where there are none yet.
+ */
+const DATABASE_SETTINGS = {
+  'postgresql.conf': '',
+  'postgresql.auto.conf': '',
+  'pg_hba.conf': 'host all all 127.0.0.1/32 scram-sha-256\n',
+  'pg_ident.conf': '',
+};
+async function keepOwnSettings(restored, previous) {
+  for (const [name, plain] of Object.entries(DATABASE_SETTINGS)) {
+    const own = path.join(previous, name);
+    const target = path.join(restored, name);
+    await rm(target, { recursive: true, force: true });
+    await writeFile(target, existsSync(own) ? await readFile(own) : plain, { mode: 0o600 });
+  }
+}
+
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 
 /** Writes the entries of the decrypted stream under `staging` and returns the metadata. */
@@ -165,6 +184,7 @@ export async function restoreBackup({ dataDir, source, passphrase, protector, ve
       for (const tree of TREES) {
         if (existsSync(path.join(staging, tree))) await move(path.join(staging, tree), path.join(dataDir, tree));
       }
+      await keepOwnSettings(path.join(dataDir, 'pgdata'), path.join(kept, 'pgdata'));
       await writeFile(path.join(dataDir, 'database.key'), protector.encrypt(meta.databasePassword), { mode: 0o600 });
       await writeFile(path.join(dataDir, 'version'), meta.version);
       // Whatever was restored is checked and prepared in full at the next start.

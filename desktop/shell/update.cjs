@@ -108,4 +108,18 @@ function readLocalUpdate(manifestPath, { current, publicKey, target = 'win-x64' 
   return { ...manifest, installer };
 }
 
-module.exports = { TARGETS, isNewer, verifyManifest, findUpdate, download, readLocalUpdate };
+/**
+ * A copy of a checked installer in a folder only this user can write to, checked again. The original sits wherever the
+ * user keeps it, and could be replaced while PMIS waits on a dialog before running it.
+ */
+function stageLocalUpdate(update, folder) {
+  const installer = path.join(folder, path.basename(update.installer));
+  fs.copyFileSync(update.installer, installer);
+  const data = fs.readFileSync(installer);
+  if (data.length !== update.size || crypto.createHash('sha256').update(data).digest('hex') !== update.sha256) {
+    throw new Error('The installer does not match the signed update.');
+  }
+  return { ...update, installer };
+}
+
+module.exports = { stageLocalUpdate, TARGETS, isNewer, verifyManifest, findUpdate, download, readLocalUpdate };

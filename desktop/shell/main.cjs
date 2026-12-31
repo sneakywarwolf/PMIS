@@ -303,7 +303,9 @@ async function installFromFile() {
     type: 'info', buttons: ['Install and restart', 'Cancel'], defaultId: 0, cancelId: 1,
     message: `Install PMIS ${update.version}?`, detail: `You have ${app.getVersion()}. The database is backed up before it is upgraded.`,
   });
-  if (response === 0) await runInstaller(update.installer, filePaths[0], update.version);
+  if (response !== 0) return;
+  const staged = updates.stageLocalUpdate(update, mkdtempSync(path.join(app.getPath('temp'), 'pmis-update-')));
+  await runInstaller(staged.installer, filePaths[0], staged.version);
 }
 
 const reportUpdateError = (error) => {
@@ -412,7 +414,7 @@ async function restore(opened) {
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning', buttons: ['Restore', 'Cancel'], defaultId: 1, cancelId: 1,
     message: 'Replace all PMIS data with this backup?',
-    detail: 'Projects, findings, templates, reports and settings are replaced. The current data is kept in the backups folder.',
+    detail: 'Projects, findings, templates, reports and settings are replaced. The current data is kept in the backups folder.\n\nOnly restore a backup that you made yourself or got from someone you trust: a crafted one can run programs on this computer.',
   });
   if (response !== 0) return;
   const kept = await offline('Restoring…', ({ restoreBackup }) => restoreBackup({ dataDir, source: filePaths[0], passphrase, protector, version: app.getVersion() }));

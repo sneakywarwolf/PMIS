@@ -45,6 +45,9 @@ const assertFree = (port) => new Promise((resolve, reject) => {
     .listen(port, '127.0.0.1');
 });
 
+/** True once the service started with this token answers: another program on the port cannot know it. */
+export const answers = (url, header, token) => fetch(url).then((r) => r.ok && r.headers.get(header) === token, () => false);
+
 // A newer version may migrate the database, which an older version cannot read back. Copy it first; keep the last two.
 function backupBeforeUpgrade(dataDir, previous) {
   const backups = path.join(dataDir, 'backups');
@@ -109,7 +112,12 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
   };
   const serve = async (name, cwd, args, extraEnv, url, after) => {
     const log = createWriteStream(path.join(logs, `${name}.log`));
-    const child = spawn(node, args, { cwd, env: { ...env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    // Each service has its own header and token: the web server passes the API's replies on, headers and all.
+    const header = `x-pmis-${name}`;
+    const token = secret();
+    const child = spawn(node, ['--require', path.join(root, 'runtime', 'instance.cjs'), ...args], {
+      cwd, env: { ...env, ...extraEnv, PMIS_INSTANCE: `${header}:${token}` }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    });
     child.stdout.pipe(log, { end: false });
     child.stderr.pipe(log, { end: false });
     child.stdout.on('data', (chunk) => {
@@ -120,7 +128,7 @@ export async function startStack({ root, dataDir, protector, version, onStatus =
     // Not asked before what it depends on is ready, so that its log is not filled with refusals.
     await after;
     for (let i = 0; i < 400 && child.exitCode === null && child.signalCode === null; i++) {
-      if (await fetch(url).then((r) => r.ok, () => false)) return;
+      if (await answers(url, header, token)) return;
       await new Promise((r) => setTimeout(r, 150));
     }
     throw new Error(`${name} did not start. See ${path.join(logs, `${name}.log`)}`);

@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const { TARGETS, findUpdate, download, isNewer, verifyManifest } = createRequire(import.meta.url)('../shell/update.cjs');
+const { stageLocalUpdate, TARGETS, findUpdate, download, isNewer, verifyManifest } = createRequire(import.meta.url)('../shell/update.cjs');
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const other = generateKeyPairSync('ed25519');
 const installer = Buffer.from('installer bytes');
@@ -85,4 +85,20 @@ test('a download reports how far it is, and stops when it is larger than what wa
   assert.deepEqual(seen, [0.25, 0.5, 0.75, 1]);
   assert.deepEqual(readFileSync(target), bytes);
   await assert.rejects(download(update, `${target}-2`, { fetchImpl: served(Buffer.alloc(2000, 7)) }), /does not match/);
+});
+
+test('an installer from a file is run from a private copy that is checked again', () => {
+  const folder = () => mkdtempSync(path.join(tmpdir(), 'pmis-stage-'));
+  const [from, to] = [folder(), folder()];
+  const file = path.join(from, 'PMIS-setup.exe');
+  writeFileSync(file, installer);
+  const update = { installer: file, size: installer.length, sha256: createHash('sha256').update(installer).digest('hex') };
+
+  const staged = stageLocalUpdate(update, to);
+  writeFileSync(file, 'swapped while the dialog was open');
+  assert.equal(staged.installer, path.join(to, 'PMIS-setup.exe'));
+  assert.ok(readFileSync(staged.installer).equals(installer));
+  // Swapped before the copy: refused.
+  assert.throws(() => stageLocalUpdate(update, to), /does not match/);
+  for (const d of [from, to]) rmSync(d, { recursive: true });
 });

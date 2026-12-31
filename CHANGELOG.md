@@ -8,6 +8,10 @@
 - Security: testers can no longer add, change or delete PoC steps once a finding leaves Draft, including through a Nessus re-import.
 - Security: approving or rejecting works only on a pending vulnerability request, so a published entry can no longer be withdrawn that way.
 - Security: crafted feed text can no longer stall the backend; a feed item with a link over 2,048 characters is skipped.
+- Security: sign-in lock-out answers the same for real and unknown emails; the heavy-route rate limit can no longer be skipped by changing the path's case or adding a slash.
+- Security: `users.edit` alone can no longer activate or deactivate accounts; a Tester allowed to list users sees their own team only; edits can be proposed only on published library entries; arcade endpoints require `quiz.play`; another team's completion stats no longer include project names; open easter-egg admin connections are rechecked.
+- Security: CSV exports quote a bare carriage return, and report placeholders inside finding or scan text are printed instead of expanded.
+- Desktop security: restoring a backup keeps this computer's database settings; each service must prove it is the one PMIS started; an update installed from a file runs a private, re-verified copy. Restore only backups you trust.
 - Security: a feed server replying with an invalid status no longer stops the backend.
 - Security: crafted Nmap text, CSV and `.xlsx` uploads can no longer stall or crash the backend. A first sheet whose values span more than 200 columns or 2,000,000 cells is refused.
 - New: **Approve all drafts** in *Reports > Browse Templates*, with a review of which to approve and what each would replace. A template that fails validation stays a draft.

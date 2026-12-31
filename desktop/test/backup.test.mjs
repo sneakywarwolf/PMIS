@@ -64,3 +64,21 @@ test('a wrong passphrase, a damaged file, a newer version and a weak passphrase 
   assert.deepEqual(readdirSync(to).filter((n) => n.startsWith('restore-') || n === 'backups'), []);
   for (const d of [from, to]) rmSync(d, { recursive: true });
 });
+
+test('a restored backup does not bring its own database settings', async () => {
+  const from = fresh();
+  const to = fresh();
+  install(from, 'db-secret', 'mine');
+  install(to, 'other-secret', 'theirs');
+  const planted = "archive_command = 'planted'";
+  for (const name of ['postgresql.conf', 'postgresql.auto.conf', 'pg_hba.conf']) writeFileSync(path.join(from, 'pgdata', name), planted);
+  writeFileSync(path.join(to, 'pgdata', 'postgresql.conf'), '# this computer');
+  const file = path.join(from, 'out.pmisbackup');
+  await createBackup({ dataDir: from, target: file, passphrase, protector: machine('a'), version: '1.1.7' });
+  await restoreBackup({ dataDir: to, source: file, passphrase, protector: machine('b'), version: '1.1.8' });
+
+  assert.equal(read(to, 'pgdata', 'postgresql.conf').toString(), '# this computer');
+  assert.equal(read(to, 'pgdata', 'postgresql.auto.conf').toString(), '');
+  assert.match(read(to, 'pgdata', 'pg_hba.conf').toString(), /scram-sha-256/);
+  for (const d of [from, to]) rmSync(d, { recursive: true });
+});
