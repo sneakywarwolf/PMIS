@@ -218,13 +218,9 @@ export default function NewProjectPage() {
             </div>
             <div>
               <label htmlFor="f-new-testing-type-platform" className={labelCls}>Testing Type (Platform) *</label>
-              {form.category === 'ASV' ? (
-                <p className={inputCls} aria-label="Testing Type">Network</p>
-              ) : (
-                <select id="f-new-testing-type-platform" value={form.subType} onChange={(e) => set('subType', e.target.value)} className={inputCls}>
-                  {testingTypesFor(form.category).map((v) => <option key={v} value={v}>{TESTING_TYPE_NAMES[v]}</option>)}
-                </select>
-              )}
+              <select id="f-new-testing-type-platform" value={form.subType} onChange={(e) => set('subType', e.target.value)} className={inputCls}>
+                {testingTypesFor(form.category).map((v) => <option key={v} value={v}>{TESTING_TYPE_NAMES[v]}</option>)}
+              </select>
             </div>
             {form.subType !== 'NETWORK' && (
               <div>

@@ -360,21 +360,21 @@ await check('Import and approve all asks first, keeps what is told to, and leave
   };
 
   // Two files of one type: nothing can be confirmed until one of them is picked.
-  await upload(['ASV/first.docx', 'ASV/second.docx']);
+  await upload(['ASV/Executive-Report-first.docx', 'ASV/Executive-Report-second.docx']);
   expect(await confirm.isDisabled(), 'two templates of one type could be approved unasked');
-  await dialog.getByLabel('What to do with ASV/first.docx').selectOption('approve');
+  await dialog.getByLabel('What to do with ASV/Executive-Report-first.docx').selectOption('approve');
   await run();
   const one = await active();
   expect(one.length === 1, `active after the first import: ${one}`);
 
   // A newer file: keeping the existing one leaves it active.
-  await upload(['ASV/third.docx']);
+  await upload(['ASV/Executive-Report-third.docx']);
   await dialog.getByRole('button', { name: 'Keep all existing' }).click();
   await run();
   expect(String(await active()) === String(one), `keeping existing changed the active template: ${await active()}`);
 
   // Replacing swaps it.
-  await upload(['ASV/fourth.docx']);
+  await upload(['ASV/Executive-Report-fourth.docx']);
   await dialog.getByRole('button', { name: 'Replace all existing' }).click();
   await run();
   const after = await active();
