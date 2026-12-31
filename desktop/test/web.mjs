@@ -515,7 +515,7 @@ await check('Approve all drafts in Browse Templates asks first, and leaves an in
     if (!good.files[name].dir) bad.file(name, name === 'word/document.xml' ? (await good.files[name].async('string')).replace(/<w:tbl>[\s\S]*<\/w:tbl>/, '') : await good.files[name].async('nodebuffer'));
   }
   const zip = new JSZip();
-  zip.file('ASV/zebra-good.docx', await wordTemplate());
+  zip.file('VAPT/Web/zebra-good.docx', await wordTemplate());
   zip.file('PCI/SCR/zebra-bad.docx', await bad.generateAsync({ type: 'nodebuffer' }));
   const file = path.join(folder, 'drafts.zip');
   writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
