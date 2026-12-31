@@ -67,14 +67,14 @@ describe('.xlsx upload with a huge sheet range', () => {
   });
 
   it.each([
-    ['too many columns', { A1: 'a', XFD500: 'b' }, 'A1:XFD500'],
-    ['too many cells', { A1: 'a', GR40000: 'b' }, 'A1:GR40000'],
+    ['too many columns', { A1: 'a', GS500: 'b' }, 'A1:GS500'], // 201 columns
+    ['too many cells', { A1: 'a', GR10001: 'b' }, 'A1:GR10001'], // just over 2,000,000
   ])('refuses values spread over %s', async (_name, values, ref) => {
     await expect(upload(cells(values, ref))).rejects.toThrow(/spans too many cells/);
   });
 
   it('narrows a range that is large only because of empty cells', async () => {
-    const sheet = cells({ A1: 'ip', B1: 'port', A2: '10.0.0.1', B2: '22', XFD500: '' }, 'A1:XFD500');
+    const sheet = cells({ A1: 'ip', B1: 'port', A2: '10.0.0.1', B2: '22', GS500: '' }, 'A1:GS500');
     await expect(upload(sheet)).resolves.toBe('ip,port\n10.0.0.1,22');
   });
 });
