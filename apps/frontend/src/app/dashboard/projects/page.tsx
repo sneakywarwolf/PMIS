@@ -71,6 +71,7 @@ interface Project {
   tl?: { id: string; username: string; email: string; fullName?: string | null };
   _count?: { findings: number };
   severityCounts?: Record<string, number>;
+  findingsNotReady?: number;
   scopeMismatches?: number;
   startDateChangedAt?: string | null;
 }

@@ -417,6 +417,22 @@ export class FindingsService {
     return findings.map(withVulnerability).sort(bySeverityScore).map((f) => { const pocReadiness = findingPocReadiness(f, project.subType); return { ...f, pocComplete: pocReadiness === 'ready', pocReadiness }; });
   }
 
+  /**
+   * The key of a screenshot the caller may see: one this finding refers to, in a project the caller can open. A key alone
+   * is never enough, so this cannot be used to read another project's evidence.
+   */
+  async pocImageKey(findingId: string, key: unknown, user: User): Promise<string> {
+    const finding = await this.prisma.finding.findUnique({
+      where: { id: findingId },
+      select: { projectId: true, evidencePaths: true, pocSteps: { select: { imagePath: true, extraImagePaths: true } } },
+    });
+    if (!finding) throw new NotFoundException('Finding not found');
+    await this.checkProjectAccess(finding.projectId, user);
+    const own = [...finding.evidencePaths, ...finding.pocSteps.flatMap(pocStepImagePaths)];
+    if (typeof key !== 'string' || !own.includes(key)) throw new NotFoundException('Screenshot not found');
+    return key;
+  }
+
   async findOne(id: string, user: User) {
     const finding = await this.prisma.finding.findUnique({
       where: { id },

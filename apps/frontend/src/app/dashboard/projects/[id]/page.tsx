@@ -9,6 +9,7 @@ import { ExportProjectButton } from '@/components/project-transfer';
 import { createPortal } from 'react-dom';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { READINESS, readinessOf } from '@/lib/finding-readiness';
+import { PocThumbnail } from '@/components/poc-thumbnail';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -2123,6 +2124,10 @@ function FindingModal({ projectId, projectSubType, finding, others, onSwitch, sw
     finding?.pocSteps?.map(s => ({ ...s })) || []
   );
   const [uploadingStep, setUploadingStep] = useState<number | null>(null);
+  // Pictures of the screenshots added in this form, by stored key: the server shows only those already on a finding.
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const previewUrls = useRef<string[]>([]);
+  useEffect(() => () => previewUrls.current.forEach((url) => URL.revokeObjectURL(url)), []);
   const confirm = useConfirm();
   const snapshot = JSON.stringify([form, pocSteps]);
   const saved = useRef(snapshot);
@@ -2141,6 +2146,7 @@ function FindingModal({ projectId, projectSubType, finding, others, onSwitch, sw
     onSwitch(next);
   };
   const [showCvssCalc, setShowCvssCalc] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(Boolean(finding?.cvssScoreOverride != null || finding?.cvssVectorOverride || finding?.vulnerabilityDependency || finding?.closureRemarks));
   // "Add Manually": a vulnerability that is not in the Vulnerability DB, created for this project only.
   const [showManual, setShowManual] = useState(false);
   // "Import Project Findings" (.csv / .xlsx): project-only findings, never added to the Vulnerability DB.
@@ -2180,6 +2186,9 @@ function FindingModal({ projectId, projectSubType, finding, others, onSwitch, sw
           headers: { 'Content-Type': 'multipart/form-data' },
         });
         list = [...list, res.data.path];
+        const url = URL.createObjectURL(file);
+        previewUrls.current.push(url);
+        setPreviews((shown) => ({ ...shown, [res.data.path]: url }));
         setPocSteps((prev) => prev.map((s, i) => (i === index ? withStepImages(s, list) : s)));
       }
     } catch (error: any) {
@@ -2704,113 +2713,6 @@ function FindingModal({ projectId, projectSubType, finding, others, onSwitch, sw
             </div>
           )}
 
-          <div className="border border-gray-700 rounded-lg p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium text-white">CVSS Override (optional)</h3>
-              <button
-                type="button"
-                onClick={() => setShowCvssCalc(!showCvssCalc)}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-600/20 text-cyan-400 text-xs hover:bg-cyan-600/30 transition-all"
-              >
-                <ShieldAlert className="w-3 h-3" />
-                {showCvssCalc ? 'Hide Calculator' : 'CVSS Calculator'}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="f-project-cvss-score-override" className="block text-xs text-gray-400 mb-1">CVSS Score Override</label>
-                <input id="f-project-cvss-score-override"
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="10"
-                  value={form.cvssScoreOverride}
-                  onChange={(e) => setForm({ ...form, cvssScoreOverride: e.target.value })}
-                  placeholder={selectedVuln?.cvssScore?.toString() || 'Default from DB'}
-                  className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label htmlFor="f-project-cvss-vector-override" className="block text-xs text-gray-400 mb-1">CVSS Vector Override</label>
-                <input id="f-project-cvss-vector-override"
-                  type="text"
-                  value={stripCvssPrefix(form.cvssVectorOverride)}
-                  onChange={(e) => setForm({ ...form, cvssVectorOverride: e.target.value })}
-                  placeholder={stripCvssPrefix(selectedVuln?.cvssVector) || 'Default from DB'}
-                  className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white font-mono text-xs"
-                />
-              </div>
-            </div>
-            {showCvssCalc && (
-              <CvssCalculator
-                initialVector={form.cvssVectorOverride || selectedVuln?.cvssVector || ''}
-                busy={applyingCvss}
-                onApply={(score, vector) => applyCvss(score, vector)}
-              />
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="f-project-authentication-type" className="block text-xs text-gray-400 mb-1">Authentication Type</label>
-              <input id="f-project-authentication-type"
-                type="text"
-                value={form.authenticationType}
-                onChange={(e) => setForm({ ...form, authenticationType: e.target.value })}
-                placeholder="e.g. Form-based, OAuth, JWT"
-                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label htmlFor="f-project-status" className="block text-xs text-gray-400 mb-1">Status</label>
-              <select id="f-project-status"
-                value={form.reportStatus}
-                onChange={(e) => setForm({ ...form, reportStatus: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
-              >
-                <option value="Open">Open</option>
-                <option value="Fixed">Fixed</option>
-                <option value="Accepted Risk">Accepted Risk</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="f-project-affected-instances-one-per-line" className="block text-xs text-gray-400 mb-1">Affected Instances (one per line)</label>
-            <textarea id="f-project-affected-instances-one-per-line"
-              rows={3}
-              value={form.affectedInstances}
-              onChange={(e) => setForm({ ...form, affectedInstances: e.target.value })}
-              placeholder="/api/v1/users&#10;https://example.com/login"
-              className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="f-project-vulnerability-dependency" className="block text-xs text-gray-400 mb-1">Vulnerability Dependency</label>
-            <input id="f-project-vulnerability-dependency"
-              type="text"
-              value={form.vulnerabilityDependency}
-              onChange={(e) => setForm({ ...form, vulnerabilityDependency: e.target.value })}
-              placeholder="e.g. Requires authentication bypass"
-              className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
-            />
-          </div>
-
-          {finding && (
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Closure Remarks <span className="text-gray-500">(printed in the report when the project is Compliant)</span></label>
-              <textarea
-                rows={2}
-                value={form.closureRemarks}
-                onChange={(e) => setForm({ ...form, closureRemarks: e.target.value })}
-                placeholder="During revalidation this vulnerability was fixed hence marked as closed by default."
-                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
-              />
-              <p className="mt-1 text-xs text-gray-500">Leave empty to use the default sentence shown above.</p>
-            </div>
-          )}
-
           {/* Scan-imported (VA) findings take their evidence from the Nessus plugin output; steps/PoC are for PT findings.
               SCR projects (Fortify imports are VA findings there) keep steps and screenshots like Application projects. */}
           {hasSteps && (
@@ -2884,6 +2786,7 @@ function FindingModal({ projectId, projectSubType, finding, others, onSwitch, sw
                           {stepImages(step).map((path, imageIndex, list) => (
                             <li key={path} className="flex items-center gap-2 text-xs text-gray-300 bg-gray-900/50 rounded px-2 py-1">
                               <span className="w-5 text-gray-500 tabular-nums">{imageIndex + 1}.</span>
+                              <PocThumbnail findingId={finding?.id} path={path} preview={previews[path]} label={`screenshot ${imageIndex + 1} of step ${step.stepNo}`} />
                               <span className="flex-1 truncate" title={pocFileLabel(path)}>{pocFileLabel(path)}</span>
                               <button type="button" onClick={() => moveStepImage(index, imageIndex, -1)} disabled={imageIndex === 0} aria-label="Move up" className="px-1 text-gray-400 hover:text-white disabled:opacity-30">↑</button>
                               <button type="button" onClick={() => moveStepImage(index, imageIndex, 1)} disabled={imageIndex === list.length - 1} aria-label="Move down" className="px-1 text-gray-400 hover:text-white disabled:opacity-30">↓</button>
@@ -2913,6 +2816,122 @@ function FindingModal({ projectId, projectSubType, finding, others, onSwitch, sw
               </div>
             </div>
           )}
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="f-project-authentication-type" className="block text-xs text-gray-400 mb-1">Authentication Type</label>
+              <input id="f-project-authentication-type"
+                type="text"
+                value={form.authenticationType}
+                onChange={(e) => setForm({ ...form, authenticationType: e.target.value })}
+                placeholder="e.g. Form-based, OAuth, JWT"
+                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="f-project-status" className="block text-xs text-gray-400 mb-1">Status</label>
+              <select id="f-project-status"
+                value={form.reportStatus}
+                onChange={(e) => setForm({ ...form, reportStatus: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
+              >
+                <option value="Open">Open</option>
+                <option value="Fixed">Fixed</option>
+                <option value="Accepted Risk">Accepted Risk</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="f-project-affected-instances-one-per-line" className="block text-xs text-gray-400 mb-1">Affected Instances (one per line)</label>
+            <textarea id="f-project-affected-instances-one-per-line"
+              rows={3}
+              value={form.affectedInstances}
+              onChange={(e) => setForm({ ...form, affectedInstances: e.target.value })}
+              placeholder="/api/v1/users&#10;https://example.com/login"
+              className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
+            />
+          </div>
+
+          {/* Used now and then, so folded away. Open when the finding already has something in it. */}
+          <details open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="rounded-lg border border-gray-700">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-white">
+              More details <span className="font-normal text-gray-400">(CVSS override, dependency{finding ? ', closure remarks' : ''})</span>
+            </summary>
+            <div className="space-y-5 px-4 pb-4">
+          <div className="border border-gray-700 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-medium text-white">CVSS Override (optional)</h3>
+              <button
+                type="button"
+                onClick={() => setShowCvssCalc(!showCvssCalc)}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-600/20 text-cyan-400 text-xs hover:bg-cyan-600/30 transition-all"
+              >
+                <ShieldAlert className="w-3 h-3" />
+                {showCvssCalc ? 'Hide Calculator' : 'CVSS Calculator'}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="f-project-cvss-score-override" className="block text-xs text-gray-400 mb-1">CVSS Score Override</label>
+                <input id="f-project-cvss-score-override"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="10"
+                  value={form.cvssScoreOverride}
+                  onChange={(e) => setForm({ ...form, cvssScoreOverride: e.target.value })}
+                  placeholder={selectedVuln?.cvssScore?.toString() || 'Default from DB'}
+                  className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="f-project-cvss-vector-override" className="block text-xs text-gray-400 mb-1">CVSS Vector Override</label>
+                <input id="f-project-cvss-vector-override"
+                  type="text"
+                  value={stripCvssPrefix(form.cvssVectorOverride)}
+                  onChange={(e) => setForm({ ...form, cvssVectorOverride: e.target.value })}
+                  placeholder={stripCvssPrefix(selectedVuln?.cvssVector) || 'Default from DB'}
+                  className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white font-mono text-xs"
+                />
+              </div>
+            </div>
+            {showCvssCalc && (
+              <CvssCalculator
+                initialVector={form.cvssVectorOverride || selectedVuln?.cvssVector || ''}
+                busy={applyingCvss}
+                onApply={(score, vector) => applyCvss(score, vector)}
+              />
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="f-project-vulnerability-dependency" className="block text-xs text-gray-400 mb-1">Vulnerability Dependency</label>
+            <input id="f-project-vulnerability-dependency"
+              type="text"
+              value={form.vulnerabilityDependency}
+              onChange={(e) => setForm({ ...form, vulnerabilityDependency: e.target.value })}
+              placeholder="e.g. Requires authentication bypass"
+              className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
+            />
+          </div>
+
+          {finding && (
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Closure Remarks <span className="text-gray-500">(printed in the report when the project is Compliant)</span></label>
+              <textarea
+                rows={2}
+                value={form.closureRemarks}
+                onChange={(e) => setForm({ ...form, closureRemarks: e.target.value })}
+                placeholder="During revalidation this vulnerability was fixed hence marked as closed by default."
+                className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-sm text-white"
+              />
+              <p className="mt-1 text-xs text-gray-500">Leave empty to use the default sentence shown above.</p>
+            </div>
+          )}
+
+            </div>
+          </details>
 
           <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex justify-end gap-3 border-t border-gray-700 bg-gray-900 px-6 py-4">
             <button

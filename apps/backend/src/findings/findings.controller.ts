@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Req, Query, UseGuards, UseInterceptors, UploadedFile, UploadedFiles, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Req, Query, UseGuards, UseInterceptors, UploadedFile, UploadedFiles, BadRequestException, NotFoundException, StreamableFile } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AttachmentSizeGuard, assertAttachmentSize, attachmentMulterLimits } from '../common/attachment-upload';
@@ -260,6 +260,25 @@ export class FindingsController {
     const ipAddress = request.ip || 'unknown';
     const userAgent = request.headers['user-agent'] || 'unknown';
     return this.findingsService.removeAllNessusFindings(projectId, user, ipAddress, userAgent);
+  }
+
+  @Get(':id/poc-image')
+  @Permission('findings.view')
+  @ApiOperation({ summary: 'A screenshot attached to this finding' })
+  async pocImage(
+    @Param('id') id: string,
+    @Query('key') key: string,
+    @CurrentUser() user: User,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const path = await this.findingsService.pocImageKey(id, key, user);
+    const bytes = await this.storageService.getFile(path).catch(() => null);
+    // The type comes from the bytes: anything that is not one of the image formats is not served.
+    const type = bytes && sniffImageType(bytes);
+    if (!bytes || !type) throw new NotFoundException('Screenshot not found');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Cache-Control', 'private, no-store');
+    return new StreamableFile(bytes, { type, disposition: 'inline' });
   }
 
   @Get(':id')

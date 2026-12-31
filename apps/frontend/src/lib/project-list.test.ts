@@ -29,3 +29,9 @@ test('a report needs a finding or a Compliant status', () => {
   assert.equal(reportBlockedReason({ _count: { findings: 1 } }), null);
   assert.equal(reportBlockedReason({ _count: { findings: 0 }, complianceStatus: 'Compliant' }), null);
 });
+
+test('a report is off while findings lack steps or PoC', () => {
+  assert.equal(reportBlockedReason({ _count: { findings: 3 }, findingsNotReady: 2 }), '2 findings need steps or PoC before a report.');
+  assert.equal(reportBlockedReason({ _count: { findings: 1 }, findingsNotReady: 1 }), '1 finding needs steps or PoC before a report.');
+  assert.equal(reportBlockedReason({ _count: { findings: 1 }, findingsNotReady: 0 }), null);
+});

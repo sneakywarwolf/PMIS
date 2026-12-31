@@ -1,7 +1,7 @@
 import { asksAboutAiFeatures } from '../common/ai-features';
 import { checkScope } from './scope-check';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
-import { VULN_INCLUDE, withVulnerability, bySeverityScore } from '../common/finding-vulnerability.util';
+import { VULN_INCLUDE, withVulnerability, bySeverityScore, PROJECT_ONLY_SOURCES } from '../common/finding-vulnerability.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ProjectPurgeService } from '../common/project-purge.service';
@@ -72,6 +72,19 @@ function countSeverities(findings: { cvssScoreOverride?: number | null; vulnerab
   return counts;
 }
 
+/** Findings that would make report generation refuse: the same rule it applies (ASV reports come from the scan). */
+function countNotReady(
+  project: { category?: string | null; subType?: string | null },
+  findings: { proofOfConcept?: string | null; pocSteps?: { description: string | null; imagePath: string | null }[]; vulnerability?: unknown; projectVulnerability?: { source?: string } | null }[],
+) {
+  if (project.category === TemplateCategory.ASV) return 0;
+  return findings.filter((f) => {
+    const projectScoped = !f.vulnerability && !!f.projectVulnerability;
+    const findingType = projectScoped && !PROJECT_ONLY_SOURCES.includes(f.projectVulnerability?.source ?? '') ? 'VA' : 'PT';
+    return findingPocReadiness({ projectScoped, findingType, proofOfConcept: f.proofOfConcept, pocSteps: f.pocSteps ?? [] }, project.subType ?? '') !== 'ready';
+  }).length;
+}
+
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -138,8 +151,10 @@ export class ProjectsService {
           select: {
             affectedInstances: true,
             cvssScoreOverride: true,
+            proofOfConcept: true,
+            pocSteps: { select: { description: true, imagePath: true } },
             vulnerability: { select: { severity: true } },
-            projectVulnerability: { select: { severity: true } },
+            projectVulnerability: { select: { severity: true, source: true } },
           },
         },
       },
@@ -150,6 +165,7 @@ export class ProjectsService {
       ...project,
       scopeMismatches: checkScope(project, findings ?? []).outside.filter((o) => o.length > 0).length,
       severityCounts: countSeverities(findings ?? []),
+      findingsNotReady: countNotReady(project, findings ?? []),
     }));
   }
 

@@ -36,5 +36,8 @@ export const projectTypes = (p: { complianceType?: string | null; category?: str
   [p.complianceType || p.category, p.subType].filter((v): v is string => Boolean(v)).map(typeLabel);
 
 /** Why a report cannot be generated yet, or null when it can. */
-export const reportBlockedReason = (p: { _count?: { findings: number }; complianceStatus?: string | null }) =>
-  (p._count?.findings ?? 0) > 0 || p.complianceStatus === 'Compliant' ? null : 'Add a finding, or set the status to Compliant, to generate a report.';
+export const reportBlockedReason = (p: { _count?: { findings: number }; complianceStatus?: string | null; findingsNotReady?: number }) => {
+  if (!(p._count?.findings ?? 0) && p.complianceStatus !== 'Compliant') return 'Add a finding, or set the status to Compliant, to generate a report.';
+  const n = p.findingsNotReady ?? 0;
+  return n ? `${n} finding${n === 1 ? ' needs' : 's need'} steps or PoC before a report.` : null;
+};
