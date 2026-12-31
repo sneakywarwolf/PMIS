@@ -40,9 +40,12 @@ export const PATCHES = [
   // Pages the desktop edition does not offer: out of the menu and the Ctrl+K search.
   ...['Dashboard', 'Quiz', 'Retention'].map((label) => ({ file: LAYOUT, find: new RegExp(`^  \\{ label: '${label}', href: .*\\n`, 'm'), replace: '' })),
 
-  // A desktop window has no browser toolbar, so it gets a Back button.
+  // A desktop window has no browser toolbar, so it gets a Back button: beside the name at the head of the menu, or as the
+  // first row under the logo when the menu is collapsed to icons.
+  { file: LAYOUT, find: '                {shortName}\n              </motion.span>\n            )}\n', replace: '                {shortName}\n              </motion.span>\n            )}\n            {!slim && <DesktopBackButton />}\n' },
+  { file: LAYOUT, find: '          <nav className="flex-1 py-4 px-2 space-y-1">\n', replace: '          <nav className="flex-1 py-4 px-2 space-y-1">\n            {slim && <DesktopBackButton slim />}\n' },
   { file: LAYOUT, find: "import { useEffect", replace: "import { DesktopBackButton } from '@/components/desktop-back-button';\nimport { DesktopShortcuts } from '@/components/desktop-shortcuts';\nimport { DesktopSaved } from '@/components/desktop-saved';\nimport { DesktopRecent } from '@/components/desktop-recent';\nimport { useEffect" },
-  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopBackButton />\n          <DesktopShortcuts />\n          <DesktopSaved />\n          <DesktopRecent />\n' },
+  { file: LAYOUT, find: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n', replace: '        <div className="flex items-center justify-end px-4 md:px-6 pt-4 gap-3">\n          <DesktopShortcuts />\n          <DesktopSaved />\n          <DesktopRecent />\n' },
 
   // One person: no role under the name, no filter by Team Lead, and no colours for roles.
   { file: LAYOUT, find: "case 'ADMIN': return 'Administrator';", replace: "case 'ADMIN': return '';" },

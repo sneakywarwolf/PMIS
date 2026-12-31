@@ -4,7 +4,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Download, Upload } from 'lucide-react';
+import { Download, FolderInput, Upload } from 'lucide-react';
 import { api } from '@/contexts/auth-context';
 import { useToast } from '@/components/toast-provider';
 import { downloadBlob } from '@/lib/download';
@@ -104,7 +104,7 @@ export function ImportProjectButton() {
   return (
     <>
       <input ref={input} type="file" accept=".pmisproject" className="hidden" onChange={(e) => { choose(e.target.files?.[0] ?? null); e.target.value = ''; }} />
-      <button type="button" onClick={() => input.current?.click()} className={secondary}><Upload className="w-4 h-4" /> Import Project</button>
+      <button type="button" onClick={() => input.current?.click()} className={secondary}><FolderInput className="w-4 h-4" /> Import Project</button>
       <PassphraseDialog open={Boolean(file)} title="Import project" action="Import" onClose={() => setFile(null)} onSubmit={run}
         hint={`${file?.name ?? ''}: enter its passphrase, or leave empty if it has none.`} />
     </>

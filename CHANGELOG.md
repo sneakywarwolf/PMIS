@@ -2,6 +2,8 @@
 
 ## 1.1.16
 
+- Desktop: the Back button is a compact arrow beside the PMIS name in the menu.
+- Import Project has its own icon, different from Project Export.
 - Security: resetting users no longer restores passwords that are published in this repository. `admin` gets `ADMIN_PASSWORD` or a random password; the demo accounts get the demo passwords only with `SEED_DEMO=true`. Random passwords are printed once.
 - Security: a sign-in, token refresh or password change still in progress during an admin password reset or a deactivation no longer keeps a session. Deactivating an account ends its sessions.
 - Security: an evidence image can only be attached to the finding that owns it, and deleting a project or findings keeps files that something else still uses.

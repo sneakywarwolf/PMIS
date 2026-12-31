@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
-export function DesktopBackButton() {
+export function DesktopBackButton({ slim = false }: { slim?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [canGoBack, setCanGoBack] = useState(false);
@@ -24,9 +24,13 @@ export function DesktopBackButton() {
       onClick={() => ((window as any).pmisLeave ?? ((go: () => void) => go()))(() => router.back())}
       disabled={!canGoBack}
       aria-label="Back to the previous page"
-      className="mr-auto flex items-center gap-2 rounded-lg border border-gray-700 px-3 py-1.5 text-sm text-gray-400 transition-all hover:bg-white/5 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent"
+      title="Back"
+      // With the menu open it sits at the end of the logo row; on the icon rail it is a row like the links under it.
+      className={`group grid shrink-0 place-items-center rounded-lg text-gray-300 transition-colors hover:bg-emerald-500/10 hover:text-emerald-300 disabled:pointer-events-none disabled:opacity-30 ${
+        slim ? 'h-10 w-full' : 'ml-auto h-9 w-9 border border-cyber-border bg-white/5 hover:border-emerald-500/40'
+      }`}
     >
-      <ArrowLeft className="w-4 h-4" /> Back
+      <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
     </button>
   );
 }
