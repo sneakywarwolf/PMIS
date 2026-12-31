@@ -63,8 +63,10 @@ export class AuthService {
       // Unknown and disabled accounts must look exactly like a wrong password: same hashing work (no timing tell)
       // and the same lock-out message after the same number of attempts (no "locked" tell that proves a name exists).
       await argon2.verify(await this.getDummyHash(), password).catch(() => false);
-      const attempts = await this.redisService.incrementLoginAttempts(normalizedInput, windowSeconds);
-      if (attempts === policy.maxAttempts) await this.redisService.restartLoginAttemptsWindow(normalizedInput, windowSeconds); // lock for the full duration from now
+      // Lower-cased, as for a real account: otherwise only a real email would share one counter between its spellings.
+      const key = (user?.username ?? normalizedInput).toLowerCase();
+      const attempts = await this.redisService.incrementLoginAttempts(key, windowSeconds);
+      if (attempts === policy.maxAttempts) await this.redisService.restartLoginAttemptsWindow(key, windowSeconds); // lock for the full duration from now
       if (attempts >= policy.maxAttempts) throw this.lockedMessage(policy.durationMinutes);
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -75,7 +77,7 @@ export class AuthService {
     user = await this.prisma.user.findUnique({ where: { id: user.id } });
     if (!user || !user.isActive) throw new UnauthorizedException('Invalid credentials');
 
-    const lockoutKey = user.username;
+    const lockoutKey = user.username.toLowerCase();
 
     // An existing lock decides first, on the server clock. A lock past its expiry is removed here (and audited) and sign-in proceeds.
     if (await this.accountLocks.getActive(user.id)) {
@@ -99,7 +101,8 @@ export class AuthService {
       this.logger.warn(`Failed login attempt ${attempt} for ${lockoutKey} from ${ipAddress}`);
       if (attempt >= policy.maxAttempts) {
         await this.accountLocks.lock(user, attempt, policy.durationMinutes, ipAddress, userAgent);
-        await this.redisService.resetLoginAttempts(lockoutKey); // the lock record now carries the state
+        // The counter is kept for as long as the lock, so that further tries are counted like those for an unknown name.
+        await this.redisService.restartLoginAttemptsWindow(lockoutKey, windowSeconds);
         throw this.lockedMessage(policy.durationMinutes);
       }
       throw new UnauthorizedException('Invalid credentials');

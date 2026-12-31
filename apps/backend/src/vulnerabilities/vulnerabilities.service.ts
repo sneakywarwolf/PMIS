@@ -176,7 +176,8 @@ export class VulnerabilitiesService {
 
   async createChangeRequest(vulnerabilityId: string, data: any, requesterId: string) {
     const vuln = await this.prisma.vulnerability.findUnique({ where: { id: vulnerabilityId } });
-    if (!vuln || !vuln.isActive) {
+    // Only a published entry: the reply carries the record's content, which is private to its requester until then.
+    if (!vuln || !vuln.isActive || vuln.status !== VulnerabilityStatus.APPROVED) {
       throw new NotFoundException('Vulnerability not found');
     }
 
@@ -775,7 +776,7 @@ export class VulnerabilitiesService {
     // Neutralize CSV/formula injection — a leading =, +, -, @, tab, or CR is
     // interpreted as a formula by Excel/Sheets when the file is reopened.
     if (/^[=+\-@\t\r]/.test(value)) value = `'${value}`;
-    const needsQuotes = /[",\n]/.test(value);
+    const needsQuotes = /[",\r\n]/.test(value);
     const escaped = value.replace(/"/g, '""');
     return needsQuotes ? `"${escaped}"` : escaped;
   }

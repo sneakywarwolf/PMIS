@@ -1341,10 +1341,13 @@ export class DocxManipulatorService {
     // caching stale offsets) so multiple placeholders sharing a single run
     // (e.g. "{Start Date} to {End Date}" typed as one run) resolve
     // correctly instead of one replacement overwriting another.
+    // The search resumes after what was just inserted: text from a finding or a scan is data, not template syntax.
+    let from = 0;
     for (let guard = 0; guard < 100; guard++) {
       const spans = this.getParagraphRunSpans(para);
       const fullText = spans.map((s) => s.text).join('');
       const re = new RegExp(this.PLACEHOLDER_RE);
+      re.lastIndex = from;
       let m: RegExpExecArray | null;
       let target: { start: number; end: number; value: string } | null = null;
       while ((m = re.exec(fullText))) {
@@ -1358,6 +1361,7 @@ export class DocxManipulatorService {
         }
       }
       if (!target) break; // nothing left to resolve — remaining placeholders stay literal
+      from = target.start + target.value.length;
 
       const overlapping = spans.filter((s) => s.start < target!.end && s.end > target!.start);
       if (overlapping.length === 0) break;

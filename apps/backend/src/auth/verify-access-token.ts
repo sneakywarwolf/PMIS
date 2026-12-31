@@ -14,6 +14,7 @@ export type AuthUser = {
   isForcePasswordChange: boolean;
   /** Generation of the session making this request (see RedisService.getSessionGeneration). */
   sessionGeneration: number;
+  sessionId?: string;
 };
 
 /**
@@ -72,7 +73,22 @@ export async function verifyAccessToken(
   if (payload.sessionId && touchTtlSeconds) {
     await redis.touchSessionActivity(payload.sessionId, await touchTtlSeconds());
   }
-  return { ...user, sessionGeneration } as AuthUser;
+  return { ...user, sessionGeneration, sessionId: payload.sessionId } as AuthUser;
+}
+
+/**
+ * For a connection that outlives its handshake: the account and the session it was opened with must still stand.
+ * Returns the current role, or null once the user was deactivated, reset, signed out or signed in elsewhere.
+ */
+export async function currentRole(
+  session: { id: string; sessionId?: string; sessionGeneration: number },
+  redis: RedisService,
+  prisma: PrismaService,
+): Promise<string | null> {
+  if (session.sessionGeneration !== (await redis.getSessionGeneration(session.id))) return null;
+  if (session.sessionId && (await redis.getActiveSession(session.id)) !== session.sessionId) return null;
+  const user = await prisma.user.findUnique({ where: { id: session.id }, select: { role: true, isActive: true, isForcePasswordChange: true } });
+  return user?.isActive && !user.isForcePasswordChange ? user.role : null;
 }
 
 export function accessTokenFromCookieHeader(header?: string): string | undefined {

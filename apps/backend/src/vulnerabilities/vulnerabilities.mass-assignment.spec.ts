@@ -73,7 +73,7 @@ describe('vulnerability library: content types and sizes', () => {
 describe('vulnerability change requests are validated when filed (they are applied as is on approval)', () => {
   it('rejects a wrong type and keeps only content fields', async () => {
     const prisma: any = {
-      vulnerability: { findUnique: jest.fn().mockResolvedValue({ id: 'v1', isActive: true, name: 'n' }) },
+      vulnerability: { findUnique: jest.fn().mockResolvedValue({ id: 'v1', isActive: true, status: 'APPROVED', name: 'n' }) },
       user: { findUnique: jest.fn().mockResolvedValue({ assignedTlId: null }), findMany: jest.fn().mockResolvedValue([]) },
       vulnerabilityChangeRequest: { create: jest.fn(async ({ data }: any) => ({ id: 'c1', ...data })) },
     };

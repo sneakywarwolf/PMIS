@@ -1,6 +1,9 @@
 import { EasterEggGateway, MAX_TEXT, EVENTS_PER_SECOND } from './easter-egg.gateway';
 
+const mockRevoked = new Set<string>();
+
 jest.mock('../auth/verify-access-token', () => ({
+  currentRole: jest.fn(async (session: { id: string }) => (mockRevoked.has(session.id) ? null : 'ADMIN')),
   authenticateSocket: jest.fn(async (cookie?: string) => {
     if (cookie === 'access_token=admin') return { id: 'a1', username: 'admin', fullName: 'Ada', role: 'ADMIN' };
     if (cookie === 'access_token=admin2') return { id: 'a2', username: 'admin2', fullName: null, role: 'ADMIN' };
@@ -27,6 +30,7 @@ describe('EasterEggGateway', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    mockRevoked.clear();
     gw = new EasterEggGateway({} as any, {} as any, {} as any);
     adminEmit = jest.fn();
     gw.server = { to: jest.fn(() => ({ emit: adminEmit })) } as any;
@@ -65,7 +69,7 @@ describe('EasterEggGateway', () => {
       expect.objectContaining({ id: user.id, name: 'Tim', role: 'TEAM_LEAD', stage: 'terminal', attempts: 3, max: 40, admin: null, mode: 'AUTO' }),
     ]);
     expect(Object.keys(payload.sessions[0]).sort()).toEqual(['admin', 'attempts', 'id', 'lastActive', 'max', 'mode', 'name', 'role', 'stage']);
-    jest.advanceTimersByTime(600);
+    await jest.advanceTimersByTimeAsync(600);
     expect(gw.server.to).toHaveBeenCalledWith('admins');
   });
 
@@ -87,7 +91,7 @@ describe('EasterEggGateway', () => {
 
     expect(gw.connect(admin, { sessionId: user.id })).toEqual({ ok: true });
     expect(user.emit).toHaveBeenCalledWith('ee:admin', { connected: true, mode: 'AUTO' });
-    gw.line(user, { kind: 'in', text: 'after' });
+    await gw.line(user, { kind: 'in', text: 'after' });
     expect(admin.emit).toHaveBeenCalledWith('ee:mirror', { sessionId: user.id, kind: 'in', text: 'after' });
     expect(adminEmit).not.toHaveBeenCalledWith('ee:mirror', expect.anything());
   });
@@ -146,11 +150,45 @@ describe('EasterEggGateway', () => {
     const { admin, user } = await setup();
     gw.connect(admin, { sessionId: user.id });
     admin.emit.mockClear();
-    for (let i = 0; i < 50; i++) gw.line(user, { kind: 'in', text: `m${i}` });
+    await Promise.all(Array.from({ length: 50 }, (_, i) => gw.line(user, { kind: 'in', text: `m${i}` })));
     // join() already spent one event in this window
     expect(admin.emit.mock.calls.length).toBe(EVENTS_PER_SECOND - 1);
     jest.advanceTimersByTime(1100);
-    gw.line(user, { kind: 'in', text: 'later' });
+    await gw.line(user, { kind: 'in', text: 'later' });
     expect(admin.emit).toHaveBeenLastCalledWith('ee:mirror', expect.objectContaining({ text: 'later' }));
+  });
+
+  it('closes an admin socket whose account or session no longer stands, and sends it nothing more', async () => {
+    const { admin, user } = await setup();
+    admin.leave = jest.fn();
+    gw.connect(admin, { sessionId: user.id });
+    admin.emit.mockClear();
+    mockRevoked.add('a1');
+
+    await gw.line(user, { kind: 'in', text: 'secret' });
+    expect(admin.emit).not.toHaveBeenCalledWith('ee:mirror', expect.anything());
+    expect(admin.disconnect).toHaveBeenCalledWith(true);
+    expect(admin.leave).toHaveBeenCalledWith('admins');
+    expect(user.emit).toHaveBeenLastCalledWith('ee:admin', { connected: false, mode: 'AUTO' });
+    expect(gw.connect(admin, { sessionId: user.id })).toEqual({ ok: false, error: 'forbidden' });
+  });
+
+  it('checks an admin before each event it sends', async () => {
+    const admin = sock('access_token=admin');
+    let middleware: any;
+    admin.use = jest.fn((fn: any) => (middleware = fn));
+    await connect(admin);
+
+    const allowed = jest.fn();
+    middleware(['ee:list'], allowed);
+    await gw.revalidate(admin);
+    expect(allowed).toHaveBeenCalled();
+
+    mockRevoked.add('a1');
+    const refused = jest.fn();
+    middleware(['ee:list'], refused);
+    await gw.revalidate(admin);
+    expect(refused).not.toHaveBeenCalled();
+    expect(admin.disconnect).toHaveBeenCalledWith(true);
   });
 });

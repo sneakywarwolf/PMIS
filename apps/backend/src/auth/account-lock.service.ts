@@ -9,6 +9,8 @@ export const LOCK_REASON = 'TOO_MANY_FAILED_LOGINS';
 const GRACE_MS = 60 * 60 * 1000;
 
 export interface LockRecord {
+  /** The sign-in attempt counter to clear when this lock expires. */
+  counterKey?: string;
   userId: string;
   reason: string;
   lockedAt: string; // ISO, generated here on the server
@@ -53,6 +55,7 @@ export class AccountLockService {
       lockedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + durationMinutes * 60_000).toISOString(),
       attempts,
+      counterKey: user.username.toLowerCase(),
     };
     const created = await this.redis.createAccountLock(user.id, JSON.stringify(record), durationMinutes * 60_000 + GRACE_MS);
     if (!created) return; // another request locked it first
@@ -80,6 +83,7 @@ export class AccountLockService {
 
   private async expire(record: LockRecord): Promise<void> {
     if (!(await this.redis.deleteAccountLock(record.userId))) return; // someone else already removed it
+    if (record.counterKey) await this.redis.resetLoginAttempts(record.counterKey); // a full set of attempts again
     await this.audit.log({
       actorId: record.userId,
       action: 'ACCOUNT_LOCK_EXPIRED',
@@ -123,7 +127,7 @@ export class AccountLockService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true } });
     if (!user) throw new NotFoundException('User not found');
     if (!(await this.redis.deleteAccountLock(userId))) throw new NotFoundException('This account is not temporarily locked');
-    await this.redis.resetLoginAttempts(user.username);
+    await this.redis.resetLoginAttempts(user.username.toLowerCase());
     await this.audit.log({
       actorId: adminId,
       action: 'ACCOUNT_UNLOCKED',

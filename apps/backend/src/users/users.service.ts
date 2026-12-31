@@ -1,3 +1,4 @@
+import { assertCan } from '../common/permissions';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -55,6 +56,11 @@ export class UsersService {
 
     if (requestingUser.role === UserRole.TEAM_LEAD || requestingUser.role === UserRole.AVP) {
       where.assignedTlId = requestingUser.id;
+    } else if (requestingUser.role !== UserRole.ADMIN) {
+      // A Tester granted users.list sees their own team. Without a Team Lead that is only themselves: filtering on
+      // "no lead" would list every unassigned account, Admins included.
+      const lead = requestingUser.assignedTlId;
+      where.AND = lead ? { OR: [{ id: requestingUser.id }, { id: lead }, { assignedTlId: lead }] } : { id: requestingUser.id };
     }
 
     const users = await this.prisma.user.findMany({
@@ -109,6 +115,9 @@ export class UsersService {
       if (user.role !== UserRole.TESTER || user.assignedTlId !== requestingUser.id) {
         throw new NotFoundException('User not found');
       }
+    } else if (requestingUser.role !== UserRole.ADMIN && user.id !== requestingUser.id) {
+      const lead = requestingUser.assignedTlId;
+      if (!lead || (user.id !== lead && user.assignedTlId !== lead)) throw new NotFoundException('User not found');
     }
 
     return user;
@@ -207,6 +216,10 @@ export class UsersService {
     }
     assertMayManageTarget(actorRole, adminId, user);
     assertMayAssignRole(actorRole, dto.role);
+    // Turning an account on or off is its own permission, also when it arrives as part of an edit.
+    if (dto.isActive !== undefined && dto.isActive !== user.isActive) {
+      assertCan({ role: actorRole }, dto.isActive ? 'users.activate' : 'users.deactivate');
+    }
     if (actorRole !== UserRole.ADMIN && dto.assignedTlId !== undefined && dto.assignedTlId !== adminId) {
       throw new ForbiddenException('You can only keep Testers in your own team.');
     }
@@ -707,7 +720,7 @@ export class UsersService {
     // Neutralize CSV/formula injection — a leading =, +, -, @, tab, or CR is
     // interpreted as a formula by Excel/Sheets when the file is reopened.
     if (/^[=+\-@\t\r]/.test(value)) value = `'${value}`;
-    const needsQuotes = /[",\n]/.test(value);
+    const needsQuotes = /[",\r\n]/.test(value);
     const escaped = value.replace(/"/g, '""');
     return needsQuotes ? `"${escaped}"` : escaped;
   }

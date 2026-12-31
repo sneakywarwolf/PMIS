@@ -86,8 +86,9 @@ export class DashboardService {
     const rows = candidateRows.filter((r) => owningTlId(r) === tlId).filter(isCompletedProjectRow);
 
     const base = buildCompletionStats(rows, granularity);
+    // Another team: counts to compare with, not the names of the work they did.
     if (!includeMembers) {
-      return base;
+      return { ...base, portfolio: [] };
     }
 
     const members = testers.map((tester) => {

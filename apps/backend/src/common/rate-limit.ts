@@ -8,15 +8,19 @@ const WINDOW_MS = 60_000;
 
 // Expensive endpoints (file imports, template/report generation) get an extra, much smaller per-user budget.
 const HEAVY = [
-  /^POST \/findings\/((nessus|fortify)\/(preview|import)|import(\/preview)?|upload-poc-image)$/,
-  /^POST \/projects\/[^/]+\/(nmap-import|site-map|export)$/,
-  /^POST \/projects\/import$/,
-  /^POST \/reports\/(generate|templates(\/bulk\/(preview|import))?)$/,
-  /^GET \/reports\/issue-log\/[^/]+$/,
-  /^GET \/vulnerabilities\/export$/,
-  /^POST \/(users|vulnerabilities)\/bulk-upload$/,
+  /^POST \/findings\/((nessus|fortify)\/(preview|import)|import(\/preview)?|upload-poc-image)$/i,
+  /^POST \/projects\/[^/]+\/(nmap-import|site-map|export)$/i,
+  /^POST \/projects\/import$/i,
+  /^POST \/reports\/(generate|templates(\/bulk\/(preview|import))?)$/i,
+  /^GET \/reports\/issue-log\/[^/]+$/i,
+  /^GET \/vulnerabilities\/export$/i,
+  /^POST \/(users|vulnerabilities)\/bulk-upload$/i,
 ];
-export const isHeavyRoute = (method: string, path: string) => HEAVY.some((re) => re.test(`${method} ${path}`));
+/** The router ignores case and a trailing slash, and answers HEAD with the GET handler, so this does too. */
+export const isHeavyRoute = (method: string, path: string) => {
+  const asked = `${method === 'HEAD' ? 'GET' : method} ${path.replace(/(?<!\/)\/+$/, '')}`;
+  return HEAVY.some((re) => re.test(asked));
+};
 
 // ponytail: fixed window allows up to 2x burst across a window edge; switch to sliding window if that matters.
 export async function rateLimit(

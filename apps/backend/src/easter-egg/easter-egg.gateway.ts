@@ -13,7 +13,7 @@ import { JwtService } from '@nestjs/jwt';
 import { hardenEngineHeaders } from '../common/engine-headers';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { authenticateSocket } from '../auth/verify-access-token';
+import { authenticateSocket, currentRole } from '../auth/verify-access-token';
 
 type Stage = 'restricted' | 'terminal' | 'revealed';
 type Mode = 'AUTO' | 'MANUAL';
@@ -54,6 +54,7 @@ export class EasterEggGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
   private readonly sessions = new Map<string, Session>();
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
+  private admins = new Set<Socket>();
 
   constructor(
     private jwtService: JwtService,
@@ -73,15 +74,44 @@ export class EasterEggGateway implements OnGatewayInit, OnGatewayConnection, OnG
     const user = await authenticateSocket(client.handshake.headers.cookie, this.jwtService, this.redisService, this.prismaService);
     if (!user) return false;
     client.data.user = { id: user.id, name: user.fullName || user.username, role: user.role };
+    client.data.session = { id: user.id, sessionId: user.sessionId, sessionGeneration: user.sessionGeneration };
     return true;
   }
 
   handleConnection(client: Socket) {
     if (!client.data.user) return client.disconnect(true);
-    if (client.data.user.role === 'ADMIN') client.join('admins');
+    if (client.data.user.role !== 'ADMIN') return;
+    client.join('admins');
+    this.admins.add(client);
+    // Checked before each of an admin's events: the role was read at the handshake, which may be hours old.
+    client.use?.((_packet, next) => void this.revalidate(client).then((ok) => ok && next()));
+  }
+
+  /** False, and the socket is closed, once its owner is no longer an admin on the session it connected with. */
+  revalidate(client: Socket): Promise<boolean> {
+    // One check at a time per socket, so that answers (and the lines and events waiting on them) stay in order.
+    const next = (client.data.checking ?? Promise.resolve()).then(() => this.check(client));
+    client.data.checking = next;
+    return next;
+  }
+
+  private async check(client: Socket): Promise<boolean> {
+    // Fails closed, and never rejects: this is also called from a timer, where a rejection would end the process.
+    try {
+      if ((await currentRole(client.data.session, this.redisService, this.prismaService)) === 'ADMIN') return true;
+    } catch {
+      // treated as no longer an admin
+    }
+    client.data.user = undefined;
+    this.admins.delete(client);
+    client.leave?.('admins');
+    for (const s of this.sessions.values()) if (s.admin?.id === client.id) this.release(s);
+    client.disconnect(true);
+    return false;
   }
 
   handleDisconnect(client: Socket) {
+    this.admins.delete(client);
     const own = this.sessions.get(client.id);
     if (own) {
       this.sessions.delete(client.id);
@@ -118,7 +148,11 @@ export class EasterEggGateway implements OnGatewayInit, OnGatewayConnection, OnG
     const text = cleanText(body?.text);
     if (text === null || !LINE_KINDS.has(body?.kind)) return;
     s.lastActive = Date.now();
-    s.admin.emit('ee:mirror', { sessionId: client.id, kind: body.kind, text });
+    const admin = s.admin;
+    // The user's lines go to the admin without the admin sending anything, so the check is made here too.
+    return this.revalidate(admin).then((ok) => {
+      if (ok && s.admin === admin) admin.emit('ee:mirror', { sessionId: client.id, kind: body.kind, text });
+    });
   }
 
   // ---- admin side ----
@@ -222,7 +256,8 @@ export class EasterEggGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
   private scheduleBroadcast() {
     if (this.broadcastTimer) return;
-    this.broadcastTimer = setTimeout(() => {
+    this.broadcastTimer = setTimeout(async () => {
+      await Promise.all([...this.admins].map((a) => this.revalidate(a)));
       this.broadcastTimer = null;
       this.server?.to('admins').emit('ee:sessions', this.snapshot());
     }, BROADCAST_MS);
