@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.14
+
+- Security: the backend's `js-yaml` is updated to 4.3.3 ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j), resource exhaustion).
+
 ## 1.1.13
 
 - Fix: creating a finding without tester notes (through the API) returned a server error.
