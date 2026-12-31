@@ -257,6 +257,30 @@
     </ul>
   </section>
 
+  <section id="asv-templates">
+    <h2>ASV templates</h2>
+    <p>ASV has two Word reports. The file name of a template must contain <code>Executive-Report</code> or <code>Technical-Report</code>, and one of each can be active. Excel is not offered. See <a href="user-guide.html#asv">ASV projects</a> for the scan files.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Placeholder</th><th>Prints</th></tr></thead>
+      <tbody>
+        <tr><td><code class="ph">{ASV IP and Domain}</code> <code class="ph">{ASV Pass Fail}</code></td><td>Part 2: the row repeats per scanned host, with its result.</td></tr>
+        <tr><td><code class="ph">{ASV Domain Name}</code> <code class="ph">{ASV Associated IPs}</code></td><td>Scope: the row repeats per host.</td></tr>
+        <tr><td><code class="ph">{ASV High Pass}</code> <code class="ph">{ASV High Fail}</code> <code class="ph">{ASV High Total}</code></td><td>Counts per severity; also with Medium, Low and Info.</td></tr>
+        <tr><td><code class="ph">{ASV Total Pass}</code> <code class="ph">{ASV Total Fail}</code> <code class="ph">{ASV Total Count}</code></td><td>Overall counts.</td></tr>
+        <tr><td><code class="ph">{ASV Hosts Active}</code> <code class="ph">{ASV Inactive Hosts}</code> <code class="ph">{ASV Excluded Count}</code></td><td>Hosts that answered, hosts that did not, and the number excluded.</td></tr>
+        <tr><td><code class="ph">{ASV Expiry Date}</code></td><td>The project&rsquo;s end date plus 90 days.</td></tr>
+        <tr><td><code class="ph">{ASV SPOC Contact}</code> <code class="ph">{ASV City}</code> <code class="ph">{ASV State Province}</code> <code class="ph">{ASV ZIP}</code> <code class="ph">{ASV Country}</code> <code class="ph">{ASV Client URL}</code> <code class="ph">{ASV Hosts in Account}</code></td><td>Client details from the project form. N/A when empty.</td></tr>
+        <tr><td><code class="ph">{ASV Pass Fail}</code> <code class="ph">{ASV FQDN}</code> <code class="ph">{ASV Operating System}</code> <code class="ph">{ASV Vulnerability Type}</code> <code class="ph">{ASV Category}</code></td><td>Inside the findings tables, for each vulnerability.</td></tr>
+      </tbody>
+    </table></div>
+    <p>Some parts are filled by their place in the template, with no placeholder:</p>
+    <ul class="plain">
+      <li><strong>Host Comments:</strong> an empty two-row table after a paragraph that reads <em>Host Comments</em>.</li>
+      <li><strong>Part 3b and 3c:</strong> tables that begin with <em>Part 3b.</em> and <em>Part 3c.</em>, each with a last row of <code>-</code> or <code>NA</code>.</li>
+      <li><strong>Port version:</strong> the empty cell under the <em>Version</em> heading of the Nmap port table.</li>
+    </ul>
+  </section>
+
   <section id="upload">
     <h2>Uploading and activating (Admin)</h2>
     <ol class="plain">

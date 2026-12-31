@@ -60,6 +60,7 @@ export const ATTACHMENT_FORMATS: AttachmentFormat[] = [
   f('nmap', 'xml', 'Nmap XML (.xml)', 25, 100),
   f('nmap', 'txt', 'Nmap text output (.txt)', 25, 100),
   f('nmap', 'nmap', 'Nmap output (.nmap)', 25, 100),
+  f('nmap', 'csv', 'Qualys Open Services report (.csv)', 25, 100),
   f('scope', 'txt', 'Text list (.txt)', 25, 100),
   f('scope', 'csv', 'CSV file', 25, 100),
   f('scope', 'xlsx', 'Excel workbook (.xlsx)', 25, 100),

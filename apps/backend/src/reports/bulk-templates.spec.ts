@@ -70,6 +70,11 @@ describe('bulk template upload', () => {
     expect([...conflictingPaths([t('a', ['WEB']), t('b', ['WEB', 'API']), t('c', ['MOBILE'])])]).toEqual(['a', 'b']);
   });
 
+  it('does not treat the ASV Executive and Technical templates as replacing each other', () => {
+    const t = (path: string) => ({ path, category: 'ASV' as const, subTypes: ['NETWORK' as const], reportFormat: 'WORD' as const });
+    expect([...conflictingPaths([t('ASV/Executive-Report.docx'), t('ASV/Technical-Report.docx')])]).toEqual([]);
+  });
+
   const actor = { id: 'u', ipAddress: 'i', userAgent: 'a' };
   const options = { activate: true, effectiveFrom: new Date('2026-01-01') };
 

@@ -4,7 +4,7 @@
  * template is deleted, unless it also serves other Testing Types, which it keeps.
  */
 export type Upload = { path: string; reportFormat: string; category: string | null; subTypes: string[] };
-export type Active = { name: string; category: string; reportFormat: string; subType: string; extraSubTypes?: string[] | null };
+export type Active = { name: string; category: string; reportFormat: string; subType: string; extraSubTypes?: string[] | null; variant?: string | null };
 export type Choice = 'approve' | 'draft' | 'skip' | '';
 export type Row = {
   path: string;
@@ -14,13 +14,16 @@ export type Row = {
   rivals: string[];
 };
 
-const overlaps = (a: Upload, b: Upload) => a.category === b.category && a.reportFormat === b.reportFormat && a.subTypes.some((s) => b.subTypes.includes(s));
+// ASV keeps an Executive and a Technical template active side by side; the server tells them apart by file name.
+const variantOf = (u: Upload) => (u.category !== 'ASV' ? null : /executive[\s_-]*report/i.test(u.path) ? 'EXECUTIVE' : /technical[\s_-]*report/i.test(u.path) ? 'TECHNICAL' : null);
+
+const overlaps = (a: Upload, b: Upload) => a.category === b.category && variantOf(a) === variantOf(b) && a.reportFormat === b.reportFormat && a.subTypes.some((s) => b.subTypes.includes(s));
 
 export function planApproval(uploads: Upload[], active: Active[]): Row[] {
   return uploads.map((upload) => ({
     path: upload.path,
     replaces: active
-      .filter((t) => t.category === upload.category && t.reportFormat === upload.reportFormat)
+      .filter((t) => t.category === upload.category && t.reportFormat === upload.reportFormat && (t.variant ?? null) === variantOf(upload))
       .map((t) => {
         const covered = [t.subType, ...(t.extraSubTypes ?? [])];
         return { name: t.name, loses: covered.filter((s) => upload.subTypes.includes(s)), keeps: covered.filter((s) => !upload.subTypes.includes(s)) };

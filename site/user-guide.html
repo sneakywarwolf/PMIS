@@ -142,6 +142,24 @@
     </ul>
   </section>
 
+  <section id="asv">
+    <h2>ASV projects (PCI external scans)</h2>
+    <p>An ASV report is built from the Qualys scan files, so ASV projects have no findings to add by hand and are not asked for Testing Limitation.</p>
+    <ol class="plain">
+      <li>Create a project with the <em>ASV</em> compliance category (testing type Network) and fill in the client details.</li>
+      <li>On the project page, choose <strong>Upload scan CSV</strong> (required, up to 10&nbsp;MB): the Qualys PCI scan results downloaded as CSV, unedited. The Open Services and Asset reports are not accepted.</li>
+      <li>Optionally choose <strong>Upload Qualys Technical Report (PDF)</strong> (up to 20&nbsp;MB): the Qualys <em>PCI Technical Report</em> of the same scan, not the Executive Report or a scanned copy. It adds each host&rsquo;s applicable patches to Host Comments and fills Part 3b and 3c.</li>
+      <li>Choose <strong>Preview Parts 2, 3a, 3b, 3c</strong> to check the component results, the vulnerabilities and the notes.</li>
+      <li>Generate the <strong>Executive report</strong> or the <strong>Technical report</strong>. Both of one scan carry the same document version.</li>
+    </ol>
+    <p>A PDF is accepted only if it matches the CSV: the hosts scanned, the hosts not active, the failing hosts, the number of failing vulnerabilities and the scan date. A refused file says why. Replacing the CSV removes the PDF, so upload it again.</p>
+    <ul class="plain">
+      <li><strong>Pass or Fail</strong> comes from the scan: a vulnerability fails when its CVSS score is 4.0 or higher, or Qualys marks it <em>PCI Vuln</em>. The project is <em>Non-Compliant</em> if anything fails.</li>
+      <li><strong>Hosts not active</strong> in the scan are listed in the report.</li>
+      <li><strong>Port versions</strong> come from Nmap. Import Nmap results run with <code>-sV</code>; ports without a version print <em>N/A</em>.</li>
+    </ul>
+  </section>
+
   <section>
     <h2>SCR (Secure Code Review) projects</h2>
     <p>SCR is a Testing Type (Platform) that uses the same project fields as a Cert-In Application project. Two imports are available on its Findings page:</p>

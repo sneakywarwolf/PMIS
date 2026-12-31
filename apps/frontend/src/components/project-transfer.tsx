@@ -66,7 +66,7 @@ export function ExportProjectButton({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={secondary} title="Export this project, its findings and PoC images"><Download className="w-4 h-4" /> Export</button>
+      <button type="button" onClick={() => setOpen(true)} className={secondary} title="Export this project, its findings and PoC images"><Upload className="w-4 h-4" /> Project Export</button>
       <PassphraseDialog open={open} title="Export project" action="Export" onClose={() => setOpen(false)} onSubmit={run}
         hint="The file holds the client's findings and evidence. A passphrase (8 characters or more) encrypts it; without one, anyone with the file can read it." />
     </>
