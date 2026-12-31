@@ -13,7 +13,11 @@ function loadPreferences(file) {
   try { stored = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet, or unreadable: defaults */ }
   return { ...DEFAULTS, ...stored, autoBackup: { ...DEFAULTS.autoBackup, ...stored.autoBackup } };
 }
-const savePreferences = (file, preferences) => fs.writeFileSync(file, JSON.stringify(preferences, null, 2), { mode: 0o600 });
+// Written beside the old file and renamed over it: stopped half way, the old settings are still there, not half a file.
+const savePreferences = (file, preferences) => {
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(preferences, null, 2), { mode: 0o600 });
+  fs.renameSync(`${file}.tmp`, file);
+};
 
 function backupDue(auto, now = Date.now()) {
   const every = { daily: DAY, weekly: 7 * DAY }[auto.frequency];

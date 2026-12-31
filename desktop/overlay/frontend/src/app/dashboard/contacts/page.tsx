@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { PhoneInput } from '@/components/phone-input';
-import { api } from '@/contexts/auth-context';
+import { api, useAuth } from '@/contexts/auth-context';
 import { useToast } from '@/components/toast-provider';
 
 type Person = { id?: string; fullName: string; designation: string; phone: string; email: string };
@@ -54,6 +54,7 @@ async function save(role: 'AVP' | 'TEAM_LEAD', p: Person, managerId?: string): P
 
 export default function ReportContactsPage() {
   const toast = useToast();
+  const { refreshUser } = useAuth();
   const [contacts, setContacts] = useState<Contacts | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -74,6 +75,8 @@ export default function ReportContactsPage() {
       const managerId = await save('AVP', contacts.manager);
       await save('TEAM_LEAD', contacts.lead, managerId);
       setContacts(await load());
+      // The menu shows your name.
+      await refreshUser();
       setMessage({ ok: true, text: 'Saved. New reports use these details.' });
       toast('Report contacts saved');
     } catch (e: any) {

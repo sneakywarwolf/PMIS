@@ -329,7 +329,7 @@ export default function UsersPage() {
 
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-        <input
+        <input aria-label="Search users"
           type="text"
           placeholder="Search users..."
           value={search}
@@ -453,14 +453,14 @@ export default function UsersPage() {
             <h2 className="text-lg font-semibold text-white mb-4">Add New User</h2>
             <form onSubmit={handleCreateUser} className="space-y-4">
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Username</label>
-                <input type="text" required value={newUser.username}
+                <label htmlFor="f-users-username" className="block text-sm text-gray-300 mb-1">Username</label>
+                <input id="f-users-username" type="text" required value={newUser.username}
                   onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
               </div>
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Email</label>
-                <input type="email" required value={newUser.email}
+                <label htmlFor="f-users-email" className="block text-sm text-gray-300 mb-1">Email</label>
+                <input id="f-users-email" type="email" required value={newUser.email}
                   onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
               </div>
@@ -468,8 +468,8 @@ export default function UsersPage() {
                 A random temporary password is generated and shown once after creation. The user must change it on first login.
               </div>
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Full Name</label>
-                <input type="text" value={newUser.fullName}
+                <label htmlFor="f-users-full-name" className="block text-sm text-gray-300 mb-1">Full Name</label>
+                <input id="f-users-full-name" type="text" value={newUser.fullName}
                   onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
               </div>
@@ -479,15 +479,15 @@ export default function UsersPage() {
                   <PhoneInput value={newUser.phone} onChange={(phone) => setNewUser({ ...newUser, phone })} />
                 </div>
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Designation</label>
-                  <input type="text" value={newUser.designation}
+                  <label htmlFor="f-users-designation" className="block text-sm text-gray-300 mb-1">Designation</label>
+                  <input id="f-users-designation" type="text" value={newUser.designation}
                     onChange={(e) => setNewUser({ ...newUser, designation: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
                 </div>
               </div>
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Role</label>
-                <select value={newUser.role}
+                <label htmlFor="f-users-role" className="block text-sm text-gray-300 mb-1">Role</label>
+                <select id="f-users-role" value={newUser.role}
                   onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700">
                   <option value="TESTER">Tester</option>
@@ -498,8 +498,8 @@ export default function UsersPage() {
               </div>
               {newUser.role === 'TESTER' && (
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Assigned Team Lead</label>
-                  <select value={newUser.assignedTlId}
+                  <label htmlFor="f-users-assigned-team-lead" className="block text-sm text-gray-300 mb-1">Assigned Team Lead</label>
+                  <select id="f-users-assigned-team-lead" value={newUser.assignedTlId}
                     onChange={(e) => setNewUser({ ...newUser, assignedTlId: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700">
                     <option value="">Select Team Lead</option>
@@ -510,8 +510,8 @@ export default function UsersPage() {
                 </div>
               )}
               <div>
-                <label className="block text-sm text-gray-300 mb-1">Manager</label>
-                <select value={newUser.managerId}
+                <label htmlFor="f-users-manager" className="block text-sm text-gray-300 mb-1">Manager</label>
+                <select id="f-users-manager" value={newUser.managerId}
                   onChange={(e) => setNewUser({ ...newUser, managerId: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700">
                   <option value="">None</option>
@@ -550,22 +550,22 @@ export default function UsersPage() {
             <form onSubmit={handleUpdateUser} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Full Name</label>
-                  <input type="text" value={editingUser.fullName || ''}
+                  <label htmlFor="f-users-full-name-2" className="block text-sm text-gray-300 mb-1">Full Name</label>
+                  <input id="f-users-full-name-2" type="text" value={editingUser.fullName || ''}
                     onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
                 </div>
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Username</label>
-                  <input type="text" required value={editingUser.username}
+                  <label htmlFor="f-users-username-2" className="block text-sm text-gray-300 mb-1">Username</label>
+                  <input id="f-users-username-2" type="text" required value={editingUser.username}
                     onChange={(e) => setEditingUser({ ...editingUser, username: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Email</label>
-                  <input type="email" required value={editingUser.email}
+                  <label htmlFor="f-users-email-2" className="block text-sm text-gray-300 mb-1">Email</label>
+                  <input id="f-users-email-2" type="email" required value={editingUser.email}
                     onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
                 </div>
@@ -576,8 +576,8 @@ export default function UsersPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Role</label>
-                  <select value={editingUser.role}
+                  <label htmlFor="f-users-role-2" className="block text-sm text-gray-300 mb-1">Role</label>
+                  <select id="f-users-role-2" value={editingUser.role}
                     onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700">
                     <option value="TESTER">Tester</option>
@@ -587,16 +587,16 @@ export default function UsersPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Designation</label>
-                  <input type="text" value={editingUser.designation || ''}
+                  <label htmlFor="f-users-designation-2" className="block text-sm text-gray-300 mb-1">Designation</label>
+                  <input id="f-users-designation-2" type="text" value={editingUser.designation || ''}
                     onChange={(e) => setEditingUser({ ...editingUser, designation: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Team Lead</label>
-                  <select value={editingUser.assignedTlId || ''}
+                  <label htmlFor="f-users-team-lead" className="block text-sm text-gray-300 mb-1">Team Lead</label>
+                  <select id="f-users-team-lead" value={editingUser.assignedTlId || ''}
                     onChange={(e) => setEditingUser({ ...editingUser, assignedTlId: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700">
                     <option value="">None</option>
@@ -606,8 +606,8 @@ export default function UsersPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1">Manager</label>
-                  <select value={editingUser.managerId || ''}
+                  <label htmlFor="f-users-manager-2" className="block text-sm text-gray-300 mb-1">Manager</label>
+                  <select id="f-users-manager-2" value={editingUser.managerId || ''}
                     onChange={(e) => setEditingUser({ ...editingUser, managerId: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700">
                     <option value="">None</option>

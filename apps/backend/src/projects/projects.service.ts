@@ -1,4 +1,5 @@
 import { asksAboutAiFeatures } from '../common/ai-features';
+import { checkScope } from './scope-check';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { VULN_INCLUDE, withVulnerability, bySeverityScore } from '../common/finding-vulnerability.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -105,7 +106,7 @@ export class ProjectsService {
   async findAll(user: User) {
     const where = projectAccessWhere(user);
 
-    return this.prisma.project.findMany({
+    const projects = await this.prisma.project.findMany({
       where,
       include: {
         tester: {
@@ -120,9 +121,15 @@ export class ProjectsService {
         _count: {
           select: { findings: true },
         },
+        findings: { select: { affectedInstances: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+    // The list only says how many findings point outside the scope; the findings themselves are not sent with it.
+    return projects.map(({ findings, ...project }) => ({
+      ...project,
+      scopeMismatches: checkScope(project, findings ?? []).outside.filter((o) => o.length > 0).length,
+    }));
   }
 
   async findOne(id: string, user: User) {
@@ -154,15 +161,18 @@ export class ProjectsService {
       orderBy: { changedAt: 'asc' },
       select: { id: true, field: true, oldValue: true, newValue: true, changedByName: true, changedAt: true },
     });
+    const scope = checkScope(result, result.findings);
+    const outside = new Map(result.findings.map((f, i) => [f.id, scope.outside[i]]));
     return {
       ...result,
+      scopeUnchecked: scope.unchecked,
       ...SiteMapImportService.preview(result.siteMap),
       nmapPorts: result.nmapPorts ? withPortIds(result.nmapPorts as any) : result.nmapPorts,
       ...(user.role !== UserRole.TESTER && { changes }),
       findings: result.findings
         .map(withVulnerability)
         .sort(bySeverityScore)
-        .map((f) => { const pocReadiness = findingPocReadiness(f, result.subType); return { ...f, pocComplete: pocReadiness === 'ready', pocReadiness }; }),
+        .map((f) => { const pocReadiness = findingPocReadiness(f, result.subType); return { ...f, pocComplete: pocReadiness === 'ready', pocReadiness, outOfScope: outside.get(f.id) ?? [] }; }),
     };
   }
 

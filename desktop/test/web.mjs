@@ -59,7 +59,7 @@ if ((await api(page, 'GET', '/projects/search')).status === 403) await ownPasswo
 await page.goto(`${site}/dashboard/projects`);
 let project;
 const projects = async () => (await call('GET', '/projects/search')).length;
-const openProjects = async () => { await page.goto(`${site}/dashboard/projects`); await page.getByRole('button', { name: 'Import' }).waitFor(); };
+const openProjects = async () => { await page.goto(`${site}/dashboard/projects`); await page.getByRole('button', { name: 'Import Project' }).waitFor(); };
 
 await check('a project with a finding', async () => {
   project = (await call('POST', '/projects', { name: 'Gateway', clientName: 'Zenith Pay', scope: 'https://z.test', startDate: '2026-02-02', category: 'VAPT', subType: 'WEB', complianceType: 'VAPT' })).id;
@@ -120,8 +120,8 @@ await check('pin, recent, and Ctrl+K finding search', async () => {
   await page.goto(`${site}/dashboard/projects/${project}`);
   await page.getByRole('button', { name: 'Export' }).waitFor();
   await openProjects();
-  await page.getByRole('button', { name: 'Pin Zenith Pay' }).first().click();
-  await page.getByRole('button', { name: 'Unpin Zenith Pay' }).first().waitFor();
+  await page.getByRole('button', { name: /^Pin .*Zenith Pay$/ }).first().click();
+  await page.getByRole('button', { name: /^Unpin .*Zenith Pay$/ }).first().waitFor();
   await page.keyboard.press('Control+k');
   await page.keyboard.type('quokka');
   await page.waitForTimeout(1500);
@@ -265,7 +265,7 @@ await check('a bulk import is still shown after leaving Reports and coming back'
   await page.getByText(/^Importing templates: [1-9]\d* of 96 done$/).waitFor({ timeout: 60_000 });
   // By the menu, not by address: a reload of the whole page would end what is being tested.
   await page.locator('nav a', { hasText: 'Projects' }).click();
-  await page.getByRole('button', { name: 'Import' }).waitFor();
+  await page.getByRole('button', { name: 'Import Project' }).waitFor();
   await page.locator('nav a', { hasText: 'Reports' }).click();
   await page.getByTestId('bulk-progress').waitFor();
   await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 180_000 });
@@ -379,6 +379,143 @@ await check('Import and approve all asks first, keeps what is told to, and leave
   await run();
   const after = await active();
   expect(after.length === 1 && after[0] !== one[0], `after replacing: ${after}`);
+});
+
+await check('Import Project takes only PMIS project files, and the two template uploads sit side by side', async () => {
+  await openProjects();
+  const other = path.join(folder, 'findings.zip');
+  writeFileSync(other, 'not a project');
+  await page.locator('input[type=file][accept=".pmisproject"]').setInputFiles(other);
+  await page.getByText('Choose a PMIS project file (.pmisproject).').waitFor();
+  expect(await page.getByRole('dialog').count() === 0, 'a passphrase was asked for a file that is not a project');
+  const status = await page.evaluate(async () => {
+    const csrf = decodeURIComponent((document.cookie.match(/(?:^|; )[^=;]*csrf[^=;]*=([^;]+)/i) || [])[1] || '');
+    const body = new FormData();
+    body.append('file', new Blob(['x']), 'project.zip');
+    const response = await fetch('/api/projects/import', { method: 'POST', credentials: 'include', headers: { 'x-csrf-token': csrf }, body });
+    return { status: response.status, text: await response.text() };
+  });
+  expect(status.status === 429 || (status.status === 400 && status.text.includes('.pmisproject')), `the server answered ${status.status} ${status.text.slice(0, 120)} to another kind of file`);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  const single = await page.getByRole('heading', { name: 'Upload Report Template' }).boundingBox();
+  const bulk = await page.getByRole('heading', { name: 'Bulk Upload (.zip)' }).boundingBox();
+  expect(bulk.x > single.x + 300 && Math.abs(bulk.y - single.y) < 10, `single at ${JSON.stringify(single)}, bulk at ${JSON.stringify(bulk)}`);
+  await page.screenshot({ path: path.join(folder, 'upload-side-by-side.png') });
+});
+
+await check('the bulk upload takes a dropped .zip, selects in one click and summarises the result', async () => {
+  const zip = new JSZip();
+  const template = await wordTemplate();
+  for (const name of ['VAPT/Mobile.docx', 'unnamed.docx']) zip.file(name, template);
+  const bytes = [...(await zip.generateAsync({ type: 'uint8array' }))];
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  const zone = page.locator('label', { hasText: 'Drop a .zip here' });
+  const dropped = await page.evaluateHandle((data) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(data)], 'dropped.zip', { type: 'application/zip' }));
+    return transfer;
+  }, bytes);
+  await zone.dispatchEvent('drop', { dataTransfer: dropped });
+  await page.getByText('dropped.zip').waitFor();
+  await page.getByText('1 without types').waitFor();
+  await page.getByRole('button', { name: 'Select none' }).click();
+  expect(await page.getByRole('button', { name: 'Import 0 template(s)' }).isDisabled(), 'nothing selected can be imported');
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Show only those' }).click();
+  const rows = page.getByRole('list', { name: 'Templates in the .zip' }).getByRole('listitem');
+  expect(await rows.count() === 1, `filtered to ${await rows.count()} rows`);
+  await page.screenshot({ path: path.join(folder, 'bulk-list.png'), fullPage: true });
+  await page.getByRole('checkbox', { name: 'Import unnamed.docx' }).uncheck();
+  await page.getByRole('button', { name: 'Import 1 template(s)' }).click();
+  await page.getByText('1 saved as draft').waitFor({ timeout: 120_000 });
+});
+
+await check('Ctrl+K finds a project by application name, and Critical badges can be read', async () => {
+  await openProjects();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search pages, projects and findings' }).fill('gatew');
+  await page.getByRole('option', { name: /Gateway · Zenith Pay/ }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.goto(`${site}/dashboard/vulnerabilities`);
+  const badge = page.locator('tbody span', { hasText: /^Critical$/ }).first();
+  await badge.waitFor();
+  const [text, fill] = await badge.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+  expect(text === 'rgb(255, 255, 255)' && fill === 'rgb(192, 0, 0)', `Critical is ${text} on ${fill}`);
+});
+
+await check('typed work is not left behind without asking', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  const client = page.getByLabel('Client Name *');
+  await client.click();
+  await page.keyboard.type('half typed');
+  await page.locator('aside a[href="/dashboard/reports"]').click();
+  await page.getByText('Leave without saving?').waitFor();
+  await page.getByRole('button', { name: 'Cancel' }).last().click();
+  expect(new URL(page.url()).pathname === '/dashboard/projects/new', 'it left anyway');
+  await page.locator('aside a[href="/dashboard/reports"]').click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await page.waitForURL(/reports/);
+});
+
+await check('each menu entry is one Tab stop, and the menu can be skipped', async () => {
+  await openProjects();
+  await page.waitForTimeout(800);
+  const stops = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    stops.push(await page.evaluate(() => document.activeElement.innerText.trim()));
+  }
+  expect(stops[0] === 'Skip to content', `first stop is ${stops[0]}`);
+  expect(new Set(stops).size === stops.length, `repeated stops: ${stops}`);
+});
+
+await check('findings outside the scope are pointed out on the project and in the list', async () => {
+  const made = await call('POST', '/projects', { name: 'Scoped', clientName: 'Fence Co', scope: 'https://app.fence.test', startDate: '2026-03-01', category: 'VAPT', subType: 'WEB', complianceType: 'VAPT' });
+  const library = await call('GET', '/vulnerabilities');
+  const vulnerability = (Array.isArray(library) ? library : library.items ?? library.data)[0];
+  await call('POST', '/findings', { projectId: made.id, vulnId: vulnerability.id, affectedInstances: ['https://app.fence.test/login', 'https://other.fence.test/'] });
+  await page.goto(`${site}/dashboard/projects/${made.id}`);
+  const warning = page.getByRole('alert').filter({ hasText: 'do not match' });
+  await warning.waitFor();
+  expect((await warning.innerText()).includes('https://other.fence.test/') && !(await warning.innerText()).includes('app.fence.test/login'), await warning.innerText());
+  await page.getByText('Outside scope').waitFor();
+  await openProjects();
+  await page.locator('.card-hover', { hasText: 'Scoped' }).getByText('Scope mismatch').waitFor();
+});
+
+await check('no field or label shares an id, and every linked label reaches a control', async () => {
+  const bad = [];
+  for (const where of ['projects', 'projects/new', `projects/${project}`, 'reports', 'vulnerabilities', 'users', 'profile', 'settings', 'cyberdigest']) {
+    await page.goto(`${site}/dashboard/${where}`);
+    await page.waitForTimeout(1500);
+    bad.push(...(await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+      return [...ids.filter((id, i) => ids.indexOf(id) !== i), ...[...document.querySelectorAll('label[for]')].filter((l) => !l.control).map((l) => `label "${l.innerText}" reaches nothing`)];
+    })).map((x) => `${where}: ${x}`));
+  }
+  expect(bad.length === 0, bad.slice(0, 6).join(' | '));
+});
+
+await check('a page load refused for too many requests does not sign the user out', async () => {
+  let refused = 0;
+  const busy = (route) => (refused++ < 2 ? route.fulfill({ status: 429, body: '{}', contentType: 'application/json' }) : route.fallback());
+  await page.route('**/api/auth/me', busy);
+  await openProjects();
+  expect(refused > 2 && new URL(page.url()).pathname === '/dashboard/projects', `at ${page.url()} after ${refused} asks`);
+  await page.unroute('**/api/auth/me', busy);
+});
+
+// Last: it ends the session.
+await check('a session that has ended is left at once, even with typed text on screen', async () => {
+  await page.goto(`${site}/dashboard/projects/new`);
+  await page.getByLabel('Client Name *').click();
+  await page.keyboard.type('unsaved and unattended');
+  await page.context().clearCookies();
+  await page.keyboard.press('Control+k');
+  await page.waitForURL(/\/login/, { timeout: 15_000 });
 });
 
 await check('no script errors', async () => expect(errors.length === 0, errors.join(' | ')));

@@ -12,6 +12,29 @@
 - Fix: a Word text box holding a placeholder is no longer lost on generation.
 - Migrations `asv_reporting` and `asv_pdf` (additive). Docker and desktop apply them on start; from source, run `db:migrate`.
 
+## 1.1.14
+
+- Security: the backend's `js-yaml` is updated to 4.3.3 ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j), resource exhaustion).
+
+## 1.1.13
+
+- Fix: creating a finding without tester notes (through the API) returned a server error.
+- New: a warning when a finding's affected instances are not in the project's scope: on the project, on the finding and on the project's card. Hosts and IP addresses are compared (with wildcards, address blocks and ranges); paths and ports are not.
+- Fix: loading a page while over the request limit, or during a server error, sent a signed-in user to the login page.
+- Fix (desktop): settings are written so that a half-written file can never reset them.
+- Desktop: the window has a smallest size; team features a single user has no use for (role under the name, Team Lead filter, role colours) are gone; the menu shows when the data was last backed up, with *Back up now*.
+- Desktop (Windows): while an update installs, a small window says so instead of nothing being on screen.
+- Fix: Ctrl+K did not find a project by its application name when it had a scope. Projects are now shown as *Application · Client* there and under *Pinned and recent*.
+- New: the server edition also asks before you leave a page, reload or close it with typed changes that were not saved.
+- Fix: severity badges are solid, with black or white text, so that Critical can be read.
+- Fix: form fields are linked to their labels, each menu entry is one `Tab` stop, and *Skip to content* passes the menu.
+
+## 1.1.12
+
+- Change: Bulk upload has a redesigned card: a drop area for the `.zip`, select all or none, a filter for files that still need types, clearer rows and a result summary with failures first.
+- Change: the Projects button is now **Import Project**, and only PMIS project files (`.pmisproject`) are accepted.
+- Change: on *Upload Template*, bulk upload sits beside the single upload on wide windows instead of below it.
+
 ## 1.1.11
 
 - New: **Import and approve all** for bulk template upload, with a review first: approve, keep as draft or leave out each file, and keep or replace the template it would supersede. It replaces the *Activate templates that pass validation* tick box.

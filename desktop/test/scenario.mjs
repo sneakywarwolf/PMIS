@@ -93,7 +93,25 @@ async function contents(buffer) {
   return out;
 }
 
+/** A day as PMIS may print it in a report or a file name. */
+const written = (day) => [
+  `${String(day.getUTCDate()).padStart(2, '0')}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${day.getUTCFullYear()}`,
+  day.toISOString().slice(0, 10),
+  day.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: '2-digit', year: 'numeric' }),
+];
+
+/**
+ * The result with the day it was made masked. Reports carry their issue date, and the runs that are compared happen on
+ * separate machines at separate times: one of them after midnight is not a difference in what PMIS produces.
+ */
+export function withoutRunDay(result, ...days) {
+  let text = JSON.stringify(result);
+  for (const form of new Set(days.flatMap(written))) text = text.split(form).join('{RUN-DAY}');
+  return JSON.parse(text);
+}
+
 export async function runScenario(API, adminPassword) {
+  const started = new Date();
   const cookies = new Map();
   async function api(method, url, { json, form, raw } = {}) {
     const headers = { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') };
@@ -186,7 +204,7 @@ export async function runScenario(API, adminPassword) {
   const imported = await zipForm('/reports/templates/bulk/import', { items: JSON.stringify(items), activate: 'true', effectiveFrom: '2026-01-01' });
   assert.deepEqual(imported.results.map((r) => r.status), ['activated', 'activated'], JSON.stringify(imported));
 
-  return {
+  const result = {
     bulk: { items, results: imported.results },
     templateFields: (Array.isArray(mapping) ? mapping : mapping.fields)
       .map((f) => ({ name: f.name, normalizedName: f.normalizedName, category: f.category, mappedParameter: f.mappedParameter }))
@@ -195,6 +213,8 @@ export async function runScenario(API, adminPassword) {
     excel: await report(network.id, 'EXCEL'),
     issueLog: await api('GET', `/reports/issue-log/${web.id}`),
   };
+  // Both ends of the run, for one that itself passes midnight.
+  return withoutRunDay(result, started, new Date());
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

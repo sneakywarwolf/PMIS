@@ -14,6 +14,13 @@ contextBridge.exposeInMainWorld('pmisDesktop', {
   // No path crosses this bridge: the shell only ever shows the file it saved last.
   showSaved: () => ipcRenderer.invoke('show-saved'),
   backupStatus: () => ipcRenderer.invoke('backup-status'),
+  backupInfo: () => ipcRenderer.invoke('backup-info'),
+  backUpNow: () => ipcRenderer.invoke('backup-now'),
+  onBackedUp: (show) => {
+    const listen = () => show();
+    ipcRenderer.on('backed-up', listen);
+    return () => ipcRenderer.removeListener('backed-up', listen);
+  },
   setUpBackup: () => ipcRenderer.invoke('set-up-backup'),
   // A project file opened from outside: its content, once. The page cannot ask for any other file.
   onOpenFile: (take) => {

@@ -95,10 +95,16 @@ export function ImportProjectButton() {
     }
   };
 
+  // The file picker can be switched to "All files", so what was picked is looked at too.
+  const choose = (picked: File | null) => {
+    if (picked && !/\.pmisproject$/i.test(picked.name)) return toast('Choose a PMIS project file (.pmisproject).', 'error');
+    setFile(picked);
+  };
+
   return (
     <>
-      <input ref={input} type="file" accept=".pmisproject" className="hidden" onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />
-      <button type="button" onClick={() => input.current?.click()} className={secondary}><Download className="w-4 h-4" /> Import</button>
+      <input ref={input} type="file" accept=".pmisproject" className="hidden" onChange={(e) => { choose(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+      <button type="button" onClick={() => input.current?.click()} className={secondary}><Upload className="w-4 h-4" /> Import Project</button>
       <PassphraseDialog open={Boolean(file)} title="Import project" action="Import" onClose={() => setFile(null)} onSubmit={run}
         hint={`${file?.name ?? ''}: enter its passphrase, or leave empty if it has none.`} />
     </>
