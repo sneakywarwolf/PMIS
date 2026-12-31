@@ -12,10 +12,10 @@ import { UserRole } from '@prisma/client';
  * defaults.spec.ts fails if the two drift apart.
  */
 export const DEFAULT_USERS = [
-  { username: 'admin', email: 'admin@vapt.local', role: UserRole.ADMIN, password: 'Admin@1234567890!', underTeamLead: false },
-  { username: 'teamlead', email: 'tl@vapt.local', role: UserRole.TEAM_LEAD, password: 'Tl@1234567890!', underTeamLead: false },
-  { username: 'tester1', email: 'tester1@vapt.local', role: UserRole.TESTER, password: 'Tester@1234567890!', underTeamLead: true },
-  { username: 'tester2', email: 'tester2@vapt.local', role: UserRole.TESTER, password: 'Tester@1234567890!', underTeamLead: true },
+  { username: 'admin', email: 'admin@vapt.local', role: UserRole.ADMIN, demoPassword: undefined, underTeamLead: false },
+  { username: 'teamlead', email: 'tl@vapt.local', role: UserRole.TEAM_LEAD, demoPassword: 'Tl@1234567890!', underTeamLead: false },
+  { username: 'tester1', email: 'tester1@vapt.local', role: UserRole.TESTER, demoPassword: 'Tester@1234567890!', underTeamLead: true },
+  { username: 'tester2', email: 'tester2@vapt.local', role: UserRole.TESTER, demoPassword: 'Tester@1234567890!', underTeamLead: true },
 ] as const;
 
 export const DEFAULT_ADMIN_USERNAME = 'admin';
@@ -25,15 +25,28 @@ export const DEFAULT_USERNAMES: string[] = DEFAULT_USERS.map((u) => u.username);
 // Same hashing parameters as prisma/seed.ts and the app's own password hashing.
 const ARGON2_OPTIONS = { type: argon2.argon2id, memoryCost: 65536, timeCost: 3, parallelism: 4 };
 
-/** Hashed up front (slow) so the DB transaction itself stays short. */
-export async function hashDefaultPasswords(): Promise<Record<string, string>> {
-  const cache = new Map<string, string>();
-  const out: Record<string, string> = {};
+export interface DefaultPasswords {
+  hashes: Record<string, string>;
+  /** Random passwords made by this run, to be shown once. Never holds ADMIN_PASSWORD or a repository password. */
+  generated: Record<string, string>;
+}
+
+const randomPassword = () => crypto.randomBytes(12).toString('base64url') + '!Aa1';
+
+/**
+ * Hashed up front (slow) so the DB transaction itself stays short. Same rule as prisma/seed.ts: `admin` takes
+ * ADMIN_PASSWORD or a random one, and the passwords written in this repository are used only for the demo accounts of an
+ * installation that asked for them (SEED_DEMO=true).
+ */
+export async function hashDefaultPasswords(env: NodeJS.ProcessEnv = process.env): Promise<DefaultPasswords> {
+  const hashes: Record<string, string> = {};
+  const generated: Record<string, string> = {};
   for (const u of DEFAULT_USERS) {
-    if (!cache.has(u.password)) cache.set(u.password, await argon2.hash(u.password, ARGON2_OPTIONS));
-    out[u.username] = cache.get(u.password)!;
+    let plain = u.username === DEFAULT_ADMIN_USERNAME ? env.ADMIN_PASSWORD : env.SEED_DEMO === 'true' ? u.demoPassword : undefined;
+    if (!plain) generated[u.username] = plain = randomPassword();
+    hashes[u.username] = await argon2.hash(plain, ARGON2_OPTIONS);
   }
-  return out;
+  return { hashes, generated };
 }
 
 export interface SeedVulnerability {

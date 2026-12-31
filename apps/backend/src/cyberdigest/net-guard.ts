@@ -95,12 +95,20 @@ export function createGuardedFetch(opts: GuardedFetchOptions = {}): typeof fetch
             }
             chunks.push(c);
           });
-          res.on('end', () => {
+          // Nothing may be thrown out of this listener: it is outside the promise, so it would end the whole process.
+          const build = () => {
             const h = new Headers();
             for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(', ') : String(v));
             const status = res.statusCode ?? 502;
             const bodyless = status === 204 || status === 205 || status === 304 || (status >= 300 && status < 400);
-            resolve(new Response(bodyless ? null : Buffer.concat(chunks), { status, headers: h }));
+            return new Response(bodyless ? null : Buffer.concat(chunks), { status, headers: h }); // throws outside 200-599
+          };
+          res.on('end', () => {
+            try {
+              resolve(build());
+            } catch {
+              reject(new Error('Invalid response from the server'));
+            }
           });
           res.on('error', reject);
         },

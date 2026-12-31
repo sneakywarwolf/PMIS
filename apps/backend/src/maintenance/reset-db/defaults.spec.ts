@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { DEFAULT_USERS, loadDefaultVulnerabilities } from './defaults';
+import * as argon2 from 'argon2';
+import { DEFAULT_USERS, hashDefaultPasswords, loadDefaultVulnerabilities } from './defaults';
 
 const seed = fs.readFileSync(path.resolve(__dirname, '../../../prisma/seed.ts'), 'utf-8');
 
@@ -8,8 +9,8 @@ describe('reset defaults stay in sync with prisma/seed.ts', () => {
   it.each(DEFAULT_USERS.map((u) => [u.username, u]))('account %s matches the seed', (_name, u: any) => {
     expect(seed).toContain(`username: '${u.username}'`);
     expect(seed).toContain(`email: '${u.email}'`);
-    // The seed generates the admin password (or reads ADMIN_PASSWORD); only demo users have fixed ones.
-    if (u.username !== 'admin') expect(seed).toContain(`'${u.password}'`);
+    // Admin has no password in the repository; only the demo users do.
+    if (u.demoPassword) expect(seed).toContain(`'${u.demoPassword}'`);
     expect(seed).toContain(`role: UserRole.${u.role}`);
   });
 
@@ -64,5 +65,36 @@ describe('the default vulnerability library', () => {
     for (const v of library) {
       for (const value of [v.name, v.severity, v.description, v.impact, v.remediation, v.references, v.category]) expect(sql).toContain(quoted(value));
     }
+  });
+});
+
+// A reset must not put a password that anyone can read in the repository back onto an installation.
+describe('passwords of the restored accounts', () => {
+  jest.setTimeout(60_000);
+  const published = ['Admin@1234567890!', 'Tl@1234567890!', 'Tester@1234567890!'];
+  const matchesPublished = async (hash: string) => (await Promise.all(published.map((p) => argon2.verify(hash, p)))).some(Boolean);
+
+  it('are random without ADMIN_PASSWORD or SEED_DEMO, and returned to be shown once', async () => {
+    const { hashes, generated } = await hashDefaultPasswords({});
+    expect(Object.keys(generated).sort()).toEqual(['admin', 'teamlead', 'tester1', 'tester2']);
+    expect(new Set(Object.values(generated)).size).toBe(4);
+    for (const username of Object.keys(generated)) {
+      expect(await argon2.verify(hashes[username], generated[username])).toBe(true);
+      expect(await matchesPublished(hashes[username])).toBe(false);
+    }
+  });
+
+  it('use ADMIN_PASSWORD for admin, without echoing it', async () => {
+    const { hashes, generated } = await hashDefaultPasswords({ ADMIN_PASSWORD: 'Chosen-Passw0rd!x1' });
+    expect(await argon2.verify(hashes.admin, 'Chosen-Passw0rd!x1')).toBe(true);
+    expect(generated.admin).toBeUndefined();
+  });
+
+  it('use the demo passwords only with SEED_DEMO=true, and never for admin', async () => {
+    const { hashes, generated } = await hashDefaultPasswords({ SEED_DEMO: 'true' });
+    expect(await argon2.verify(hashes.teamlead, 'Tl@1234567890!')).toBe(true);
+    expect(await argon2.verify(hashes.tester1, 'Tester@1234567890!')).toBe(true);
+    expect(await matchesPublished(hashes.admin)).toBe(false);
+    expect(Object.keys(generated)).toEqual(['admin']);
   });
 });

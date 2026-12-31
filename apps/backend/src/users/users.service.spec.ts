@@ -27,7 +27,7 @@ describe('UsersService.softDelete', () => {
         { provide: AuditService, useValue: audit },
         { provide: NotificationsService, useValue: {} },
         { provide: SettingsService, useValue: {} },
-        { provide: RedisService, useValue: {} },
+        { provide: RedisService, useValue: { bumpSessionGeneration: jest.fn(), revokeAllUserTokens: jest.fn(), clearActiveSession: jest.fn() } },
       ],
     }).compile();
     service = moduleRef.get(UsersService);

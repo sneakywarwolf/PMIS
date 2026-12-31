@@ -19,12 +19,13 @@ function makeContext(cookies: Record<string, string>): ExecutionContext {
 describe('JwtAuthGuard — single-session enforcement', () => {
   let guard: JwtAuthGuard;
   let jwtService: { verify: jest.Mock };
-  let redisService: { getActiveSession: jest.Mock; isSessionActive: jest.Mock; touchSessionActivity: jest.Mock };
+  let redisService: { getSessionGeneration: jest.Mock; getActiveSession: jest.Mock; isSessionActive: jest.Mock; touchSessionActivity: jest.Mock };
   let prismaService: { user: { findUnique: jest.Mock } };
 
   beforeEach(async () => {
     jwtService = { verify: jest.fn() };
     redisService = {
+      getSessionGeneration: jest.fn().mockResolvedValue(0),
       getActiveSession: jest.fn(),
       isSessionActive: jest.fn().mockResolvedValue(true),
       touchSessionActivity: jest.fn().mockResolvedValue(undefined),

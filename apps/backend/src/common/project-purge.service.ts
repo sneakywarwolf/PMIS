@@ -49,7 +49,11 @@ export class ProjectPurgeService {
       }
     }
 
-    for (const path of filesToDelete) {
+    // Never remove a file another project also points at (keys stored before they were checked on save).
+    const shared = await this.referencedElsewhere(project.id, filesToDelete);
+    const doomed = filesToDelete.filter((p) => !shared.has(p));
+
+    for (const path of doomed) {
       try {
         await this.storage.deleteFile(path);
       } catch (error) {
@@ -59,7 +63,20 @@ export class ProjectPurgeService {
 
     await this.prisma.project.delete({ where: { id: project.id } });
 
-    return { filesDeleted: filesToDelete.length };
+    return { filesDeleted: doomed.length };
+  }
+
+  private async referencedElsewhere(projectId: string, paths: string[]): Promise<Set<string>> {
+    if (paths.length === 0) return new Set();
+    const elsewhere = { projectId: { not: projectId } };
+    const [steps, findings] = await Promise.all([
+      this.prisma.pocStep.findMany({
+        where: { finding: elsewhere, OR: [{ imagePath: { in: paths } }, { extraImagePaths: { hasSome: paths } }] },
+        select: { imagePath: true, extraImagePaths: true },
+      }),
+      this.prisma.finding.findMany({ where: { ...elsewhere, evidencePaths: { hasSome: paths } }, select: { evidencePaths: true } }),
+    ]);
+    return new Set([...steps.flatMap(pocStepImagePaths), ...findings.flatMap((f) => f.evidencePaths)]);
   }
 
   /** Fetches a project with everything purgeProject() needs, or null if it doesn't exist. */

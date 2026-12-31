@@ -114,9 +114,8 @@ echo   Frontend:  http://localhost:3000
 echo   Backend:   http://localhost:4000
 echo   Swagger:   http://localhost:4000/api/docs
 echo.
-echo If users were reset, default logins (must change password on first login):
-echo   admin / Admin@1234567890!   teamlead / Tl@1234567890!
-echo   tester1, tester2 / Tester@1234567890!
+echo If users were reset, sign in with the passwords printed by the reset above
+echo (admin uses ADMIN_PASSWORD if you set one). Change required on first login.
 echo.
 echo NOTE: Wait ~10 seconds for both servers to fully start.
 echo       Check the two new terminal windows for ready messages.

@@ -6,6 +6,7 @@ import { LoginDto, ChangePasswordDto } from './dto/auth.dto';
 import { Public } from './decorators/roles.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import type { AuthUser } from './verify-access-token';
 
 // Secure cookies need HTTPS; set COOKIE_SECURE=false to run the production build over plain HTTP.
 const COOKIE_SECURE = process.env.COOKIE_SECURE
@@ -117,7 +118,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Change password' })
   async changePassword(
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthUser,
     @Body() dto: ChangePasswordDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -125,7 +126,7 @@ export class AuthController {
     const ipAddress = request.ip || 'unknown';
     const userAgent = request.headers['user-agent'] || 'unknown';
 
-    const result = await this.authService.changePassword(userId, dto, ipAddress, userAgent);
+    const result = await this.authService.changePassword(user.id, dto, ipAddress, userAgent, user.sessionGeneration);
 
     // Every earlier session was ended by the change; this caller continues on a new one.
     response.cookie('access_token', result.access_token, {

@@ -12,7 +12,7 @@ function makeService(security: { passwordMinLength: number; passwordRequireCompl
   };
   const settings = { get: jest.fn().mockResolvedValue({ settings: { security } }) };
   const audit = { log: jest.fn().mockResolvedValue(undefined) };
-  const redis = { revokeAllUserTokens: jest.fn().mockResolvedValue(undefined), clearActiveSession: jest.fn().mockResolvedValue(undefined) };
+  const redis = { bumpSessionGeneration: jest.fn().mockResolvedValue(1), revokeAllUserTokens: jest.fn().mockResolvedValue(undefined), clearActiveSession: jest.fn().mockResolvedValue(undefined) };
   const service = new UsersService(prisma as any, audit as any, {} as any, settings as any, redis as any);
   return { service, prisma, redis };
 }

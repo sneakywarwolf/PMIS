@@ -5,11 +5,11 @@ import { StorageService } from '../reports/storage.service';
 
 describe('ProjectPurgeService.purgeProject', () => {
   let service: ProjectPurgeService;
-  let prisma: { project: { delete: jest.Mock } };
+  let prisma: { project: { delete: jest.Mock }; pocStep: { findMany: jest.Mock }; finding: { findMany: jest.Mock } };
   let storage: { deleteFile: jest.Mock };
 
   beforeEach(async () => {
-    prisma = { project: { delete: jest.fn() } };
+    prisma = { project: { delete: jest.fn() }, pocStep: { findMany: jest.fn().mockResolvedValue([]) }, finding: { findMany: jest.fn().mockResolvedValue([]) } };
     storage = { deleteFile: jest.fn() };
 
     const moduleRef = await Test.createTestingModule({
@@ -81,5 +81,23 @@ describe('ProjectPurgeService.purgeProject', () => {
 
     await expect(service.purgeProject(project)).resolves.toEqual({ filesDeleted: 1 });
     expect(prisma.project.delete).toHaveBeenCalledWith({ where: { id: 'p1' } });
+  });
+});
+
+describe('ProjectPurgeService: a file another project also points at', () => {
+  it('is kept, and everything else is deleted', async () => {
+    const prisma: any = {
+      project: { delete: jest.fn() },
+      pocStep: { findMany: jest.fn().mockResolvedValue([{ imagePath: 'other-first.png', extraImagePaths: ['shared-step.png'] }]) },
+      finding: { findMany: jest.fn().mockResolvedValue([{ evidencePaths: ['shared-evidence.png'] }]) },
+    };
+    const storage: any = { deleteFile: jest.fn() };
+    const result = await new ProjectPurgeService(prisma, storage).purgeProject({
+      id: 'p1', reportDocxPath: null, reportPdfPath: null, reportGenerations: [],
+      findings: [{ evidencePaths: ['shared-evidence.png', 'own.png'], pocSteps: [{ imagePath: 'shared-step.png', extraImagePaths: [] }] }],
+    });
+    expect(storage.deleteFile.mock.calls).toEqual([['own.png']]);
+    expect(result.filesDeleted).toBe(1);
+    expect(prisma.finding.findMany.mock.calls[0][0].where.projectId).toEqual({ not: 'p1' });
   });
 });

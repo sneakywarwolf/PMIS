@@ -107,6 +107,17 @@ export class RedisService extends Redis implements OnModuleDestroy {
     } while (cursor !== '0');
   }
 
+  // Session generation: raised whenever every existing session of a user must end (password reset or change, deactivation).
+  // Each token carries the generation read before its credentials were checked, so a sign-in or refresh that was already
+  // in flight comes out stale. No TTL: it must outlive every token issued under it.
+  async getSessionGeneration(userId: string): Promise<number> {
+    return Number((await this.get(`session_generation:${userId}`)) ?? 0);
+  }
+
+  async bumpSessionGeneration(userId: string): Promise<number> {
+    return this.incr(`session_generation:${userId}`);
+  }
+
   // Rate limiting methods
   async incrementRateLimit(key: string, windowMs: number): Promise<number> {
     const current = await this.incr(key);

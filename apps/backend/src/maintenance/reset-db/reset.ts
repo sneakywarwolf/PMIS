@@ -141,7 +141,7 @@ export async function describeImpact(
           (await prisma.quizAttempt.count({ where: { userId: owners } })) + (await prisma.quizUserStats.count({ where: { userId: owners } })) + (await prisma.patternMapScore.count({ where: { userId: owners } })) });
       }
     }
-    restored.push('Default accounts: admin, teamlead, tester1, tester2 (admin: ADMIN_PASSWORD or a random password printed once; others use the documented demo passwords; all must change on first login)');
+    restored.push('Default accounts: admin, teamlead, tester1, tester2 (admin: ADMIN_PASSWORD, or a random password; the others: the documented demo passwords if SEED_DEMO=true, otherwise random ones; random passwords are printed once; all must change on first login)');
     restored.push('All login sessions are signed out');
   }
 
@@ -346,15 +346,22 @@ export async function runReset(deps: ResetDeps, scopes: ResetScope[]): Promise<v
   let i = 0;
   const n = stages.length;
 
-  const { hashes, vulns, files } = await stage(++i, n, 'Prepare defaults', log, async () => ({
-    hashes: f.users ? await hashDefaultPasswords() : {},
+  const { passwords, vulns, files } = await stage(++i, n, 'Prepare defaults', log, async () => ({
+    passwords: f.users ? await hashDefaultPasswords() : { hashes: {}, generated: {} },
     vulns: f.vulns ? loadDefaultVulnerabilities() : [],
     files: await referencedFiles(prisma, scopes),
   }));
 
   await stage(++i, n, 'Reset database', log, () =>
-    prisma.$transaction((tx) => resetDatabase(tx, scopes, hashes, vulns), { timeout: 10 * 60_000, maxWait: 30_000 }),
+    prisma.$transaction((tx) => resetDatabase(tx, scopes, passwords.hashes, vulns), { timeout: 10 * 60_000, maxWait: 30_000 }),
   );
+
+  // Shown as soon as they exist in the database: a later stage failing must not lose them.
+  const generated = Object.entries(passwords.generated);
+  if (generated.length) {
+    log('      New random passwords (shown once, change required at first sign-in):');
+    for (const [username, password] of generated) log(`        ${username} / ${password}`);
+  }
 
   if (f.storagePrefixes.length) {
     await stage(++i, n, 'Clean stored files', log, async () => {

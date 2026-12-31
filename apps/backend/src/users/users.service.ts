@@ -263,6 +263,8 @@ export class UsersService {
       },
     });
 
+    if (dto.isActive === false) await this.endSessions(id);
+
     await this.auditService.log({
       actorId: adminId,
       action: 'USER_UPDATED',
@@ -303,6 +305,9 @@ export class UsersService {
       parallelism: 4,
     });
 
+    // A forced change needs no current password, so no session that predates the reset (e.g. stolen) may pick the new one.
+    // Ended before the write, so none survives the gap; and again after it, for a sign-in that started in between.
+    await this.redisService.bumpSessionGeneration(userId);
     await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -310,11 +315,7 @@ export class UsersService {
         isForcePasswordChange: true,
       },
     });
-
-    // Kill every existing session: a forced change needs no current password, so a session
-    // that predates the reset (e.g. stolen) must not be able to pick the new password.
-    await this.redisService.revokeAllUserTokens(userId);
-    await this.redisService.clearActiveSession(userId);
+    await this.endSessions(userId);
 
     await this.auditService.log({
       actorId: adminId,
@@ -327,6 +328,12 @@ export class UsersService {
     });
 
     return { tempPassword };
+  }
+
+  private async endSessions(userId: string): Promise<void> {
+    await this.redisService.bumpSessionGeneration(userId);
+    await this.redisService.revokeAllUserTokens(userId);
+    await this.redisService.clearActiveSession(userId);
   }
 
   async getProfile(userId: string) {
@@ -389,6 +396,7 @@ export class UsersService {
       where: { id },
       data: { isActive: false, deletedAt: new Date() },
     });
+    await this.endSessions(id); // so that a reactivation does not revive them
 
     await this.auditService.log({
       actorId: adminId,

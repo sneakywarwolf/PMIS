@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import { assertZipInflatesWithin } from './zip-limits.util';
+import { MAX_CSV_COLUMNS } from './csv-validation.util';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
 
@@ -104,5 +105,38 @@ async function parseXlsxToCsv(buffer: Buffer, maxSheetRows: number): Promise<str
     throw new BadRequestException('File rejected: formulas are not allowed in bulk upload files. Use static values only.');
   }
 
+  boundSheetRange(sheet);
   return XLSX.utils.sheet_to_csv(sheet);
+}
+
+/** sheet_to_csv visits every cell of the sheet's range, filled or not. */
+const MAX_SHEET_CELLS = 2_000_000;
+
+/**
+ * Two cells at opposite corners of a sheet make a tiny file with a range of millions of cells. A range that is too large
+ * only because of empty formatted cells is narrowed to what holds a value; one whose values really span it is refused.
+ */
+function boundSheetRange(sheet: XLSX.WorkSheet): void {
+  if (!sheet['!ref']) return;
+  const range = XLSX.utils.decode_range(sheet['!ref']);
+  const tooLarge = () => {
+    const columns = range.e.c - range.s.c + 1;
+    return columns > MAX_CSV_COLUMNS || columns * (range.e.r - range.s.r + 1) > MAX_SHEET_CELLS;
+  };
+  if (!tooLarge()) return;
+
+  const end = { r: range.s.r, c: range.s.c };
+  for (const key of Object.keys(sheet)) {
+    if (key[0] === '!') continue;
+    const value = (sheet[key] as XLSX.CellObject).v;
+    if (value === undefined || value === '') continue;
+    const at = XLSX.utils.decode_cell(key);
+    end.r = Math.max(end.r, at.r);
+    end.c = Math.max(end.c, at.c);
+  }
+  range.e = end;
+  if (tooLarge()) {
+    throw new BadRequestException(`File rejected: the first sheet spans too many cells (max ${MAX_CSV_COLUMNS} columns and ${MAX_SHEET_CELLS} cells).`);
+  }
+  sheet['!ref'] = XLSX.utils.encode_range(range);
 }

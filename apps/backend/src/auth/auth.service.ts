@@ -69,6 +69,12 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    // The generation first, then the row the password is checked against: a reset that lands after this point leaves the
+    // generation behind, and one that landed before it is already visible in the row.
+    const generation = await this.redisService.getSessionGeneration(user.id);
+    user = await this.prisma.user.findUnique({ where: { id: user.id } });
+    if (!user || !user.isActive) throw new UnauthorizedException('Invalid credentials');
+
     const lockoutKey = user.username;
 
     // An existing lock decides first, on the server clock. A lock past its expiry is removed here (and audited) and sign-in proceeds.
@@ -120,7 +126,7 @@ export class AuthService {
       details: { username: user.username },
     });
 
-    return this.generateTokens(user);
+    return this.generateTokens(user, generation);
   }
 
   async refreshTokens(refreshToken: string, ipAddress: string, userAgent: string) {
@@ -134,6 +140,11 @@ export class AuthService {
       
       if (!storedUserId || storedUserId !== payload.sub) {
         throw new UnauthorizedException('Invalid refresh token');
+      }
+
+      const generation: number = payload.gen ?? 0;
+      if (generation !== (await this.redisService.getSessionGeneration(payload.sub))) {
+        throw new UnauthorizedException('Session has ended');
       }
 
       const user = await this.prisma.user.findUnique({
@@ -171,7 +182,7 @@ export class AuthService {
       // Renewing an access token is still the same logical session — reuse
       // its sessionId rather than minting a new one (which would look like
       // a fresh login and immediately invalidate itself on the next check).
-      return this.generateTokens(user, payload.sessionId);
+      return await this.generateTokens(user, generation, payload.sessionId);
     } catch (error) {
       throw new UnauthorizedException('Invalid refresh token');
     }
@@ -200,7 +211,7 @@ export class AuthService {
     });
   }
 
-  async changePassword(userId: string, dto: ChangePasswordDto, ipAddress: string, userAgent: string) {
+  async changePassword(userId: string, dto: ChangePasswordDto, ipAddress: string, userAgent: string, sessionGeneration = 0) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -208,6 +219,11 @@ export class AuthService {
     if (!user) {
       throw new UnauthorizedException('User not found');
     }
+
+    // Checked after the row is read: an admin reset raises the generation before it writes, so a row that shows the reset
+    // (and would not ask for the current password) is never served to a session that predates it.
+    const sessionEnded = () => new UnauthorizedException('Your session has ended. Sign in again.');
+    if ((await this.redisService.getSessionGeneration(userId)) !== sessionGeneration) throw sessionEnded();
 
     if (user.isForcePasswordChange) {
       // Forced change (new-user default password or an admin-issued temp
@@ -240,13 +256,16 @@ export class AuthService {
       parallelism: 4,
     });
 
-    await this.prisma.user.update({
-      where: { id: userId },
+    // Only over the password this request checked, so a reset made while it was hashing is not overwritten.
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, passwordHash: user.passwordHash },
       data: {
         passwordHash: newHash,
         isForcePasswordChange: false,
       },
     });
+    if (count !== 1) throw sessionEnded();
+    const generation = await this.redisService.bumpSessionGeneration(userId);
 
     // Revoke all refresh tokens and end the current session, so an access token stolen before the change stops working.
     await this.redisService.revokeAllUserTokens(userId);
@@ -262,10 +281,18 @@ export class AuthService {
     });
 
     // The person who just changed their password stays signed in: they get a fresh session of their own.
-    return this.generateTokens({ ...user, passwordHash: newHash, isForcePasswordChange: false });
+    // Anything else that ended this user's sessions meanwhile also raised the generation: no new session then.
+    if (generation !== sessionGeneration + 1) throw sessionEnded();
+    return this.generateTokens({ ...user, passwordHash: newHash, isForcePasswordChange: false }, generation);
   }
 
-  private async generateTokens(user: User, existingSessionId?: string) {
+  private async generateTokens(user: User, generation: number, existingSessionId?: string) {
+    // Do not move the active-session pointer for a request that is already stale. (The generation inside the token is
+    // what rejects it if the reset lands after this check.)
+    if ((await this.redisService.getSessionGeneration(user.id)) !== generation) {
+      throw new UnauthorizedException('Session has ended');
+    }
+
     // A login (no existingSessionId) mints a fresh one and overwrites the
     // user's active-session pointer, which immediately invalidates any
     // other session on its next request — only one session per user.
@@ -278,6 +305,7 @@ export class AuthService {
       role: user.role,
       assignedTlId: user.assignedTlId,
       sessionId,
+      gen: generation,
     };
 
     // Access-token lifetime follows the admin-configured

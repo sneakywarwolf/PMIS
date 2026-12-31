@@ -14,6 +14,7 @@ describe('AuthService.refreshTokens — single-session enforcement', () => {
   let jwtService: { verify: jest.Mock; sign: jest.Mock };
   let redisService: {
     getRefreshTokenUserId: jest.Mock;
+    getSessionGeneration: jest.Mock;
     getActiveSession: jest.Mock;
     revokeRefreshToken: jest.Mock;
     storeRefreshToken: jest.Mock;
@@ -27,6 +28,7 @@ describe('AuthService.refreshTokens — single-session enforcement', () => {
     jwtService = { verify: jest.fn(), sign: jest.fn().mockReturnValue('signed-token') };
     redisService = {
       getRefreshTokenUserId: jest.fn().mockResolvedValue('u1'),
+      getSessionGeneration: jest.fn().mockResolvedValue(0),
       getActiveSession: jest.fn(),
       revokeRefreshToken: jest.fn().mockResolvedValue(true),
       storeRefreshToken: jest.fn(),

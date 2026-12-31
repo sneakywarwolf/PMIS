@@ -111,17 +111,19 @@ export class CsvRowStream {
  */
 export function parseCsv(content: string): string[][] {
   const rows: string[][] = [];
-  const stream = new CsvRowStream((row) => rows.push(row));
+  // The limit is applied as rows arrive: checking afterwards would build millions of them first and exhaust the heap.
+  const stream = new CsvRowStream((row) => {
+    if (rows.push(row) > MAX_CSV_ROWS) throw limitError();
+  });
   stream.write(content);
   stream.end();
-  assertCsvLimits(rows);
   return rows;
 }
 
 /** Parser limits: a hostile file must not be able to turn a 10-25 MB upload into millions of rows/columns. */
 export function assertCsvLimits(rows: string[][]): void {
   if (rows.length > MAX_CSV_ROWS || rows.some((r) => r.length > MAX_CSV_COLUMNS)) {
-    throw new BadRequestException(`File exceeds the allowed size (max ${MAX_CSV_ROWS} rows and ${MAX_CSV_COLUMNS} columns).`);
+    throw limitError();
   }
 }
 

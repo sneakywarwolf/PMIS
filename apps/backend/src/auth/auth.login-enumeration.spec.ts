@@ -20,7 +20,7 @@ describe('AuthService.validateUser: no account enumeration', () => {
   beforeEach(() => {
     attempts = 0;
     prisma = { user: { findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue(null) } };
-    const redis: any = { incrementLoginAttempts: jest.fn(async () => ++attempts), restartLoginAttemptsWindow: jest.fn() };
+    const redis: any = { incrementLoginAttempts: jest.fn(async () => ++attempts), restartLoginAttemptsWindow: jest.fn(), getSessionGeneration: jest.fn(async () => 0) };
     const config: any = { get: jest.fn((_k: string, d: number) => d) };
     const settings: any = { getLockoutPolicy: jest.fn().mockResolvedValue({ maxAttempts: 5, durationMinutes: 15 }) };
     service = new AuthService(prisma, {} as any, redis, config, {} as any, settings, { getActive: jest.fn().mockResolvedValue(null), lock: jest.fn() } as any);
@@ -51,7 +51,7 @@ describe('AuthService.validateUser: no account enumeration', () => {
     prisma.user.findUnique.mockResolvedValue({ id: 'u', username: 'real', isActive: true, passwordHash: 'h' });
     const settings: any = { getLockoutPolicy: jest.fn().mockResolvedValue({ maxAttempts: 5, durationMinutes: 15 }) };
     const locks: any = { getActive: jest.fn().mockResolvedValue({ userId: 'u' }) };
-    const svc = new AuthService(prisma, {} as any, {} as any, { get: jest.fn() } as any, {} as any, settings, locks);
+    const svc = new AuthService(prisma, {} as any, { getSessionGeneration: jest.fn().mockResolvedValue(0) } as any, { get: jest.fn() } as any, {} as any, settings, locks);
     await expect(svc.validateUser('real', 'x', 'ip', 'ua')).rejects.toThrow(/temporarily locked/);
     expect(verifySpy).toHaveBeenCalledTimes(1);
   });

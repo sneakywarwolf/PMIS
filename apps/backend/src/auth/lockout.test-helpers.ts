@@ -37,6 +37,9 @@ export class FakeRedis {
   // session helpers used when a sign-in succeeds
   async storeRefreshToken() {}
   async setActiveSession() {}
+  async getSessionGeneration() {
+    return 0;
+  }
   async touchSessionActivity() {}
 }
 

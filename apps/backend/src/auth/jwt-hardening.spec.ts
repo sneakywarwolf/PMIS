@@ -5,7 +5,7 @@ import { verifyAccessToken } from './verify-access-token';
 describe('access-token verification', () => {
   const secret = 'a'.repeat(40);
   const jwt = new JwtService({});
-  const redis: any = { getActiveSession: jest.fn().mockResolvedValue('s1'), isSessionActive: jest.fn().mockResolvedValue(true), touchSessionActivity: jest.fn() };
+  const redis: any = { getSessionGeneration: jest.fn().mockResolvedValue(0), getActiveSession: jest.fn().mockResolvedValue('s1'), isSessionActive: jest.fn().mockResolvedValue(true), touchSessionActivity: jest.fn() };
   const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', username: 'u', role: 'TESTER', isActive: true, isForcePasswordChange: false }) } };
   const sign = (payload: any, opts: any = {}) => jwt.sign(payload, { secret, expiresIn: 60, ...opts });
   const run = (token: string) => verifyAccessToken(token, jwt, redis, prisma);

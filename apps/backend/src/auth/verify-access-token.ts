@@ -12,6 +12,8 @@ export type AuthUser = {
   assignedTlId: string | null;
   isActive: boolean;
   isForcePasswordChange: boolean;
+  /** Generation of the session making this request (see RedisService.getSessionGeneration). */
+  sessionGeneration: number;
 };
 
 /**
@@ -34,6 +36,11 @@ export async function verifyAccessToken(
   }
   // A refresh token (the only kind that carries a jti) is not an access token, even if both secrets were configured alike.
   if (payload.jti) throw new UnauthorizedException('Invalid or expired token');
+
+  const sessionGeneration: number = payload.gen ?? 0; // tokens issued before generations existed count as 0
+  if (sessionGeneration !== (await redis.getSessionGeneration(payload.sub))) {
+    throw new UnauthorizedException('Session has ended');
+  }
 
   // Single-session enforcement: a newer login elsewhere overwrites the pointer.
   if (payload.sessionId && (await redis.getActiveSession(payload.sub)) !== payload.sessionId) {
@@ -65,7 +72,7 @@ export async function verifyAccessToken(
   if (payload.sessionId && touchTtlSeconds) {
     await redis.touchSessionActivity(payload.sessionId, await touchTtlSeconds());
   }
-  return user as AuthUser;
+  return { ...user, sessionGeneration } as AuthUser;
 }
 
 export function accessTokenFromCookieHeader(header?: string): string | undefined {

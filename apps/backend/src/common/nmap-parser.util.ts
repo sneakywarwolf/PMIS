@@ -54,6 +54,9 @@ export function parseNmapXml(xml: string): NmapPortRecord[] {
   return records;
 }
 
+const MAX_NMAP_LINE = 4096;
+const REPORT_LINE = 'Nmap scan report for';
+
 /**
  * Parses Nmap's plain-text scan output (`-oN`/`-oA`, i.e. .txt/.nmap files):
  *   Nmap scan report for host1.local (10.0.0.1)
@@ -67,12 +70,19 @@ export function parseNmapText(text: string): NmapPortRecord[] {
   let currentIp = '';
 
   for (const line of text.split(/\r?\n/)) {
-    const reportMatch = line.match(/^Nmap scan report for\s+(.+)$/);
-    if (reportMatch) {
-      const target = reportMatch[1].trim();
-      const parenMatch = target.match(/\(([^)]+)\)\s*$/);
-      currentIp = parenMatch ? parenMatch[1] : target;
+    // No host or port line is this long, and matching one that is can take time quadratic in its length. A skipped
+    // host line must not leave its ports on the host before it.
+    if (line.length > MAX_NMAP_LINE) {
+      if (line.startsWith(REPORT_LINE)) currentIp = '';
       continue;
+    }
+    if (line.startsWith(REPORT_LINE) && /^\s/.test(line.slice(REPORT_LINE.length))) {
+      const target = line.slice(REPORT_LINE.length).trim();
+      if (target) {
+        const parenMatch = target.match(/\(([^()]+)\)$/);
+        currentIp = parenMatch ? parenMatch[1] : target;
+        continue;
+      }
     }
 
     const portMatch = line.match(/^(\d+)\/(tcp|udp|sctp)\s+(\S+)\s+(\S+)(?:[ \t]+(\S.*))?$/i);

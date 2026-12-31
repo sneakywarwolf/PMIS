@@ -125,8 +125,8 @@ async function main(): Promise<number> {
       await runReset({ prisma, storage, cache, log: (m) => console.log(m) }, scopes);
       console.log('\nReset complete.');
       if (scopes.includes('users') || isEverything(scopes)) {
-        console.log('Default logins (must change password on first login):');
-        console.log('  admin / Admin@1234567890!   teamlead / Tl@1234567890!   tester1, tester2 / Tester@1234567890!');
+        console.log('Accounts restored: admin, teamlead, tester1, tester2 (each must change its password at first sign-in).');
+        console.log('Random passwords are listed above. admin uses ADMIN_PASSWORD if set; with SEED_DEMO=true the others use the demo passwords.');
       }
       return EXIT_OK;
     } finally {

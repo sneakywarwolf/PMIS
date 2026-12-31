@@ -10,7 +10,7 @@ import { nmapPortsFromNessus, mergePortRecords } from '../common/nmap-parser.uti
 import { updatePortResults } from '../common/port-results.store';
 import type { ScanUpload } from '../common/nessus-upload.storage';
 import { assertPocKey, assertPocKeys } from '../common/upload-security.util';
-import { splitPocImagePaths } from '../common/poc-images.util';
+import { splitPocImagePaths, pocStepImagePaths } from '../common/poc-images.util';
 import { StorageService } from '../reports/storage.service';
 import { permissionRules } from '../common/permissions';
 import { assertFindingInput } from '../common/finding-input.util';
@@ -20,6 +20,9 @@ import { assertFindingInput } from '../common/finding-input.util';
 export type NessusImportStatus = 'new' | 'duplicate' | 'refresh' | 'merge';
 
 import { projectAccessWhere } from '../common/project-access';
+/** Matches no stored step: a step being created excludes none. */
+const NEW_STEP = 'new';
+
 @Injectable()
 export class FindingsService {
   constructor(
@@ -91,6 +94,11 @@ export class FindingsService {
 
   private static readonly NESSUS_FILL = 'Not provided by Nessus.';
 
+  /** Findings a scan re-import by this user may change. */
+  private editableBy(user: User) {
+    return user.role === UserRole.TESTER ? { status: FindingStatus.DRAFT } : {};
+  }
+
   private async nessusPlan(projectId: string, file: Express.Multer.File | undefined, user: User) {
     const project = await this.checkProjectAccess(projectId, user);
     if (project.subType !== 'NETWORK') {
@@ -106,7 +114,7 @@ export class FindingsService {
     const [scoped, existing] = await Promise.all([
       this.prisma.projectVulnerability.findMany({
         where: { projectId, source: 'nessus' },
-        select: { sourceKey: true, findings: { select: { proofOfConcept: true, affectedInstances: true } } },
+        select: { sourceKey: true, findings: { ...(user.role === UserRole.TESTER && { where: this.editableBy(user) }), select: { proofOfConcept: true, affectedInstances: true } } },
       }),
       this.prisma.finding.findMany({
         where: { projectId },
@@ -158,7 +166,7 @@ export class FindingsService {
   private async addNessusOutput(projectId: string, sourceKey: string, poc: string, user: User, ipAddress: string, userAgent: string) {
     const records = await this.prisma.projectVulnerability.findMany({
       where: { projectId, source: 'nessus', sourceKey },
-      select: { findings: { where: { projectId }, select: { id: true, proofOfConcept: true, pocSteps: { select: { id: true } } } } },
+      select: { findings: { where: { projectId, ...this.editableBy(user) }, select: { id: true, proofOfConcept: true, pocSteps: { select: { id: true } } } } },
     });
     for (const finding of records.flatMap((r) => r.findings)) {
       if (finding.proofOfConcept) continue;
@@ -186,7 +194,7 @@ export class FindingsService {
   private async mergeNessusInstances(projectId: string, item: { key: string; affected: string[]; pluginOutputs: { at: string; text: string }[] }, user: User, ipAddress: string, userAgent: string) {
     const records = await this.prisma.projectVulnerability.findMany({
       where: { projectId, source: 'nessus', sourceKey: item.key },
-      select: { findings: { where: { projectId }, select: { id: true, affectedInstances: true } } },
+      select: { findings: { where: { projectId, ...this.editableBy(user) }, select: { id: true, affectedInstances: true } } },
     });
     for (const finding of records.flatMap((r) => r.findings)) {
       const added = item.affected.filter((h) => !finding.affectedInstances.includes(h));
@@ -345,12 +353,12 @@ export class FindingsService {
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId} FOR UPDATE`;
       const targets = await tx.finding.findMany({
         where: this.nessusFindingsWhere(projectId, user, source),
-        select: { id: true, evidencePaths: true, pocSteps: { select: { imagePath: true } } },
+        select: { id: true, evidencePaths: true, pocSteps: { select: { imagePath: true, extraImagePaths: true } } },
       });
       if (targets.length === 0) return { deleted: 0, files: [] as string[] };
 
       const ids = targets.map((f) => f.id);
-      const candidates = [...new Set(targets.flatMap((f) => [...f.evidencePaths, ...f.pocSteps.map((s) => s.imagePath ?? '')]).filter(Boolean))];
+      const candidates = [...new Set(targets.flatMap((f) => [...f.evidencePaths, ...f.pocSteps.flatMap(pocStepImagePaths)]))];
 
       const result = await tx.finding.deleteMany({ where: { id: { in: ids } } });
       // Records left without any finding (this delete, or an interrupted earlier import) go too; ones still in use stay.
@@ -360,10 +368,13 @@ export class FindingsService {
       const stillUsed = new Set<string>();
       if (candidates.length) {
         const [steps, evidence] = await Promise.all([
-          tx.pocStep.findMany({ where: { imagePath: { in: candidates } }, select: { imagePath: true } }),
+          tx.pocStep.findMany({
+            where: { OR: [{ imagePath: { in: candidates } }, { extraImagePaths: { hasSome: candidates } }] },
+            select: { imagePath: true, extraImagePaths: true },
+          }),
           tx.finding.findMany({ where: { evidencePaths: { hasSome: candidates } }, select: { evidencePaths: true } }),
         ]);
-        steps.forEach((s) => stillUsed.add(s.imagePath!));
+        steps.forEach((s) => pocStepImagePaths(s).forEach((p) => stillUsed.add(p)));
         evidence.forEach((f) => f.evidencePaths.forEach((p) => stillUsed.add(p)));
       }
 
@@ -474,6 +485,9 @@ export class FindingsService {
       if (!owned) throw new ForbiddenException('Invalid project vulnerability');
     }
 
+    const evidencePaths = data.evidencePaths ? assertPocKeys(data.evidencePaths) : [];
+    await this.assertEvidenceUnused(evidencePaths);
+
     const finding = await this.prisma.finding.create({
       data: {
         projectId: data.projectId,
@@ -481,7 +495,7 @@ export class FindingsService {
         projectVulnId: data.projectVulnId,
         // Free text the database requires: a request without it is a finding without notes, not a server error.
         testerNotes: data.testerNotes ?? '',
-        evidencePaths: data.evidencePaths ? assertPocKeys(data.evidencePaths) : [],
+        evidencePaths,
         affectedInstances: data.affectedInstances || [],
         authenticationType: data.authenticationType,
         proofOfConcept: data.proofOfConcept,
@@ -521,6 +535,13 @@ export class FindingsService {
     return finding.createdById === user.id || finding.project?.testerId === user.id;
   }
 
+  /** A tester edits a finding, its PoC steps included, only while it is their own and still a draft. */
+  private assertMayEdit(finding: { createdById: string; status: FindingStatus; project?: { testerId: string | null } | null }, user: User) {
+    if (user.role === UserRole.TESTER && (!this.testerOwns(finding, user) || finding.status !== FindingStatus.DRAFT)) {
+      throw new ForbiddenException('Cannot edit this finding');
+    }
+  }
+
   async update(id: string, data: any, user: User, ipAddress: string, userAgent: string) {
     assertFindingInput(data);
     const finding = await this.prisma.finding.findUnique({
@@ -534,22 +555,21 @@ export class FindingsService {
 
     await this.checkProjectAccess(finding.projectId, user);
 
-    if (user.role === UserRole.TESTER) {
-      if (!this.testerOwns(finding, user) || finding.status !== FindingStatus.DRAFT) {
-        throw new ForbiddenException('Cannot edit this finding');
-      }
-    }
+    this.assertMayEdit(finding, user);
 
     if (data.status !== undefined) {
       if (!Object.values(FindingStatus).includes(data.status)) throw new BadRequestException('Invalid status');
       if (!permissionRules.can(user.role, 'findings.change_status')) throw new ForbiddenException('Your role cannot change finding status');
     }
 
+    const evidencePaths = data.evidencePaths === undefined ? undefined : assertPocKeys(data.evidencePaths);
+    if (evidencePaths) await this.assertEvidenceUnused(evidencePaths, { findingId: id });
+
     const updated = await this.prisma.finding.update({
       where: { id },
       data: {
         ...(data.testerNotes !== undefined && { testerNotes: data.testerNotes }),
-        ...(data.evidencePaths !== undefined && { evidencePaths: assertPocKeys(data.evidencePaths) }),
+        ...(evidencePaths && { evidencePaths }),
         ...(data.affectedInstances !== undefined && { affectedInstances: data.affectedInstances }),
         ...(data.authenticationType !== undefined && { authenticationType: data.authenticationType }),
         ...(data.proofOfConcept !== undefined && { proofOfConcept: data.proofOfConcept }),
@@ -611,19 +631,25 @@ export class FindingsService {
   }
 
   /**
-   * A PoC image belongs to exactly one step: refuse a file already attached to a different step, so evidence
-   * can never be shared across findings or projects through a reused storage key.
+   * An evidence file belongs to one finding, and a PoC image to one step of it. Refuse a key that anything else already
+   * uses: otherwise someone who knows another project's key could export or delete that file through their own finding.
    */
-  private async assertPocImagesUnused(paths: string[], exceptStepId?: string) {
+  private async assertEvidenceUnused(paths: string[], own: { findingId?: string; stepId?: string } = {}) {
     if (paths.length === 0) return;
-    const used = await this.prisma.pocStep.findFirst({
-      where: {
-        ...(exceptStepId && { id: { not: exceptStepId } }),
-        OR: [{ imagePath: { in: paths } }, { extraImagePaths: { hasSome: paths } }],
-      },
-      select: { id: true },
-    });
-    if (used) throw new BadRequestException('A PoC image is already attached to another step.');
+    // Saving a step: every other step counts. Saving a finding's own list: its steps may hold the same files.
+    const otherStep = own.stepId ? { id: { not: own.stepId } } : own.findingId ? { findingId: { not: own.findingId } } : {};
+    const [step, finding] = await Promise.all([
+      this.prisma.pocStep.findFirst({
+        where: { ...otherStep, OR: [{ imagePath: { in: paths } }, { extraImagePaths: { hasSome: paths } }] },
+        select: { id: true },
+      }),
+      this.prisma.finding.findFirst({
+        where: { ...(own.findingId && { id: { not: own.findingId } }), evidencePaths: { hasSome: paths } },
+        select: { id: true },
+      }),
+    ]);
+    if (step) throw new BadRequestException('A PoC image is already attached to another step.');
+    if (finding) throw new BadRequestException('An evidence file is already attached to another finding.');
   }
 
   async addPocStep(findingId: string, data: { stepNo: number; description: string; imagePath?: string; imagePaths?: string[] }, user: User) {
@@ -638,15 +664,13 @@ export class FindingsService {
 
     await this.checkProjectAccess(finding.projectId, user);
 
-    if (user.role === UserRole.TESTER && !this.testerOwns(finding, user)) {
-      throw new ForbiddenException('Cannot modify this finding');
-    }
+    this.assertMayEdit(finding, user);
 
     // `imagePaths` is the ordered list of PoCs; `imagePath` (one PoC) is still accepted as before.
     const images = data.imagePaths !== undefined
       ? splitPocImagePaths(data.imagePaths)
       : { imagePath: data.imagePath ? assertPocKey(data.imagePath) : null, extraImagePaths: [] as string[] };
-    await this.assertPocImagesUnused([images.imagePath, ...images.extraImagePaths].filter((p): p is string => !!p));
+    await this.assertEvidenceUnused([images.imagePath, ...images.extraImagePaths].filter((p): p is string => !!p), { findingId, stepId: NEW_STEP });
 
     return this.prisma.pocStep.create({
       data: {
@@ -670,6 +694,7 @@ export class FindingsService {
     }
 
     await this.checkProjectAccess(finding.projectId, user);
+    this.assertMayEdit(finding, user);
 
     const step = await this.prisma.pocStep.findUnique({ where: { id: stepId } });
     if (!step || step.findingId !== findingId) {
@@ -685,7 +710,7 @@ export class FindingsService {
       images = { imagePath: assertPocKey(data.imagePath), extraImagePaths: step.extraImagePaths };
     }
     if (images) {
-      await this.assertPocImagesUnused([images.imagePath, ...images.extraImagePaths].filter((p): p is string => !!p), stepId);
+      await this.assertEvidenceUnused([images.imagePath, ...images.extraImagePaths].filter((p): p is string => !!p), { findingId, stepId });
     }
 
     return this.prisma.pocStep.update({
@@ -709,6 +734,7 @@ export class FindingsService {
     }
 
     await this.checkProjectAccess(finding.projectId, user);
+    this.assertMayEdit(finding, user);
 
     const step = await this.prisma.pocStep.findUnique({ where: { id: stepId } });
     if (!step || step.findingId !== findingId) {

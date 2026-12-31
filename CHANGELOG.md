@@ -2,6 +2,12 @@
 
 ## 1.1.16
 
+- Security: resetting users no longer restores passwords that are published in this repository. `admin` gets `ADMIN_PASSWORD` or a random password; the demo accounts get the demo passwords only with `SEED_DEMO=true`. Random passwords are printed once.
+- Security: a sign-in, token refresh or password change still in progress during an admin password reset or a deactivation no longer keeps a session. Deactivating an account ends its sessions.
+- Security: an evidence image can only be attached to the finding that owns it, and deleting a project or findings keeps files that something else still uses.
+- Security: testers can no longer add, change or delete PoC steps once a finding leaves Draft, including through a Nessus re-import.
+- Security: a feed server replying with an invalid status no longer stops the backend.
+- Security: crafted Nmap text, CSV and `.xlsx` uploads can no longer stall or crash the backend. A first sheet whose values span more than 200 columns or 2,000,000 cells is refused.
 - New: **Approve all drafts** in *Reports > Browse Templates*, with a review of which to approve and what each would replace. A template that fails validation stays a draft.
 - Desktop: PMIS starts faster. Database preparation is skipped when nothing changed, the API and web interface start together, and a progress bar moves while it starts.
 

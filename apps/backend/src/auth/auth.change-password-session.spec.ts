@@ -7,6 +7,8 @@ describe('AuthService.changePassword: session handling', () => {
   it('revokes tokens, clears the old session, and signs the caller in on a fresh one', async () => {
     const calls: string[] = [];
     const redis: any = {
+      getSessionGeneration: jest.fn().mockResolvedValueOnce(0).mockResolvedValue(1),
+      bumpSessionGeneration: jest.fn(async () => 1),
       revokeAllUserTokens: jest.fn(async () => { calls.push('revokeAll'); }),
       getActiveSession: jest.fn(async () => 'old-session'),
       clearSessionActivity: jest.fn(async (id: string) => { calls.push(`clearActivity:${id}`); }),
@@ -15,7 +17,7 @@ describe('AuthService.changePassword: session handling', () => {
       setActiveSession: jest.fn(async (_u: string, id: string) => { calls.push(`setActive:${id}`); }),
       touchSessionActivity: jest.fn(),
     };
-    const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', username: 'u', role: 'TESTER', assignedTlId: null, isForcePasswordChange: true, passwordHash: 'x' }), update: jest.fn() } };
+    const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', username: 'u', role: 'TESTER', assignedTlId: null, isForcePasswordChange: true, passwordHash: 'x' }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };
     const jwt: any = { sign: jest.fn().mockReturnValue('signed') };
     const settings: any = { validatePassword: jest.fn().mockResolvedValue([]), get: jest.fn().mockResolvedValue({ settings: { security: { sessionTimeoutMinutes: 15 } } }) };
     const svc = new AuthService(prisma, jwt, redis, { get: jest.fn() } as any, { log: jest.fn() } as any, settings, {} as any);
@@ -34,7 +36,7 @@ describe('AuthService.changePassword: session handling', () => {
     const hash = await argon2.hash('Same-Passw0rd!x1');
     const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', passwordHash: hash, isForcePasswordChange: true }), update: jest.fn() } };
     const settings: any = { validatePassword: jest.fn().mockResolvedValue([]) };
-    const svc = new AuthService(prisma, {} as any, {} as any, { get: jest.fn() } as any, { log: jest.fn() } as any, settings, {} as any);
+    const svc = new AuthService(prisma, {} as any, { getSessionGeneration: jest.fn().mockResolvedValue(0) } as any, { get: jest.fn() } as any, { log: jest.fn() } as any, settings, {} as any);
     await expect(svc.changePassword('u1', { newPassword: 'Same-Passw0rd!x1' } as any, 'ip', 'ua')).rejects.toThrow(/different/);
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
