@@ -389,10 +389,16 @@ export class ReportsService {
     return CANONICAL_TEMPLATE_PARAMETERS;
   }
 
-  async activateTemplate(id: string, adminId: string, ipAddress: string, userAgent: string) {
+  async activateTemplate(id: string, adminId: string, ipAddress: string, userAgent: string, { onlyIfValid = false } = {}) {
     const template = await this.prisma.reportTemplate.findUnique({ where: { id } });
     if (!template) {
       throw new NotFoundException('Template not found');
+    }
+
+    // Asked for by "Approve all drafts", where nobody has looked at each validation report.
+    if (onlyIfValid) {
+      const problem = await this.validationProblem(template);
+      if (problem) throw new BadRequestException(`Not activated: it has validation problems (${problem}).`);
     }
 
     // Activating (= approving) a template replaces whatever was active for the same category + Activity Type +
@@ -907,6 +913,26 @@ export class ReportsService {
       if (name === 'report_name' && reportName) return reportName;
       return lookup(name);
     };
+  }
+
+  /**
+   * The checks an upload runs, run again on a stored template: the result of the first run is not kept. Returns what is
+   * wrong with it, or null.
+   */
+  private async validationProblem(template: { filePath: string; reportFormat: ReportFormat }): Promise<string | null> {
+    try {
+      const file = await this.storage.getFile(template.filePath);
+      if (template.reportFormat === ReportFormat.EXCEL) {
+        await this.xlsxTemplate.fill(file, () => 'Dry Run');
+        return null;
+      }
+      const { missingMandatory } = await this.docxManipulator.analyzeTemplate(file);
+      if (missingMandatory.length) return `missing ${missingMandatory.join(', ')}`;
+      await this.docxManipulator.generateReport(file, [{ match: ['client_name'], value: 'Dry Run Client' }], [this.sampleFinding()]);
+      return null;
+    } catch (error: any) {
+      return error?.message || 'a test report could not be made from it';
+    }
   }
 
   private async uploadExcelTemplate(

@@ -508,6 +508,35 @@ await check('a page load refused for too many requests does not sign the user ou
   await page.unroute('**/api/auth/me', busy);
 });
 
+await check('Approve all drafts in Browse Templates asks first, and leaves an invalid template a draft', async () => {
+  const bad = new JSZip();
+  const good = await JSZip.loadAsync(await wordTemplate());
+  for (const name of Object.keys(good.files)) {
+    if (!good.files[name].dir) bad.file(name, name === 'word/document.xml' ? (await good.files[name].async('string')).replace(/<w:tbl>[\s\S]*<\/w:tbl>/, '') : await good.files[name].async('nodebuffer'));
+  }
+  const zip = new JSZip();
+  zip.file('ASV/zebra-good.docx', await wordTemplate());
+  zip.file('PCI/SCR/zebra-bad.docx', await bad.generateAsync({ type: 'nodebuffer' }));
+  const file = path.join(folder, 'drafts.zip');
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('button', { name: /upload template/i }).first().click();
+  await page.locator('input[type=file][accept=".zip"]').setInputFiles(file);
+  await page.getByRole('button', { name: 'Import 2 template(s)' }).click();
+  await page.getByText('Import complete', { exact: true }).waitFor({ timeout: 120_000 });
+  await page.goto(`${site}/dashboard/reports`);
+  await page.getByRole('searchbox', { name: 'Search templates' }).fill('zebra');
+  await page.getByRole('button', { name: 'Approve all drafts (2)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Approve drafts' });
+  await dialog.waitFor();
+  for (const select of await dialog.locator('select').all()) await select.selectOption('approve');
+  await dialog.getByRole('button', { name: 'Approve 2' }).click();
+  await page.getByRole('list', { name: 'Templates that stayed drafts' }).getByText('zebra-bad', { exact: false }).waitFor({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Approve all drafts (1)' }).waitFor();
+  const stored = (await call('GET', '/reports/templates/all')).filter((t) => t.name.startsWith('zebra-'));
+  expect(stored.find((t) => t.name === 'zebra-good')?.isActive === true && stored.find((t) => t.name === 'zebra-bad')?.isActive === false, JSON.stringify(stored.map((t) => [t.name, t.isActive])));
+});
+
 // Last: it ends the session.
 await check('a session that has ended is left at once, even with typed text on screen', async () => {
   await page.goto(`${site}/dashboard/projects/new`);

@@ -118,10 +118,11 @@ export class ReportsController {
     @Param('id') id: string,
     @CurrentUser('id') adminId: string,
     @Req() request: any,
+    @Query('validate') validate?: string,
   ) {
     const ipAddress = request.ip || 'unknown';
     const userAgent = request.headers['user-agent'] || 'unknown';
-    return this.reportsService.activateTemplate(id, adminId, ipAddress, userAgent);
+    return this.reportsService.activateTemplate(id, adminId, ipAddress, userAgent, { onlyIfValid: validate === 'true' });
   }
 
   @Put('templates/:id/deactivate')

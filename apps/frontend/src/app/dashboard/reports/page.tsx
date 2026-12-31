@@ -12,6 +12,8 @@ import { api, useAuth } from '@/contexts/auth-context';
 import { useToast } from '@/components/toast-provider';
 import { useConfirm } from '@/components/confirm-provider';
 import { toDateInputValue } from '@/lib/datetime';
+import { BulkApprovalDialog } from '@/components/bulk-approval-dialog';
+import type { Choice } from '@/lib/template-approval';
 import { BulkTemplateUpload } from '@/components/bulk-template-upload';
 import { useBranding } from '@/contexts/branding-context';
 import { matchesSearch } from '@/lib/template-search';
@@ -156,6 +158,10 @@ function TemplateBrowser() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [stateFilter, setStateFilter] = useState<'ALL' | 'ACTIVE' | 'DRAFT'>('ALL');
+  // "Approve all drafts": the drafts under review, then how far approving them has got and what was refused.
+  const [reviewing, setReviewing] = useState<any[] | null>(null);
+  const [approving, setApproving] = useState<{ done: number; total: number } | null>(null);
+  const [refused, setRefused] = useState<{ name: string; reason: string }[]>([]);
 
   useEffect(() => {
     fetchTemplates();
@@ -172,6 +178,30 @@ function TemplateBrowser() {
     t.name, t.category, categoryLabel(t.category), ...templateSubTypes(t).map((st) => subTypeLabels[st] || st),
     t.reportFormat === 'EXCEL' ? 'Excel Report' : 'Word Report', t.isActive ? 'Active' : 'Draft / Inactive',
   ]));
+
+  // The drafts in the list as it is filtered now.
+  const drafts = visibleTemplates.filter((t) => !t.isActive);
+
+  const approveDrafts = async (choices: Record<string, Choice>) => {
+    const chosen = (reviewing ?? []).filter((t) => choices[t.id] === 'approve');
+    setReviewing(null);
+    setRefused([]);
+    const failures: { name: string; reason: string }[] = [];
+    // One at a time: each may replace a template, and the server keeps that orderly.
+    for (const [done, template] of chosen.entries()) {
+      setApproving({ done, total: chosen.length });
+      try {
+        await api.put(`/reports/templates/${template.id}/activate?validate=true`);
+      } catch (error: any) {
+        failures.push({ name: template.name, reason: error.response?.data?.message || 'Could not be activated' });
+      }
+    }
+    setApproving(null);
+    setRefused(failures);
+    await fetchTemplates();
+    const approved = chosen.length - failures.length;
+    toast(`${approved} template(s) approved${failures.length ? `, ${failures.length} stayed draft` : ''}`, failures.length ? 'error' : 'success');
+  };
 
   const fetchTemplates = async () => {
     try {
@@ -295,6 +325,35 @@ function TemplateBrowser() {
             className="w-full rounded-lg border border-gray-700 bg-gray-800/50 py-2 pl-9 pr-3 text-sm text-white focus:border-emerald-500"
           />
         </div>
+      )}
+      {can('templates.activate') && (approving || drafts.length > 0) && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setReviewing(drafts)}
+            disabled={approving !== null}
+            className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-60"
+          >
+            {approving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            {approving ? `Approving ${approving.done + 1} of ${approving.total}…` : `Approve all drafts (${drafts.length})`}
+          </button>
+          <span className="text-xs text-gray-500">Asks first. Only the drafts the filters and search show.</span>
+        </div>
+      )}
+      {refused.length > 0 && (
+        <ul aria-label="Templates that stayed drafts" className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
+          {refused.map((r) => <li key={r.name + r.reason} className="break-all">{r.name}: {r.reason}</li>)}
+        </ul>
+      )}
+      {reviewing && (
+        <BulkApprovalDialog
+          drafts
+          uploads={reviewing.map((t) => ({ path: t.id, category: t.category, reportFormat: t.reportFormat, subTypes: templateSubTypes(t) }))}
+          labels={Object.fromEntries(reviewing.map((t) => [t.id, `${t.name} (${categoryLabel(t.category)} · ${templateSubTypes(t).map((st) => subTypeLabels[st] || st).join(' + ')})`]))}
+          active={templates.filter((t) => t.isActive)}
+          onCancel={() => setReviewing(null)}
+          onConfirm={approveDrafts}
+        />
       )}
       {categories.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter templates by category">

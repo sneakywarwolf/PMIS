@@ -1,12 +1,40 @@
 # PMIS-Project Management for Information Security
 
-A self-hosted, role-based web application for Vulnerability Assessment & Penetration Testing (VAPT) teams: engagements, findings and evidence (from a shared vulnerability library, entered by hand, or imported from CSV/Excel), scan imports, Word/Excel report generation, and project export/import between installations. There is also a single-user [desktop edition](#desktop-edition).
+A self-hosted, role-based web application for Vulnerability Assessment & Penetration Testing (VAPT) teams: engagements, findings and evidence (from a shared vulnerability library, entered by hand, or imported from CSV/Excel), scan imports, Word/Excel report generation, and project export/import between installations.
 
 **Documentation: https://sneakywarwolf.github.io/PMIS/**
 
 > PMIS is for **Authorized Security Vendors and Service Providers only**. It stores sensitive client and vulnerability data; you are responsible for lawful use and for protecting that data. The software is provided as is, without warranty.
 
-## Quick start (Docker)
+## Which one do you need?
+
+| | **[Desktop app](#desktop-app-no-docker)** | **[Server (Docker)](#server-quick-start-docker)** |
+| --- | --- | --- |
+| For | One person on one computer | A team |
+| Setup | Run an installer | Docker, secrets, HTTPS |
+| Sign-in and roles | No login | Accounts, roles, approvals, dashboards |
+| Data | Stays on your computer | Shared on your server |
+
+**Working alone? You don't need Docker.** **[⬇ Download the desktop app](https://github.com/sneakywarwolf/PMIS/releases/latest)** (Windows or Linux).
+
+## Desktop app (no Docker)
+
+1. Open the [latest release](https://github.com/sneakywarwolf/PMIS/releases/latest).
+2. Download the file for your computer and run it:
+
+| Computer | File |
+| --- | --- |
+| Windows (x64, also runs on ARM) | `PMIS-Setup-<version>.exe` |
+| Ubuntu or Debian | `PMIS-<version>-linux-amd64.deb` or `-arm64.deb` |
+| Other Linux | `PMIS-<version>-linux-x86_64.AppImage` or `-arm64.AppImage` |
+
+The installers are not code-signed, so Windows SmartScreen warns: choose **More info**, then **Run anyway**. Keep about 3 GB free.
+
+It is built from the same code as the server and produces the same reports for the cases CI compares. It includes encrypted backup and restore, signed updates (now, when you close PMIS, or at a time you choose), and project export/import to and from a server. Uninstalling keeps your data unless you choose to delete it (Windows). Windows x64 is the primary target; the Linux packages are built and tested in CI but have not been run on real machines. macOS is not released.
+
+More: [desktop guide](https://sneakywarwolf.github.io/PMIS/desktop.html) · [building and releasing](desktop/README.md) · [release notes](release-notes/v1.1.16.md) · [changelog](CHANGELOG.md).
+
+## Server quick start (Docker)
 
 Requires Docker with Compose v2, Git and OpenSSL. Full guide, Windows commands and troubleshooting: [Installation](https://sneakywarwolf.github.io/PMIS/installation.html).
 
@@ -29,7 +57,7 @@ docker compose logs backend | grep "First login"
 
 Open http://localhost:3000, sign in as `admin` with that password, and set a new one when prompted. There is no fixed default password. Before other people use PMIS, put it behind HTTPS and complete the [production checklist](https://sneakywarwolf.github.io/PMIS/deployment.html#checklist).
 
-**Prebuilt images:** instead of building, you can pull `sneakywarwolf/pmis-backend` and `sneakywarwolf/pmis-frontend` from Docker Hub with no source checkout: download `docker-compose.yml` and `.env.example`, set the secrets, then run `docker pull sneakywarwolf/pmis-frontend:latest`, `docker pull sneakywarwolf/pmis-backend:latest`, `docker compose pull` and `docker compose up -d --no-build`. Full commands: [Install from Docker Hub](https://sneakywarwolf.github.io/PMIS/installation.html#dockerhub). The `latest` images follow the newest release. Use v1.1.9 or later: earlier images carry dependency advisories that it fixes.
+**Prebuilt images:** instead of building, you can pull `sneakywarwolf/pmis-backend` and `sneakywarwolf/pmis-frontend` from Docker Hub with no source checkout: download `docker-compose.yml` and `.env.example`, set the secrets, then run `docker pull sneakywarwolf/pmis-frontend:latest`, `docker pull sneakywarwolf/pmis-backend:latest`, `docker compose pull` and `docker compose up -d --no-build`. Full commands: [Install from Docker Hub](https://sneakywarwolf.github.io/PMIS/installation.html#dockerhub). The `latest` images follow the newest release. Use v1.1.14 or later: earlier images carry dependency advisories that it fixes.
 
 ## Upgrading a Docker installation
 
@@ -46,14 +74,6 @@ docker compose up -d --build
 ```
 
 Database migrations run when the backend starts. See [Upgrading](https://sneakywarwolf.github.io/PMIS/deployment.html#upgrade).
-
-## Desktop edition
-
-For one person on one computer: no Docker, no login, data kept locally. It is built from the same code as the server product and produces the same reports for the cases CI compares. **Download it from the [releases page](https://github.com/sneakywarwolf/PMIS/releases) (first released in v1.1.8).** The installers are not code-signed. Windows x64 is the primary target. Linux packages (.deb, AppImage; x64 and ARM64) are built and tested in CI but have not been run on real machines. macOS is not released.
-
-It includes encrypted backup and restore, signed updates on Windows and Linux (now, when you close PMIS, or at a time you choose), and project export/import to and from a server installation. Uninstalling keeps your data unless you choose to delete it (Windows). Changes in v1.1.15: [release notes](release-notes/v1.1.15.md) and [changelog](CHANGELOG.md).
-
-See [Desktop edition](https://sneakywarwolf.github.io/PMIS/desktop.html) for users and [desktop/README.md](desktop/README.md) for building, signing updates and releasing.
 
 ## Repository layout
 

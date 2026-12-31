@@ -1,7 +1,8 @@
 # Changelog
 
-## 1.1.15
+## 1.1.16
 
+- New: **Approve all drafts** in *Reports > Browse Templates*, with a review of which to approve and what each would replace. A template that fails validation stays a draft.
 - Desktop: PMIS starts faster. Database preparation is skipped when nothing changed, the API and web interface start together, and a progress bar moves while it starts.
 
 ## 1.1.14
