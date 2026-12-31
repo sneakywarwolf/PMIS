@@ -6,6 +6,7 @@ const TRACKING = /^(utm_|fbclid$|gclid$|mc_|ref$|source$)/i;
 
 /** https, lower-case host, no fragment / tracking params / trailing slash, sorted query: same page => same string. */
 export function canonicalUrl(raw: string): string | null {
+  if (raw.length > 4096) return null;
   try {
     const u = new URL(raw.trim());
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
@@ -14,7 +15,9 @@ export function canonicalUrl(raw: string): string | null {
     u.port = '';
     [...u.searchParams.keys()].filter((k) => TRACKING.test(k)).forEach((k) => u.searchParams.delete(k));
     u.searchParams.sort();
-    u.pathname = u.pathname.replace(/\/+$/, '') || '/';
+    let end = u.pathname.length; // a loop, not /\/+$/, which is quadratic on a long run of slashes
+    while (end > 0 && u.pathname[end - 1] === '/') end--;
+    u.pathname = u.pathname.slice(0, end) || '/';
     return u.toString();
   } catch {
     return null;

@@ -19,19 +19,52 @@ export interface FeedItem {
 }
 
 const MAX_ITEMS = 200;
+const MAX_URL_CHARS = 2048;
+
+// The patterns these replace (/<[^>]*>/ and a lazy match up to a closing tag) rescan the rest of the text from every
+// unclosed "<", which a hostile feed can turn into minutes on the event loop. These walk the text once.
+function stripTags(s: string): string {
+  let out = '';
+  let from = 0;
+  for (let open = s.indexOf('<'); open !== -1; open = s.indexOf('<', from)) {
+    const close = s.indexOf('>', open + 1);
+    if (close === -1) break;
+    out += s.slice(from, open) + ' ';
+    from = close + 1;
+  }
+  return out + s.slice(from);
+}
+
+/** Removes each <script>...</script> and <style>...</style>, contents included. */
+function stripScriptAndStyle(s: string): string {
+  const opening = /<(script|style)/gi;
+  const unclosed = new Set<string>(); // no closing tag further on: later openings of that kind have none either
+  let out = '';
+  let from = 0;
+  for (let m = opening.exec(s); m; m = opening.exec(s)) {
+    const tag = m[1].toLowerCase();
+    if (unclosed.has(tag)) continue;
+    const closing = new RegExp(`</${tag}>`, 'gi');
+    closing.lastIndex = opening.lastIndex;
+    if (!closing.exec(s)) {
+      unclosed.add(tag);
+      continue;
+    }
+    out += s.slice(from, m.index) + ' ';
+    from = opening.lastIndex = closing.lastIndex;
+  }
+  return out + s.slice(from);
+}
 
 export function htmlToText(input: string): string {
-  return input
-    .replace(/<!\[CDATA\[|\]\]>/g, '')
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
+  const decoded = stripTags(stripScriptAndStyle(input.replace(/<!\[CDATA\[|\]\]>/g, '')))
     .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/<[^>]*>/g, ' ') // entities may have decoded into tags; strip again, text only
+    .replace(/&amp;/g, '&');
+  return stripTags(decoded) // entities may have decoded into tags; strip again, text only
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -49,8 +82,7 @@ function child(el: Element, ...names: string[]): Element | null {
   return null;
 }
 
-// Bound every field before the regex-based clean-up: the regexes are linear on normal input, but unclosed-tag floods
-// in a hostile feed can make them quadratic. A real summary/title is nowhere near these sizes.
+// Bound every field before the clean-up, which also runs once per item. A real summary/title is nowhere near this size.
 const MAX_FIELD_CHARS = 20_000;
 
 function text(el: Element, ...names: string[]): string {
@@ -82,9 +114,10 @@ export function parseFeed(xml: string): FeedItem[] {
     }
     const title = htmlToText(text(el, 'title'));
     if (!url || !title) continue; // an item without a link or title cannot be attributed
+    if (url.length > MAX_URL_CHARS) continue; // no real article address is this long, and a cut one would point elsewhere
     const externalId = text(el, 'guid', 'id') || url;
     const authorEl = child(el, 'author', 'dc:creator');
-    const author = authorEl ? htmlToText((child(authorEl, 'name')?.textContent || authorEl.textContent || '')) || null : null;
+    const author = authorEl ? htmlToText((child(authorEl, 'name')?.textContent || authorEl.textContent || '').slice(0, MAX_FIELD_CHARS)) || null : null;
     items.push({
       externalId,
       url,

@@ -460,20 +460,25 @@ export class VulnerabilitiesService {
     });
   }
 
-  async approve(id: string, reviewedById: string) {
+  /**
+   * Approve and reject answer a pending request only: rejecting a published entry would withdraw it without the
+   * permission to delete it. The status is part of the write, so two reviewers cannot both decide.
+   */
+  private async decide(id: string, status: VulnerabilityStatus, reviewedById: string) {
     const vuln = await this.prisma.vulnerability.findUnique({ where: { id } });
     if (!vuln) {
       throw new NotFoundException('Vulnerability not found');
     }
-
-    const updated = await this.prisma.vulnerability.update({
-      where: { id },
-      data: {
-        status: VulnerabilityStatus.APPROVED,
-        reviewedById,
-        reviewedAt: new Date(),
-      },
+    const { count } = await this.prisma.vulnerability.updateMany({
+      where: { id, status: VulnerabilityStatus.PENDING },
+      data: { status, reviewedById, reviewedAt: new Date() },
     });
+    if (count !== 1) throw new BadRequestException('This request has already been reviewed');
+    return { vuln, updated: await this.prisma.vulnerability.findUnique({ where: { id } }) };
+  }
+
+  async approve(id: string, reviewedById: string) {
+    const { vuln, updated } = await this.decide(id, VulnerabilityStatus.APPROVED, reviewedById);
 
     // Notify the requester
     if (vuln.requestedById && vuln.requestedById !== reviewedById) {
@@ -500,19 +505,7 @@ export class VulnerabilitiesService {
   }
 
   async reject(id: string, reviewedById: string) {
-    const vuln = await this.prisma.vulnerability.findUnique({ where: { id } });
-    if (!vuln) {
-      throw new NotFoundException('Vulnerability not found');
-    }
-
-    const updated = await this.prisma.vulnerability.update({
-      where: { id },
-      data: {
-        status: VulnerabilityStatus.REJECTED,
-        reviewedById,
-        reviewedAt: new Date(),
-      },
-    });
+    const { vuln, updated } = await this.decide(id, VulnerabilityStatus.REJECTED, reviewedById);
 
     // Notify the requester
     if (vuln.requestedById && vuln.requestedById !== reviewedById) {

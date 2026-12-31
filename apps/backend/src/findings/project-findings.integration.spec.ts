@@ -174,9 +174,14 @@ d('project-only findings (real database)', () => {
       let f = await findings.findOne(res.finding.id, tester);
       expect(f.vulnerability.name).toBe(name);
       expect((await prisma.vulnerability.findUnique({ where: { id: req.id } }))?.status).toBe('REJECTED');
-      await vulns.approve(req.id, admin.id);
-      f = await findings.findOne(res.finding.id, tester);
-      expect(f.vulnerability.name).toBe(name);
+      // A decided request stays decided.
+      await expect(vulns.approve(req.id, admin.id)).rejects.toThrow(/already been reviewed/);
+
+      const approved = n('review-ok');
+      const second = await svc.createManual({ projectId: projA.id, ...goodFields(approved) }, tester, 'ip', 'ua');
+      await vulns.approve((await prisma.vulnerability.findFirst({ where: { name: approved } }))!.id, admin.id);
+      f = await findings.findOne(second.finding.id, tester);
+      expect(f.vulnerability.name).toBe(approved);
       expect(f.projectScoped).toBe(true);
     });
 

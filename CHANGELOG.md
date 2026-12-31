@@ -6,6 +6,8 @@
 - Security: a sign-in, token refresh or password change still in progress during an admin password reset or a deactivation no longer keeps a session. Deactivating an account ends its sessions.
 - Security: an evidence image can only be attached to the finding that owns it, and deleting a project or findings keeps files that something else still uses.
 - Security: testers can no longer add, change or delete PoC steps once a finding leaves Draft, including through a Nessus re-import.
+- Security: approving or rejecting works only on a pending vulnerability request, so a published entry can no longer be withdrawn that way.
+- Security: crafted feed text can no longer stall the backend; a feed item with a link over 2,048 characters is skipped.
 - Security: a feed server replying with an invalid status no longer stops the backend.
 - Security: crafted Nmap text, CSV and `.xlsx` uploads can no longer stall or crash the backend. A first sheet whose values span more than 200 columns or 2,000,000 cells is refused.
 - New: **Approve all drafts** in *Reports > Browse Templates*, with a review of which to approve and what each would replace. A template that fails validation stays a draft.
