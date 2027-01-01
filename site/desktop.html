@@ -71,6 +71,7 @@
     <h2>Data, backup and report contacts</h2>
     <p>The database, files and logs are in <code>%LOCALAPPDATA%\PMIS</code> (Windows) or <code>~/.local/share/PMIS</code> (Linux). Uninstalling keeps them, so a later installation shows the same data and settings. The Windows uninstaller asks whether to delete them as well; the default is <em>No</em>, and updates and repair installs never delete them. Deleting is permanent: <em>File &gt; Back up</em> first if you want them again. On Linux, removing PMIS keeps the data; delete <code>~/.local/share/PMIS</code> to remove it. The files are not encrypted by PMIS, so use disk encryption (BitLocker or LUKS).</p>
     <p><em>File &gt; Back up</em> writes everything to one file, encrypted with a passphrase of at least 12 characters. <em>File &gt; Restore</em> replaces the current data with a backup, on this or another computer. A lost passphrase cannot be recovered.</p>
+    <div class="warn"><strong>Restore only backups that you made yourself or got from someone you trust.</strong> A backup holds the whole database, and a crafted one can run programs on your computer.</div>
     <p><em>Report Contacts</em> holds the Tester, Team Lead and Manager printed on reports. The Manager is also the AVP.</p>
   </section>
 
@@ -81,7 +82,7 @@
       <li><strong>Automatic backup:</strong> off, daily or weekly (<em>Preferences</em>). It runs when you close PMIS and keeps the newest seven.</li>
       <li><strong>Downloads:</strong> choose a folder, and open reports once saved (<em>Preferences</em>).</li>
       <li><strong>Health and support:</strong> <em>Help</em> has a database health and storage check, and a diagnostic log export with e-mail addresses, passwords and tokens removed. Client names may remain, so read it before sending.</li>
-      <li><strong>Keyboard:</strong> Ctrl+K search (pages, projects and findings), Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back. Files can be dragged onto upload pages.</li>
+      <li><strong>Keyboard:</strong> Ctrl+K search and commands (new project, add finding, generate report, back up), Ctrl+F find, Ctrl+S save, Ctrl+Shift+N new project, Ctrl+R reports, Alt+Left back. Files can be dragged onto upload pages.</li>
       <li><strong>Colours from the screen (Windows and Linux):</strong> under <em>Settings &gt; Workflow</em>, the eyedropper beside a severity colour takes it from any point on your screens. Click to pick, Esc to cancel.</li>
       <li><strong>Project handover:</strong> <em>Export</em> and <em>Import Project</em> move one project between installations, including a PMIS server (see the <a href="user-guide.html#projects">User guide</a>).</li>
       <li><strong>Right-click:</strong> cut, copy, paste, copy or save an image, and spelling suggestions in English (US and UK). The dictionaries are in the package, so nothing is downloaded; macOS uses its own.</li>

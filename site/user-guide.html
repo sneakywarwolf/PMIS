@@ -80,7 +80,7 @@
 
   <section id="projects">
     <h2>Projects</h2>
-    <p>Each project card shows its compliance and testing type and its dates. <em>Report</em> is available once the project has a finding or is marked Compliant; the card says so until then. <em>Delete</em> is in the card&rsquo;s <em>&ctdot;</em> menu. The list can be sorted by newest, start date, client, application or status. A project&rsquo;s title is a link, so it can also be opened from the keyboard.</p>
+    <p>Each project card shows its compliance and testing type and its dates. <em>Report</em> is available once the project has findings and all of them are ready (see Report readiness below), or it is marked Compliant with none; the card says what is missing until then. <em>Delete</em> is in the card&rsquo;s <em>&ctdot;</em> menu. The list can be sorted by newest, start date, client, application or status. A project&rsquo;s title is a link, so it can also be opened from the keyboard.</p>
     <ol class="plain">
       <li>Open <em>Projects</em> and choose <em>New project</em>.</li>
       <li>Choose the compliance category (VAPT, PCI, CERT-In or ASV) and the testing type: Web, API, Mobile, Thick Client, Network or SCR. ASV offers Network only.</li>
@@ -93,7 +93,7 @@
       <li><strong>Compliance status</strong> (Compliant, Non-Compliant, In-Progress) is set by you and printed in reports.</li>
       <li><strong>Completed projects stay editable</strong> by authorized users. Every field change is recorded, and Team Leads, AVPs and Admins can see the change history on the project page.</li>
       <li>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search pages, projects (by application, client or scope) and findings (vulnerability name, CVE, CWE, tester notes, or an exact affected instance). Only projects you can open are searched. The same box runs commands: New project, Add finding and Generate report, and on desktop Back up now.</li>
-      <li><strong>Project cards</strong> show findings by severity and the days left. <em>Report</em> stays off while findings still need steps or PoC.</li>
+      <li><strong>Project cards</strong> also show findings by severity and the days left.</li>
       <li><strong>Scope check:</strong> a warning appears on a project, on the finding and on the project&rsquo;s card when an affected instance names a host or IP address that is not in the scope (or the network scope table). List sub-domains or use <code>*.example.com</code>; address blocks (<code>10.0.0.0/24</code>) and ranges work. Paths and ports are not compared, code review projects are not checked, and a scope with no host or address is reported as not checkable.</li>
       <li><strong>Pinned and recent</strong> projects are listed above the project list and first in <kbd>Ctrl</kbd>+<kbd>K</kbd>. Pin one with the pin beside its name. This is remembered in each browser.</li>
     </ul>
@@ -124,6 +124,7 @@
     </ul>
     <p>Both kinds are treated like findings picked from the library: they need steps and screenshots before a report, and they appear in the project&rsquo;s reports and Issue Log only.</p>
     <div class="note"><strong>Report readiness:</strong> a finding is ready for a report only when it has at least one step, every step has a description, and every step has a screenshot. The finding list shows which findings still need work. Nessus findings on Network projects are exempt, because their evidence comes from the scan output.</div>
+    <p>A Tester can change a finding and its steps only while it is a draft.</p>
   </section>
 
   <section id="network">
